@@ -1,0 +1,325 @@
+mod defaults;
+mod events;
+mod layout;
+mod tree;
+
+use layrs_style::{Ctx, Decl, Interaction, Mode, Resolved, Theme};
+use layrs_text::{TextEngine, break_lines};
+use taffy::prelude::*;
+use taffy::compute_leaf_layout;
+
+pub use layrs_style as style;
+pub use layrs_text as text;
+pub use tree::{Command, Event, Kind, Node, NodeId, ROOT, Rect, next_id};
+
+pub struct Ui {
+    nodes: Vec<Option<Node>>,
+    taffy: TaffyTree<NodeId>,
+    text: TextEngine,
+    theme: Theme,
+    system_dark: bool,
+    size: (f32, f32),
+    layout_dirty: bool,
+    paint_dirty: bool,
+    hovered: Vec<NodeId>,
+    press_target: Option<NodeId>,
+    pointer: Option<(f32, f32)>,
+}
+
+impl Default for Ui {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Ui {
+    pub fn new() -> Self {
+        let mut ui = Ui {
+            nodes: Vec::new(),
+            taffy: TaffyTree::new(),
+            text: TextEngine::new(),
+            theme: Theme::default(),
+            system_dark: false,
+            size: (800.0, 600.0),
+            layout_dirty: true,
+            paint_dirty: true,
+            hovered: Vec::new(),
+            press_target: None,
+            pointer: None,
+        };
+        ui.insert(ROOT, None, None, Kind::Box, defaults::root(), None, false);
+        ui
+    }
+
+    pub fn theme(&self) -> &Theme {
+        &self.theme
+    }
+
+    pub fn is_dark(&self) -> bool {
+        match self.theme.mode {
+            Mode::Light => false,
+            Mode::Dark => true,
+            Mode::System => self.system_dark,
+        }
+    }
+
+    pub fn set_system_dark(&mut self, dark: bool) {
+        if self.system_dark != dark {
+            self.system_dark = dark;
+            self.restyle_all();
+        }
+    }
+
+    pub fn node(&self, id: NodeId) -> Option<&Node> {
+        self.nodes.get(id as usize)?.as_ref()
+    }
+
+    fn node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
+        self.nodes.get_mut(id as usize)?.as_mut()
+    }
+
+    pub fn needs_paint(&self) -> bool {
+        self.paint_dirty || self.layout_dirty
+    }
+
+    pub fn mark_painted(&mut self) {
+        self.paint_dirty = false;
+    }
+
+    fn ctx(&self) -> Ctx<'_> {
+        Ctx { theme: &self.theme, dark: self.is_dark(), width: self.size.0 }
+    }
+
+    pub fn apply(&mut self, command: Command) {
+        match command {
+            Command::Create { id, parent, index, kind, decl, text, clickable } => {
+                let mut full = defaults::for_kind(kind);
+                full.merge(&decl);
+                self.insert(id, Some(parent.unwrap_or(ROOT)), index, kind, full, text, clickable);
+            }
+            Command::SetText { id, text } => {
+                if let Some(node) = self.node_mut(id) {
+                    node.text = Some(text);
+                    node.text_layout = None;
+                    self.rebuild_text(id);
+                }
+            }
+            Command::SetDecl { id, decl } => {
+                if let Some(node) = self.node_mut(id) {
+                    let mut full = defaults::for_kind(node.kind);
+                    full.merge(&decl);
+                    node.decl = full;
+                    self.restyle(id);
+                }
+            }
+            Command::SetDisabled { id, disabled } => {
+                if let Some(node) = self.node_mut(id) {
+                    node.state.disabled = disabled;
+                    self.restyle(id);
+                }
+            }
+            Command::Remove { id } => self.remove(id),
+            Command::Theme(patch) => {
+                if self.theme.apply(&patch).is_ok() {
+                    self.restyle_all();
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert(
+        &mut self,
+        id: NodeId,
+        parent: Option<NodeId>,
+        index: Option<usize>,
+        kind: Kind,
+        decl: Decl,
+        text: Option<String>,
+        clickable: bool,
+    ) {
+        let style = Resolved::new(&decl.effective(Interaction::default()), self.ctx());
+        let layout_node = if text.is_some() {
+            self.taffy.new_leaf_with_context(layout::taffy_style(&style), id)
+        } else {
+            self.taffy.new_leaf(layout::taffy_style(&style))
+        }
+        .expect("taffy node");
+        let slot = id as usize;
+        if self.nodes.len() <= slot {
+            self.nodes.resize_with(slot + 1, || None);
+        }
+        self.nodes[slot] = Some(Node {
+            kind,
+            parent,
+            children: Vec::new(),
+            decl,
+            text,
+            clickable,
+            state: Interaction::default(),
+            style,
+            rect: Rect::default(),
+            content: Rect::default(),
+            text_layout: None,
+            layout_node,
+        });
+        self.rebuild_text(id);
+        if let Some(parent) = parent.and_then(|p| self.node_mut(p)) {
+            let at = index.unwrap_or(parent.children.len()).min(parent.children.len());
+            parent.children.insert(at, id);
+            let (parent_layout, children) = (parent.layout_node, parent.children.clone());
+            self.sync_children(parent_layout, &children);
+        }
+        self.layout_dirty = true;
+    }
+
+    fn sync_children(&mut self, parent_layout: taffy::NodeId, children: &[NodeId]) {
+        let ids: Vec<_> = children.iter().filter_map(|c| self.node(*c)).map(|n| n.layout_node).collect();
+        self.taffy.set_children(parent_layout, &ids).expect("taffy children");
+    }
+
+    fn remove(&mut self, id: NodeId) {
+        if id == ROOT {
+            return;
+        }
+        let Some(node) = self.nodes.get_mut(id as usize).and_then(Option::take) else {
+            return;
+        };
+        for child in node.children {
+            self.remove(child);
+        }
+        let _ = self.taffy.remove(node.layout_node);
+        if let Some(parent) = node.parent.and_then(|p| self.node_mut(p)) {
+            parent.children.retain(|c| *c != id);
+            let (parent_layout, children) = (parent.layout_node, parent.children.clone());
+            self.sync_children(parent_layout, &children);
+        }
+        self.hovered.retain(|h| *h != id);
+        if self.press_target == Some(id) {
+            self.press_target = None;
+        }
+        self.layout_dirty = true;
+    }
+
+    fn rebuild_text(&mut self, id: NodeId) {
+        let Some(node) = self.nodes.get_mut(id as usize).and_then(Option::as_mut) else {
+            return;
+        };
+        if let Some(text) = &node.text {
+            node.text_layout = Some(self.text.build(text, &node.style.text));
+            let _ = self.taffy.mark_dirty(node.layout_node);
+            self.layout_dirty = true;
+        }
+    }
+
+    pub(crate) fn restyle(&mut self, id: NodeId) {
+        let Some(node) = self.node(id) else { return };
+        let style = Resolved::new(&node.decl.effective(node.state), self.ctx());
+        let node = self.node_mut(id).unwrap();
+        if style == node.style {
+            return;
+        }
+        let text_changed = style.text != node.style.text;
+        let layout_changed = layout::taffy_style(&style) != layout::taffy_style(&node.style);
+        node.style = style;
+        let layout_node = node.layout_node;
+        if layout_changed {
+            let s = layout::taffy_style(&self.node(id).unwrap().style);
+            self.taffy.set_style(layout_node, s).expect("taffy style");
+            self.layout_dirty = true;
+        }
+        if text_changed {
+            self.rebuild_text(id);
+        }
+        self.paint_dirty = true;
+    }
+
+    fn restyle_all(&mut self) {
+        let ids: Vec<NodeId> = (0..self.nodes.len() as NodeId).filter(|id| self.node(*id).is_some()).collect();
+        for id in ids {
+            self.restyle(id);
+        }
+        self.paint_dirty = true;
+    }
+
+    pub fn resize(&mut self, width: f32, height: f32) {
+        if self.size == (width, height) {
+            return;
+        }
+        let bucket_changed = self.theme.bucket(width) != self.theme.bucket(self.size.0);
+        self.size = (width, height);
+        if bucket_changed {
+            self.restyle_all();
+        }
+        self.layout_dirty = true;
+    }
+
+    pub fn layout(&mut self) {
+        if !self.layout_dirty {
+            return;
+        }
+        let (width, height) = self.size;
+        let root = self.node(ROOT).unwrap().layout_node;
+        let mut root_style = layout::taffy_style(&self.node(ROOT).unwrap().style);
+        root_style.size = Size { width: Dimension::length(width), height: Dimension::length(height) };
+        self.taffy.set_style(root, root_style).expect("taffy style");
+
+        let nodes = &mut self.nodes;
+        let available = Size { width: AvailableSpace::Definite(width), height: AvailableSpace::Definite(height) };
+        self.taffy
+            .compute_layout_with_measure(root, available, |inputs, _, id, style| {
+                let node = id.and_then(|id| nodes.get_mut(*id as usize)).and_then(Option::as_mut);
+                compute_leaf_layout(inputs, style, |_, _| 0.0, |known, avail| match node {
+                    Some(node) => measure_text(node, known, avail),
+                    None => Size::ZERO,
+                })
+            })
+            .expect("taffy layout");
+
+        self.place(ROOT, 0.0, 0.0);
+        self.layout_dirty = false;
+        self.paint_dirty = true;
+    }
+
+    fn place(&mut self, id: NodeId, origin_x: f32, origin_y: f32) {
+        let Some(node) = self.node(id) else { return };
+        let l = *self.taffy.layout(node.layout_node).expect("layout");
+        let rect = Rect { x: origin_x + l.location.x, y: origin_y + l.location.y, w: l.size.width, h: l.size.height };
+        let content = Rect {
+            x: rect.x + l.padding.left + l.border.left,
+            y: rect.y + l.padding.top + l.border.top,
+            w: (rect.w - l.padding.left - l.padding.right - l.border.left - l.border.right).max(0.0),
+            h: (rect.h - l.padding.top - l.padding.bottom - l.border.top - l.border.bottom).max(0.0),
+        };
+        let node = self.node_mut(id).unwrap();
+        node.rect = rect;
+        node.content = content;
+        let truncate = node.style.text.truncate;
+        let align = node.style.text.align;
+        if let Some(layout) = node.text_layout.as_mut() {
+            break_lines(layout, if truncate { None } else { Some(content.w + 0.5) }, align);
+        }
+        let children = node.children.clone();
+        for child in children {
+            self.place(child, rect.x, rect.y);
+        }
+    }
+}
+
+fn measure_text(node: &mut Node, known: Size<Option<f32>>, avail: Size<AvailableSpace>) -> Size<f32> {
+    let Some(layout) = node.text_layout.as_mut() else {
+        return Size::ZERO;
+    };
+    let truncate = node.style.text.truncate;
+    let max = known.width.or(match avail.width {
+        AvailableSpace::Definite(w) => Some(w),
+        AvailableSpace::MinContent => Some(0.0),
+        AvailableSpace::MaxContent => None,
+    });
+    layout.break_all_lines(if truncate { None } else { max });
+    let natural_w = if truncate && avail.width == AvailableSpace::MinContent { 0.0 } else { layout.width().ceil() };
+    Size {
+        width: known.width.unwrap_or(natural_w),
+        height: known.height.unwrap_or(layout.height().ceil()),
+    }
+}

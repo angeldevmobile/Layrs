@@ -1,0 +1,155 @@
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{LazyLock, Mutex};
+use std::time::Duration;
+
+use layrs_core::{Command, Event, Kind, next_id};
+use layrs_platform::{Inbox, Outgoing, WindowConfig};
+use layrs_style::{Decl, Theme, Value};
+use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
+use pyo3::prelude::*;
+use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
+
+static INBOX: LazyLock<Inbox> = LazyLock::new(Inbox::default);
+static PENDING: Mutex<Vec<Command>> = Mutex::new(Vec::new());
+static CHANNEL: LazyLock<(Mutex<Sender<Outgoing>>, Mutex<Receiver<Outgoing>>)> = LazyLock::new(|| {
+    let (tx, rx) = mpsc::channel();
+    (Mutex::new(tx), Mutex::new(rx))
+});
+
+fn queue(command: Command) {
+    PENDING.lock().unwrap().push(command);
+}
+
+fn to_value(obj: &Bound<'_, PyAny>) -> PyResult<Value> {
+    if obj.is_none() {
+        Ok(Value::Null)
+    } else if obj.is_instance_of::<PyBool>() {
+        Ok(Value::Bool(obj.extract()?))
+    } else if obj.is_instance_of::<PyInt>() || obj.is_instance_of::<PyFloat>() {
+        Ok(Value::Num(obj.extract()?))
+    } else if obj.is_instance_of::<PyString>() {
+        Ok(Value::Str(obj.extract()?))
+    } else if let Ok(dict) = obj.cast::<PyDict>() {
+        dict.iter().map(|(k, v)| Ok((k.extract::<String>()?, to_value(&v)?))).collect::<PyResult<_>>().map(Value::Map)
+    } else if obj.is_instance_of::<PyList>() || obj.is_instance_of::<PyTuple>() {
+        obj.try_iter()?.map(|item| to_value(&item?)).collect::<PyResult<_>>().map(Value::List)
+    } else {
+        let name = obj.get_type().name()?;
+        Err(PyTypeError::new_err(format!("valor de estilo no soportado: {name}")))
+    }
+}
+
+fn to_decl(styles: &Bound<'_, PyList>) -> PyResult<Decl> {
+    let mut decl = Decl::default();
+    for item in styles.iter() {
+        let Value::Map(entries) = to_value(&item)? else {
+            return Err(PyTypeError::new_err("cada estilo debe ser un dict"));
+        };
+        decl.merge(&Decl::parse(&entries).map_err(PyValueError::new_err)?);
+    }
+    Ok(decl)
+}
+
+fn kind(name: &str) -> PyResult<Kind> {
+    match name {
+        "box" => Ok(Kind::Box),
+        "text" => Ok(Kind::Text),
+        "button" => Ok(Kind::Button),
+        other => Err(PyValueError::new_err(format!("tipo de nodo desconocido '{other}'"))),
+    }
+}
+
+#[pyfunction]
+fn new_id() -> u64 {
+    next_id()
+}
+
+#[pyfunction]
+#[pyo3(signature = (id, kind_name, parent, styles, text=None, clickable=false, index=None))]
+fn create(
+    id: u64,
+    kind_name: &str,
+    parent: Option<u64>,
+    styles: &Bound<'_, PyList>,
+    text: Option<String>,
+    clickable: bool,
+    index: Option<usize>,
+) -> PyResult<()> {
+    let decl = to_decl(styles)?;
+    queue(Command::Create { id, parent, index, kind: kind(kind_name)?, decl, text, clickable });
+    Ok(())
+}
+
+#[pyfunction]
+fn set_style(id: u64, styles: &Bound<'_, PyList>) -> PyResult<()> {
+    queue(Command::SetDecl { id, decl: to_decl(styles)? });
+    Ok(())
+}
+
+#[pyfunction]
+fn set_text(id: u64, text: String) {
+    queue(Command::SetText { id, text });
+}
+
+#[pyfunction]
+fn set_disabled(id: u64, disabled: bool) {
+    queue(Command::SetDisabled { id, disabled });
+}
+
+#[pyfunction]
+fn remove(id: u64) {
+    queue(Command::Remove { id });
+}
+
+#[pyfunction]
+fn theme(patch: &Bound<'_, PyDict>) -> PyResult<()> {
+    let value = to_value(patch.as_any())?;
+    Theme::default().apply(&value).map_err(PyValueError::new_err)?;
+    queue(Command::Theme(value));
+    Ok(())
+}
+
+#[pyfunction]
+fn flush() {
+    let batch = std::mem::take(&mut *PENDING.lock().unwrap());
+    INBOX.push(batch);
+}
+
+#[pyfunction]
+fn run(py: Python<'_>, title: String, width: f64, height: f64) -> PyResult<()> {
+    flush();
+    let out = CHANNEL.0.lock().unwrap().clone();
+    let config = WindowConfig { title, width, height };
+    py.detach(move || layrs_platform::run(config, &INBOX, out)).map_err(PyRuntimeError::new_err)
+}
+
+#[pyfunction]
+#[pyo3(signature = (timeout=None))]
+fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<(&'static str, Option<u64>)> {
+    let received = py.detach(|| {
+        let rx = CHANNEL.1.lock().unwrap();
+        match timeout {
+            Some(t) => rx.recv_timeout(Duration::from_secs_f64(t)),
+            None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        }
+    });
+    match received.ok()? {
+        Outgoing::Event(Event::Click(id)) => Some(("click", Some(id))),
+        Outgoing::Closed => Some(("closed", None)),
+    }
+}
+
+#[pymodule]
+fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(new_id, m)?)?;
+    m.add_function(wrap_pyfunction!(create, m)?)?;
+    m.add_function(wrap_pyfunction!(set_style, m)?)?;
+    m.add_function(wrap_pyfunction!(set_text, m)?)?;
+    m.add_function(wrap_pyfunction!(set_disabled, m)?)?;
+    m.add_function(wrap_pyfunction!(remove, m)?)?;
+    m.add_function(wrap_pyfunction!(theme, m)?)?;
+    m.add_function(wrap_pyfunction!(flush, m)?)?;
+    m.add_function(wrap_pyfunction!(run, m)?)?;
+    m.add_function(wrap_pyfunction!(next_event, m)?)?;
+    Ok(())
+}

@@ -1,0 +1,15 @@
+[package]
+name = "layrs-py"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+layrs-core = { version = "0.1.0", path = "../layrs-core" }
+layrs-platform = { version = "0.1.0", path = "../layrs-platform" }
+layrs-style = { version = "0.1.0", path = "../layrs-style" }
+pyo3 = { version = "0.30.1", features = ["extension-module"] }
+
+[lib]
+name = "_layrs"
+crate-type = ["cdylib"]

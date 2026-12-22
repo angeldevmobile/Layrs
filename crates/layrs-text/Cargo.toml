@@ -1,0 +1,9 @@
+[package]
+name = "layrs-text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+layrs-style = { version = "0.1.0", path = "../layrs-style" }
+parley = { version = "0.14.0", features = ["bytemuck"] }

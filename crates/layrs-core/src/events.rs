@@ -1,0 +1,88 @@
+use crate::tree::{Event, NodeId, ROOT};
+use crate::Ui;
+
+impl Ui {
+    pub fn hit_path(&self, x: f32, y: f32) -> Vec<NodeId> {
+        let mut path = Vec::new();
+        let mut current = ROOT;
+        loop {
+            let Some(node) = self.node(current) else { break };
+            if node.style.hidden || !node.rect.contains(x, y) {
+                break;
+            }
+            path.push(current);
+            let next = node.children.iter().rev().copied().find(|c| {
+                self.node(*c).is_some_and(|n| !n.style.hidden && n.rect.contains(x, y))
+            });
+            match next {
+                Some(child) => current = child,
+                None => break,
+            }
+        }
+        path
+    }
+
+    fn click_target(&self, path: &[NodeId]) -> Option<NodeId> {
+        path.iter().rev().copied().find(|id| self.node(*id).is_some_and(|n| n.clickable && !n.state.disabled))
+    }
+
+    pub fn wants_pointer_cursor(&self) -> bool {
+        self.click_target(&self.hovered).is_some()
+    }
+
+    pub fn pointer_moved(&mut self, x: f32, y: f32) {
+        self.pointer = Some((x, y));
+        let path = self.hit_path(x, y);
+        if path == self.hovered {
+            return;
+        }
+        let previous = std::mem::replace(&mut self.hovered, path.clone());
+        for id in previous.iter().filter(|id| !path.contains(id)) {
+            self.set_hover(*id, false);
+        }
+        for id in path.iter().filter(|id| !previous.contains(id)) {
+            self.set_hover(*id, true);
+        }
+    }
+
+    pub fn pointer_left(&mut self) {
+        self.pointer = None;
+        for id in std::mem::take(&mut self.hovered) {
+            self.set_hover(id, false);
+        }
+    }
+
+    fn set_hover(&mut self, id: NodeId, on: bool) {
+        if let Some(node) = self.node_mut(id) {
+            node.state.hovered = on;
+            if node.decl.hover.is_some() {
+                self.restyle(id);
+            }
+        }
+    }
+
+    fn set_pressed(&mut self, id: NodeId, on: bool) {
+        if let Some(node) = self.node_mut(id) {
+            node.state.pressed = on;
+            if node.decl.pressed.is_some() {
+                self.restyle(id);
+            }
+        }
+    }
+
+    pub fn pointer_down(&mut self) {
+        let target = self.click_target(&self.hovered);
+        self.press_target = target;
+        if let Some(id) = target {
+            self.set_pressed(id, true);
+        }
+    }
+
+    pub fn pointer_up(&mut self) -> Option<Event> {
+        let pressed = self.press_target.take()?;
+        self.set_pressed(pressed, false);
+        let (x, y) = self.pointer?;
+        let path = self.hit_path(x, y);
+        (self.click_target(&path) == Some(pressed)).then_some(Event::Click(pressed))
+    }
+}
