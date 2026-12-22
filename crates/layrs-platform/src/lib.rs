@@ -99,8 +99,8 @@ impl App<'_> {
         let mut context = RenderContext::new();
         let surface = pollster::block_on(context.create_surface(
             window.clone(),
-            size.width.max(1),
-            size.height.max(1),
+            size.width.clamp(1, 8192),
+            size.height.clamp(1, 8192),
             wgpu::PresentMode::AutoVsync,
         ))
         .map_err(|e| format!("no se pudo crear la superficie gráfica: {e}"))?;
@@ -142,6 +142,10 @@ impl App<'_> {
             eprintln!("layrs: error de render: {e}");
             return;
         }
+        if !gfx.shown {
+            gfx.window.set_visible(true);
+            gfx.shown = true;
+        }
         let frame = match gfx.surface.surface.get_current_texture() {
             CurrentSurfaceTexture::Success(frame) | CurrentSurfaceTexture::Suboptimal(frame) => frame,
             CurrentSurfaceTexture::Outdated | CurrentSurfaceTexture::Lost => {
@@ -158,10 +162,6 @@ impl App<'_> {
         gfx.window.pre_present_notify();
         handle.queue.present(frame);
         self.ui.mark_painted();
-        if !gfx.shown {
-            gfx.window.set_visible(true);
-            gfx.shown = true;
-        }
     }
 
     fn after_input(&mut self) {
@@ -181,9 +181,12 @@ impl ApplicationHandler<()> for App<'_> {
             return;
         }
         self.sync();
-        if let Err(e) = self.init(event_loop) {
-            self.error = Some(e);
-            event_loop.exit();
+        match self.init(event_loop) {
+            Ok(()) => self.redraw(),
+            Err(e) => {
+                self.error = Some(e);
+                event_loop.exit();
+            }
         }
     }
 
@@ -201,7 +204,8 @@ impl ApplicationHandler<()> for App<'_> {
             WindowEvent::Resized(size) => {
                 let gfx = self.gfx.as_mut().unwrap();
                 if size.width > 0 && size.height > 0 {
-                    gfx.context.resize_surface(&mut gfx.surface, size.width, size.height);
+                    let max = gfx.context.devices[gfx.surface.dev_id].device.limits().max_texture_dimension_2d;
+                    gfx.context.resize_surface(&mut gfx.surface, size.width.min(max), size.height.min(max));
                 }
                 let logical = size.to_logical::<f32>(scale);
                 self.ui.resize(logical.width, logical.height);

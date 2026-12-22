@@ -1,0 +1,25 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "layrs"
+version = "0.1.0"
+description = "Interfaces nativas para Python, responsive y rápidas, con motor en Rust"
+readme = "README.md"
+license = "MIT OR Apache-2.0"
+requires-python = ">=3.10"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Software Development :: User Interfaces",
+]
+
+[project.urls]
+Repository = "https://github.com/angeldevmobile/Layrs"
+
+[tool.maturin]
+manifest-path = "crates/layrs-py/Cargo.toml"
+python-source = "python"
+module-name = "layrs._layrs"
+features = []

@@ -179,4 +179,16 @@ mod tests {
         let bg = |dark| Resolved::new(&decl.base, Ctx { theme: &theme, dark, width: 800.0 }).bg;
         assert_ne!(bg(false), bg(true));
     }
+
+    #[test]
+    fn custom_colors_apply_to_both_modes_unless_overridden() {
+        let mut theme = Theme::default();
+        let patch = Value::Map(vec![
+            ("dark".into(), Value::Map(vec![("surface".into(), "#111111".into())])),
+            ("colors".into(), Value::Map(vec![("primary".into(), "#7c3aed".into()), ("surface".into(), "#fafafa".into())])),
+        ]);
+        theme.apply(&patch).unwrap();
+        assert_eq!(theme.color("primary", true), Color::hex("#7c3aed"));
+        assert_eq!(theme.color("surface", true), Color::hex("#111111"));
+    }
 }

@@ -93,9 +93,17 @@ impl Theme {
     }
 
     pub fn apply(&mut self, patch: &Value) -> Result<(), String> {
-        for (key, v) in expect_map(patch, "theme")? {
+        let entries = expect_map(patch, "theme")?;
+        let mut ordered: Vec<_> = entries.iter().collect();
+        ordered.sort_by_key(|(k, _)| k != "colors");
+        for (key, v) in ordered {
             match key.as_str() {
-                "colors" => colors_into(&mut self.light, v)?,
+                "colors" => {
+                    colors_into(&mut self.light, v)?;
+                    for (name, _) in expect_map(v, key)? {
+                        self.dark.remove(name);
+                    }
+                }
                 "dark" => colors_into(&mut self.dark, v)?,
                 "radius" => self.radius = expect_num(v, key)?,
                 "font" => self.font = expect_str(v, key)?.to_string(),

@@ -41,13 +41,13 @@ impl TextEngine {
 }
 
 pub fn break_lines(layout: &mut TextLayout, max_width: Option<f32>, align: TextAlign) {
-    layout.break_all_lines(max_width);
     let alignment = match align {
         TextAlign::Start => Alignment::Start,
         TextAlign::Center => Alignment::Center,
         TextAlign::End => Alignment::End,
     };
     layout.set_alignment(alignment, AlignmentOptions::default());
+    layout.break_all_lines(max_width);
 }
 
 #[cfg(test)]

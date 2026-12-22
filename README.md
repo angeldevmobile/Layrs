@@ -230,7 +230,7 @@ layrs/
 ├── Cargo.toml                    # workspace de Rust
 ├── pyproject.toml                # build con maturin, metadatos de PyPI
 ├── README.md
-├── LICENSE                       # MIT o Apache-2.0
+├── LICENSE-MIT, LICENSE-APACHE   # doble licencia
 ├── CONTRIBUTING.md
 │
 ├── crates/
@@ -300,7 +300,7 @@ layrs/
 
 ## Hoja de ruta
 
-- [ ] **0.1 · MVP:** ventana, `box`, `text`, flex/grid, clics, breakpoints, tema básico
+- [x] **0.1 · MVP:** ventana, `box`, `text`, flex/grid, clics, breakpoints, tema básico (además: `button`, `state` básico, `hover`/`pressed`/`disabled`, `ly.style`)
 - [ ] **0.2 · Widgets base:** `button`, `input`, `scroll`, `list` virtualizada, `nav`
 - [ ] **0.3 · Reactividad y estilos completos:** `state`, estados (`hover`, `focus`…), transiciones, `ly.style`
 - [ ] **0.4 · Async y vistas:** integración con asyncio, `switch` con `keep_alive`
@@ -318,12 +318,22 @@ Sin compilar nada: wheels precompilados para cada plataforma.
 ## Desarrollo
 
 ```bash
-git clone <repo> && cd layrs
-python -m venv .venv && source .venv/bin/activate
-pip install maturin
+git clone https://github.com/angeldevmobile/Layrs.git && cd Layrs
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install maturin pytest
 maturin develop --release
 python examples/01_hola_mundo.py
 ```
+
+Tests:
+
+```bash
+cargo test --workspace --exclude layrs-py
+pytest tests/python
+```
+
+Cómo está organizado el código por dentro: [`docs/arquitectura.md`](docs/arquitectura.md).
 
 ## Licencia
 
