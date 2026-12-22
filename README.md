@@ -1,0 +1,335 @@
+# Layrs · interfaces nativas para Python, responsive y rápidas
+
+> Librería open source de interfaces gráficas para Python, con motor en Rust.
+
+Escribes la interfaz en Python, con pocas líneas y estilos declarados como argumentos. El layout, el render y las animaciones corren en Rust y nunca esperan a Python, así que la interfaz se mantiene fluida aunque tu código esté ocupado.
+
+```python
+import layrs as ly
+
+count = ly.state(0)
+
+@ly.app(title="Contador", size=(360, 240))
+def main():
+    with ly.column(fill=True, center=True, gap=16):
+        ly.text(lambda: f"Clics: {count()}", size="2xl", weight="bold")
+        ly.button("Sumar", on_click=lambda: count.set(count() + 1),
+                  bg="primary", color="on-primary", radius="full", px=24, h=40,
+                  hover={"bg": "primary/85"})
+
+ly.run()
+```
+
+---
+
+## Por qué
+
+| Problema en las opciones actuales | Cómo lo resuelve Layrs |
+|---|---|
+| QSS y QML se rompen en pantallas chicas, grandes o con escalado de 125–150 % | Flex y grid reales, unidades relativas, breakpoints y DPI fraccional correctos desde el diseño |
+| Cambiar de vista tarda porque se recrea todo | `keep_alive`: cada vista se crea una vez; reactividad fina que solo actualiza los nodos afectados |
+| Listas grandes lentas | Listas virtualizadas por defecto: solo se pinta lo visible |
+| Trabajo pesado congela la interfaz | `async`/`await` en los callbacks; el render corre en su propio hilo y no toma el GIL |
+| Mucho código para algo simple | API declarativa: la estructura de `with` *es* el árbol de la interfaz |
+| Opciones rápidas de escribir dependen de un navegador | Render nativo por GPU, sin navegador por debajo |
+
+## Principios
+
+1. **Python fuera del camino crítico.** Python declara y reacciona; Rust calcula layout, pinta y anima cada frame.
+2. **Pocas líneas para lo común, escapes para lo avanzado.** Buenos defaults y la posibilidad de bajar de nivel (widgets propios, canvas) sin abandonar la librería.
+3. **Estilos en el código.** Sin hojas de estilo aparte para lo básico; temas para lo global.
+4. **Un solo modo de hacer cada cosa.** Piezas que se combinan, no cinco APIs para lo mismo.
+5. **Rendimiento medible.** Benchmarks públicos en cada versión.
+
+---
+
+## Estilos
+
+Todo estilo se declara como argumento.
+
+### Colores
+
+```python
+ly.box(bg="primary")       # token del tema (respeta modo oscuro)
+ly.box(bg="#1e1e2e")       # hex
+ly.box(bg="blue-500")      # paleta incluida (50..950)
+ly.box(bg="primary/40")    # cualquier color con opacidad
+```
+
+### Bordes y esquinas
+
+```python
+ly.box(border="1 subtle")            # ancho + color
+ly.box(border="2 dashed danger")     # ancho + estilo + color
+ly.box(border_b="1 subtle")          # un solo lado: border_t / _r / _b / _l
+ly.box(radius=8)                     # todas las esquinas
+ly.box(radius="full")                # píldora o círculo
+ly.box(radius=(12, 12, 0, 0))        # por esquina
+```
+
+### Espaciado, tamaño, sombra y texto
+
+```python
+ly.box(p=16, px=24, m=8, gap=12)
+ly.box(w="100%", h=48, max_w=640)    # px, %, "fill", "auto", "2rem"
+ly.box(shadow="md")                  # none | sm | md | lg | xl
+ly.text("Hola", size="lg", weight="bold", color="muted")
+```
+
+### Estados
+
+```python
+ly.button("Guardar",
+    bg="primary", color="on-primary", radius=8, px=16, h=36,
+    hover={"bg": "primary/85"},
+    pressed={"bg": "primary/70", "scale": 0.98},
+    focus={"border": "2 primary/50"},
+    disabled={"opacity": 0.4},
+    transition=120)                  # ms, anima el cambio entre estados
+```
+
+### Responsive por propiedad
+
+```python
+ly.box(p={"base": 8, "md": 16, "lg": 24},
+       direction={"base": "column", "md": "row"})
+
+ly.grid(cols={"base": 1, "md": 2, "lg": 4})
+ly.text("Autor", hide_below="lg")
+```
+
+Breakpoints por defecto: `sm` 640 · `md` 768 · `lg` 1024 · `xl` 1280 (configurables en el tema).
+
+### Estilos reutilizables
+
+```python
+card   = ly.style(bg="surface", border="1 subtle", radius=12, p=16, shadow="sm")
+danger = card | ly.style(border="1 danger", bg="danger/10")   # se combinan con |
+
+with ly.column(style=card): ...
+with ly.column(style=danger, p=24): ...   # los argumentos directos tienen prioridad
+```
+
+### Tema global
+
+```python
+ly.theme(
+    colors={"primary": "#7c3aed", "surface": "#ffffff", "subtle": "#e5e7eb",
+            "muted": "#6b7280", "danger": "#dc2626"},
+    dark={"surface": "#18181b", "subtle": "#27272a", "muted": "#a1a1aa"},
+    radius=8,
+    font="Inter",
+    mode="system",                   # light | dark | system
+)
+```
+
+---
+
+## Ejemplo completo: app tipo git
+
+Sidebar que colapsa a iconos en pantallas chicas, vistas que se crean una sola vez, lista virtualizada y carga asíncrona.
+
+```python
+import layrs as ly
+import git
+
+state = ly.state(view="commits", commits=[], loading=True)
+
+nav_item = ly.style(px=12, h=34, radius=6, color="muted",
+                    hover={"bg": "subtle"},
+                    active={"bg": "primary/15", "color": "primary"})
+
+@ly.app(title="Mi Git", size=(1100, 700))
+def main():
+    with ly.row(fill=True):
+        with ly.column(w={"base": 56, "md": 220}, bg="surface",
+                       border_r="1 subtle", p=8, gap=2):
+            ly.nav([("commits", "git-commit", "Commits"),
+                    ("branches", "git-branch", "Ramas"),
+                    ("status", "file-diff", "Cambios")],
+                   bind=state.view, item_style=nav_item, labels_from="md")
+
+        with ly.switch(state.view, keep_alive=True, grow=True):
+            ly.case("commits", commits_view)
+            ly.case("branches", branches_view)
+            ly.case("status", status_view)
+
+def commits_view():
+    ly.spinner(visible=state.loading, m=24)
+    ly.list(state.commits, row=commit_row, grow=True)
+
+def commit_row(c):
+    with ly.row(gap=12, px=16, h=44, align="center", border_b="1 subtle",
+                hover={"bg": "subtle/50"}):
+        ly.text(c.hash[:7], mono=True, color="primary", size="sm")
+        ly.text(c.msg, grow=True, truncate=True)
+        ly.text(c.date.ago(), color="muted", size="sm")
+
+@ly.on_start
+async def load():
+    state.commits = await git.log()
+    state.loading = False
+
+ly.run()
+```
+
+Más ejemplos en [`examples/`](examples/): estilos, formulario con validación, dashboard responsive y la app git completa.
+
+---
+
+## Arquitectura
+
+```
+┌──────────────────────── Python ────────────────────────┐
+│  API declarativa · estado reactivo · callbacks · async │
+└───────────────┬────────────────────────────▲───────────┘
+        cambios agrupados              eventos
+        (sin GIL en el render)
+┌───────────────▼──────────── Rust ──────────┴───────────┐
+│  Árbol de widgets · signals · estilos y temas          │
+│  Layout (taffy) · Texto (parley) · Render (wgpu+vello) │
+│  Ventanas y eventos (winit) · Accesibilidad (accesskit)│
+└────────────────────────────────────────────────────────┘
+```
+
+- **Árbol retenido en Rust.** Python crea la interfaz una vez y luego solo envía cambios puntuales.
+- **Reactividad fina con signals.** Cada valor sabe qué nodos dependen de él; no hay virtual DOM ni reconstrucción.
+- **Un layout y un render por frame.** Los cambios de un callback se agrupan.
+- **El hilo de render no toma el GIL.** Compatible con Python free-threaded (3.13t+).
+- **Datos grandes sin cruzar ítem por ítem.** Las listas leen de modelos en Rust o de buffers Arrow/numpy.
+
+### Stack
+
+| Capa | Crate |
+|---|---|
+| Ventanas y eventos | `winit` |
+| Layout | `taffy` |
+| Texto | `parley` |
+| Render | `wgpu` + `vello` |
+| Accesibilidad | `accesskit` |
+| Bindings | `pyo3` + `maturin` |
+| Perfilado | `tracy` / `puffin` |
+| Benchmarks | `criterion` |
+
+### Metas de rendimiento
+
+| Métrica | Meta |
+|---|---|
+| Frame (60 Hz / 120 Hz) | < 16 ms / < 8 ms |
+| Clic → pintado | < 16 ms |
+| Cambio de vista (`keep_alive`) | < 1 frame |
+| Layout de 10 000 nodos | < 5 ms |
+| Scroll en lista de 1 000 000 filas | 60 fps constantes |
+
+---
+
+## Estructura del proyecto
+
+```
+layrs/
+├── Cargo.toml                    # workspace de Rust
+├── pyproject.toml                # build con maturin, metadatos de PyPI
+├── README.md
+├── LICENSE                       # MIT o Apache-2.0
+├── CONTRIBUTING.md
+│
+├── crates/
+│   ├── layrs-core/               # árbol de widgets, signals, ciclo de frame
+│   │   └── src/
+│   │       ├── lib.rs
+│   │       ├── tree.rs           # nodos, ids, inserción/borrado
+│   │       ├── reactive.rs       # signals, efectos, agrupado por frame
+│   │       ├── events.rs         # hit testing, foco, teclado
+│   │       └── frame.rs          # scheduler: cambios → layout → render
+│   │
+│   ├── layrs-style/              # estilos, temas, tokens, breakpoints
+│   │   └── src/
+│   │       ├── parse.rs          # "1 dashed danger", "primary/40", "2rem"
+│   │       ├── theme.rs          # tokens, modo claro/oscuro
+│   │       ├── states.rs         # hover, pressed, focus, disabled, active
+│   │       ├── responsive.rs     # valores por breakpoint
+│   │       └── transition.rs     # interpolación de propiedades
+│   │
+│   ├── layrs-layout/             # puente con taffy, unidades, DPI
+│   ├── layrs-text/               # parley, caché de glifos, edición de texto
+│   ├── layrs-render/             # wgpu + vello, capas, recorte
+│   ├── layrs-widgets/            # box, text, button, input, list virtual, nav...
+│   ├── layrs-platform/           # winit, portapapeles, diálogos, accesskit
+│   │
+│   └── layrs-py/                 # bindings PyO3 (cdylib → módulo _layrs)
+│       └── src/
+│           ├── lib.rs
+│           ├── app.rs
+│           ├── state.rs          # ly.state ↔ signals
+│           ├── widgets.rs
+│           ├── style.rs          # ly.style, ly.theme
+│           └── asyncio.rs        # integración con el event loop de Python
+│
+├── python/
+│   └── layrs/                    # API pública en Python (delgada)
+│       ├── __init__.py
+│       ├── _layrs.pyi               # tipos para autocompletado
+│       ├── app.py
+│       ├── state.py
+│       ├── widgets.py
+│       ├── style.py
+│       └── py.typed
+│
+├── examples/
+│   ├── 00_estilos.py
+│   ├── 01_hola_mundo.py
+│   ├── 02_formulario.py
+│   ├── 03_dashboard.py
+│   └── 04_git_app.py
+│
+├── benches/                      # criterion: layout, render, listas, cambio de vista
+├── tests/
+│   ├── rust/                     # tests de cada crate
+│   ├── python/                   # pytest de la API
+│   └── visual/                   # capturas de referencia por plataforma y DPI
+│
+├── docs/                         # guía, referencia de estilos, arquitectura
+│
+└── .github/workflows/
+    ├── ci.yml                    # tests en Windows, macOS, Linux
+    ├── bench.yml                 # detecta regresiones de rendimiento
+    └── release.yml               # wheels con maturin-action → PyPI
+```
+
+---
+
+## Hoja de ruta
+
+- [ ] **0.1 · MVP:** ventana, `box`, `text`, flex/grid, clics, breakpoints, tema básico
+- [ ] **0.2 · Widgets base:** `button`, `input`, `scroll`, `list` virtualizada, `nav`
+- [ ] **0.3 · Reactividad y estilos completos:** `state`, estados (`hover`, `focus`…), transiciones, `ly.style`
+- [ ] **0.4 · Async y vistas:** integración con asyncio, `switch` con `keep_alive`
+- [ ] **0.5 · Dogfooding:** app tipo git completa construida con Layrs
+- [ ] **1.0 · Publicación:** wheels para Windows, macOS y Linux, documentación, benchmarks públicos
+
+## Instalación (objetivo)
+
+```bash
+pip install layrs
+```
+
+Sin compilar nada: wheels precompilados para cada plataforma.
+
+## Desarrollo
+
+```bash
+git clone <repo> && cd layrs
+python -m venv .venv && source .venv/bin/activate
+pip install maturin
+maturin develop --release
+python examples/01_hola_mundo.py
+```
+
+## Licencia
+
+Layrs se distribuye bajo doble licencia, a tu elección:
+
+- MIT ([LICENSE-MIT](LICENSE-MIT))
+- Apache 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+
+Salvo que indiques lo contrario, cualquier contribución que envíes para incluirla en Layrs, según se define en la licencia Apache 2.0, se publicará bajo esta misma doble licencia, sin términos ni condiciones adicionales.
