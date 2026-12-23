@@ -171,7 +171,7 @@ fn password_masks_and_blocks_copy() {
     let mut ui = Ui::new();
     ui.resize(400.0, 300.0);
     let id = input(&mut ui, "");
-    ui.apply(Command::SetPassword { id, password: true });
+    ui.apply(Command::SetMask { id, mask: Some('•') });
     ui.apply(Command::Focus { id: Some(id) });
     let mut clip = FakeClipboard::default();
     ui.insert_text("clave€1");
@@ -266,7 +266,7 @@ fn scrollbar_thumb_drags_and_track_pages() {
     ui.resize(400.0, 400.0);
     let (scroll, _, _) = scroll_list(&mut ui, 10);
     let node = ui.node(scroll).unwrap();
-    let (track, thumb) = layrs_core::scrollbar(node, 1).unwrap();
+    let (track, thumb) = layrs_core::scrollbar(node, 1, 24.0).unwrap();
     let x = track.x + track.w / 2.0;
     ui.pointer_moved(x, thumb.y + 5.0);
     ui.pointer_down(false);

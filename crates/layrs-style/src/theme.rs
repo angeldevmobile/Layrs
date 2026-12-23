@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::color::{Color, ColorRef};
-use crate::parse::{expect_map, expect_num, expect_str};
+use crate::parse::{ScrollbarShow, expect_map, expect_num, expect_str, scrollbar_show};
 use crate::value::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +21,21 @@ pub struct Theme {
     pub mode: Mode,
     pub rem: f32,
     pub breakpoints: Vec<(String, f32)>,
+    pub scrollbar: ScrollbarTheme,
+    pub scroll_step: f32,
+    pub input_width: f32,
+    pub caret_blink: Option<f32>,
+    pub double_click: Option<f32>,
+    pub placeholder_color: ColorRef,
+    pub selection_color: ColorRef,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScrollbarTheme {
+    pub show: ScrollbarShow,
+    pub color: ColorRef,
+    pub size: f32,
+    pub min_thumb: f32,
 }
 
 const LIGHT: &[(&str, &str)] = &[
@@ -69,6 +84,18 @@ impl Default for Theme {
                 ("lg".into(), 1024.0),
                 ("xl".into(), 1280.0),
             ],
+            scrollbar: ScrollbarTheme {
+                show: ScrollbarShow::Hover,
+                color: ColorRef::Token("muted".into(), 1.0),
+                size: 6.0,
+                min_thumb: 24.0,
+            },
+            scroll_step: 48.0,
+            input_width: 200.0,
+            caret_blink: None,
+            double_click: None,
+            placeholder_color: ColorRef::Token("muted".into(), 1.0),
+            selection_color: ColorRef::Token("primary".into(), 0.3),
         }
     }
 }
@@ -125,11 +152,33 @@ impl Theme {
                     bps.sort_by(|a, b| a.1.total_cmp(&b.1));
                     self.breakpoints = bps;
                 }
+                "scrollbar" => {
+                    for (k, v) in expect_map(v, key)? {
+                        match k.as_str() {
+                            "show" => self.scrollbar.show = scrollbar_show(v, k)?,
+                            "color" => self.scrollbar.color = ColorRef::parse(expect_str(v, k)?)?,
+                            "size" => self.scrollbar.size = positive(v, k)?,
+                            "min_thumb" => self.scrollbar.min_thumb = positive(v, k)?,
+                            other => return Err(format!("scrollbar no acepta '{other}' (show, color, size, min_thumb)")),
+                        }
+                    }
+                }
+                "scroll_step" => self.scroll_step = positive(v, key)?,
+                "input_width" => self.input_width = positive(v, key)?,
+                "caret_blink" => self.caret_blink = Some(expect_num(v, key)?.max(0.0)),
+                "double_click" => self.double_click = Some(positive(v, key)?),
+                "placeholder_color" => self.placeholder_color = ColorRef::parse(expect_str(v, key)?)?,
+                "selection_color" => self.selection_color = ColorRef::parse(expect_str(v, key)?)?,
                 other => return Err(format!("ly.theme no acepta '{other}'")),
             }
         }
         Ok(())
     }
+}
+
+fn positive(v: &Value, key: &str) -> Result<f32, String> {
+    let n = expect_num(v, key)?;
+    if n > 0.0 { Ok(n) } else { Err(format!("'{key}' debe ser mayor que 0")) }
 }
 
 fn colors_into(target: &mut HashMap<String, Color>, v: &Value) -> Result<(), String> {

@@ -5,12 +5,12 @@ import traceback
 from . import _layrs
 from .widgets import handlers
 
-_app = {"main": None, "title": "Layrs", "size": (800, 600)}
+_app = {"main": None, "title": "Layrs", "size": (800, 600), "reply_wait": 32}
 
 
-def app(title="Layrs", size=(800, 600)):
+def app(title="Layrs", size=(800, 600), reply_wait=32):
     def register(main):
-        _app.update(main=main, title=title, size=size)
+        _app.update(main=main, title=title, size=size, reply_wait=reply_wait)
         return main
 
     return register
@@ -58,7 +58,7 @@ def run(main=None, *, title=None, size=None):
     dispatcher.start()
     previous = signal.signal(signal.SIGINT, signal.SIG_DFL)
     try:
-        _layrs.run(title or _app["title"], float(width), float(height))
+        _layrs.run(title or _app["title"], float(width), float(height), _app["reply_wait"] / 1000)
     finally:
         signal.signal(signal.SIGINT, previous)
         dispatcher.join(timeout=2)

@@ -17,6 +17,11 @@ fn main() {
         clickable: true,
     }]);
     let (tx, _rx) = mpsc::channel();
-    let config = WindowConfig { title: "smoke".into(), width: 320.0, height: 200.0 };
+    let config = WindowConfig {
+        title: "smoke".into(),
+        width: 320.0,
+        height: 200.0,
+        reply_wait: std::time::Duration::from_millis(32),
+    };
     run(config, &inbox, tx).unwrap();
 }

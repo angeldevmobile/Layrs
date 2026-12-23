@@ -179,9 +179,20 @@ def input(value="", *, bind=None, placeholder=None, password=False, on_change=No
     hint = _bind(placeholder, lambda v: _layrs.set_placeholder(node_id, None if v is None else str(v)), effects)
     if hint is not None:
         _layrs.set_placeholder(node_id, str(hint))
-    if _bind(password, lambda v: _layrs.set_password(node_id, bool(v)), effects):
-        _layrs.set_password(node_id, True)
+    mask = _mask(_bind(password, lambda v: _layrs.set_mask(node_id, _mask(v)), effects))
+    if mask is not None:
+        _layrs.set_mask(node_id, mask)
     return node
+
+
+def _mask(value):
+    if value is None or value is False:
+        return None
+    if value is True:
+        return "•"
+    if isinstance(value, str) and len(value) == 1:
+        return value
+    raise ValueError(f"password= espera True, False o un solo carácter de máscara, no {value!r}")
 
 
 _CONTENT_KEYS = {"direction", "gap", "gap_x", "gap_y", "p", "px", "py", "pt", "pr", "pb", "pl",
@@ -199,7 +210,7 @@ def _offset(value):
     if value == "start":
         return 0.0
     if value == "end":
-        return 1e9
+        return float("inf")
     return None if value is None else float(value)
 
 

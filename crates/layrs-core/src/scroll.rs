@@ -1,12 +1,12 @@
 use taffy::Layout;
 
+use layrs_style::ScrollbarShow;
+
 use crate::tree::{Node, NodeId, ROOT, Rect};
 use crate::Ui;
 
-const BAR: f32 = 6.0;
 const INSET: f32 = 2.0;
-const HIT: f32 = 14.0;
-const MIN_THUMB: f32 = 24.0;
+const HIT_EXTRA: f32 = 8.0;
 const PAGE: f32 = 0.9;
 
 pub(crate) struct Drag {
@@ -19,22 +19,26 @@ fn along(r: Rect, axis: usize) -> (f32, f32) {
     if axis == 0 { (r.x, r.w) } else { (r.y, r.h) }
 }
 
-pub fn scrollbar(node: &Node, axis: usize) -> Option<(Rect, Rect)> {
+pub fn scrollbar(node: &Node, axis: usize, min_thumb: f32) -> Option<(Rect, Rect)> {
     let sc = node.scroller?;
+    let bar = node.style.scrollbar.size;
+    if node.style.scrollbar.show == ScrollbarShow::Never {
+        return None;
+    }
     let max = sc.max(axis);
     if max <= 0.0 {
         return None;
     }
     let v = sc.viewport;
-    let corner = if sc.max(1 - axis) > 0.0 { BAR + INSET } else { 0.0 };
+    let corner = if sc.max(1 - axis) > 0.0 { bar + INSET } else { 0.0 };
     let track = if axis == 1 {
-        Rect { x: v.x + v.w - BAR - INSET, y: v.y + INSET, w: BAR, h: v.h - 2.0 * INSET - corner }
+        Rect { x: v.x + v.w - bar - INSET, y: v.y + INSET, w: bar, h: v.h - 2.0 * INSET - corner }
     } else {
-        Rect { x: v.x + INSET, y: v.y + v.h - BAR - INSET, w: v.w - 2.0 * INSET - corner, h: BAR }
+        Rect { x: v.x + INSET, y: v.y + v.h - bar - INSET, w: v.w - 2.0 * INSET - corner, h: bar }
     };
     let (start, len) = along(track, axis);
     let view = along(v, axis).1;
-    let thumb_len = (len * view / sc.content[axis]).max(MIN_THUMB).min(len);
+    let thumb_len = (len * view / sc.content[axis]).max(min_thumb).min(len);
     let pos = start + (len - thumb_len) * sc.offset[axis] / max;
     let thumb = if axis == 1 { Rect { y: pos, h: thumb_len, ..track } } else { Rect { x: pos, w: thumb_len, ..track } };
     Some((track, thumb))
@@ -42,9 +46,11 @@ pub fn scrollbar(node: &Node, axis: usize) -> Option<(Rect, Rect)> {
 
 fn hit_area(track: Rect, axis: usize) -> Rect {
     if axis == 1 {
-        Rect { x: track.x + track.w + INSET - HIT, w: HIT, ..track }
+        let hit = track.w + INSET + HIT_EXTRA;
+        Rect { x: track.x + track.w + INSET - hit, w: hit, ..track }
     } else {
-        Rect { y: track.y + track.h + INSET - HIT, h: HIT, ..track }
+        let hit = track.h + INSET + HIT_EXTRA;
+        Rect { y: track.y + track.h + INSET - hit, h: hit, ..track }
     }
 }
 
@@ -177,7 +183,7 @@ impl Ui {
         for id in self.hovered.clone().into_iter().rev() {
             let Some(node) = self.node(id) else { continue };
             for axis in [1, 0] {
-                let Some((track, thumb)) = scrollbar(node, axis) else { continue };
+                let Some((track, thumb)) = scrollbar(node, axis, self.theme.scrollbar.min_thumb) else { continue };
                 if !hit_area(track, axis).contains(x, y) {
                     continue;
                 }
@@ -204,7 +210,7 @@ impl Ui {
         let Some(drag) = self.scroll_drag.as_ref() else { return false };
         let (id, axis, grab) = (drag.id, drag.axis, drag.grab);
         let Some(node) = self.node(id) else { return true };
-        let Some((track, thumb)) = scrollbar(node, axis) else { return true };
+        let Some((track, thumb)) = scrollbar(node, axis, self.theme.scrollbar.min_thumb) else { return true };
         let (start, len) = along(track, axis);
         let room = len - along(thumb, axis).1;
         let p = if axis == 0 { x } else { y };

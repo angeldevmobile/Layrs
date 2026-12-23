@@ -1,4 +1,4 @@
-use layrs_core::style::{Color, Edge, Shadow};
+use layrs_core::style::{Color, Edge, ScrollbarShow, Shadow};
 use std::time::Instant;
 
 use layrs_core::{Kind, Node, NodeId, ROOT, Rect, Ui};
@@ -47,18 +47,28 @@ fn intersect(a: Rect, b: Rect) -> Rect {
     Rect { x: x0, y: y0, w: (x1 - x0).max(0.0), h: (y1 - y0).max(0.0) }
 }
 
-fn outside(rect: Rect, view: Rect) -> bool {
-    const BLEED: f32 = 32.0;
-    rect.x > view.x + view.w + BLEED
-        || rect.y > view.y + view.h + BLEED
-        || rect.x + rect.w < view.x - BLEED
-        || rect.y + rect.h < view.y - BLEED
+fn ink_bounds(node: &Node) -> Rect {
+    let mut r = node.rect;
+    if let Some(layout) = &node.text_layout {
+        r.w = r.w.max(node.content.x - r.x + layout.width());
+        r.h = r.h.max(node.content.y - r.y + layout.height());
+    }
+    let reach = shadow_params(node.style.shadow).map_or(0.0, |(offset, blur, _)| (offset + blur) as f32);
+    Rect { x: r.x - reach, y: r.y - reach, w: r.w + 2.0 * reach, h: r.h + 2.0 * reach }
+}
+
+fn outside(node: &Node, view: Rect) -> bool {
+    if node.style.scale != 1.0 || !node.children.is_empty() && !node.style.clip && node.kind != Kind::Scroll {
+        return false;
+    }
+    let r = ink_bounds(node);
+    r.x > view.x + view.w || r.y > view.y + view.h || r.x + r.w < view.x || r.y + r.h < view.y
 }
 
 fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Frame) {
     let Some(node) = ui.node(id) else { return };
     let s = &node.style;
-    if s.hidden || node.rect.w <= 0.0 && node.rect.h <= 0.0 || s.scale == 1.0 && outside(node.rect, frame.view) {
+    if s.hidden || node.rect.w <= 0.0 && node.rect.h <= 0.0 || outside(node, frame.view) {
         return;
     }
     let caret = frame.caret;
@@ -119,16 +129,19 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Fra
 }
 
 fn paint_scrollbars(ui: &Ui, id: NodeId, node: &Node, scene: &mut Scene, t: Affine) {
+    let bar = node.style.scrollbar;
     let active = ui.dragging_scrollbar() == Some(id);
     let hovered = ui.hovered().contains(&id);
-    if !active && !hovered {
-        return;
-    }
-    let alpha = if active { 0.75 } else { 0.45 };
-    let color = ui.theme().color("muted", ui.is_dark()).unwrap_or(Color::BLACK).with_alpha(alpha);
+    let alpha = match (active, hovered, bar.show) {
+        (true, _, _) => 0.8,
+        (_, true, _) => 0.5,
+        (_, _, ScrollbarShow::Always) => 0.35,
+        _ => return,
+    };
+    let color = bar.color.with_alpha(alpha);
     for axis in 0..2 {
-        if let Some((_, thumb)) = layrs_core::scrollbar(node, axis) {
-            scene.fill(Fill::NonZero, t, peniko_color(color), None, &rounded(thumb, [3.0; 4], 0.0));
+        if let Some((_, thumb)) = layrs_core::scrollbar(node, axis, ui.theme().scrollbar.min_thumb) {
+            scene.fill(Fill::NonZero, t, peniko_color(color), None, &rounded(thumb, [bar.size / 2.0; 4], 0.0));
         }
     }
 }
@@ -143,15 +156,14 @@ fn paint_input(ui: &Ui, id: NodeId, node: &Node, scene: &mut Scene, t: Affine, c
     let origin = t * Affine::translate((ox as f64, oy as f64));
     let empty = node.text.as_deref().is_none_or(str::is_empty);
     if focused && !edit.selection.is_collapsed() {
-        let tint = ui.theme().color("primary", ui.is_dark()).unwrap_or(Color::BLACK).with_alpha(0.3);
+        let tint = s.selection;
         for (b, _) in edit.selection.geometry(layout) {
             scene.fill(Fill::NonZero, origin, peniko_color(tint), None, &KRect::new(b.x0, b.y0, b.x1, b.y1));
         }
     }
     match (&edit.placeholder_layout, empty) {
         (Some(placeholder), true) => {
-            let muted = ui.theme().color("muted", ui.is_dark()).unwrap_or(s.color);
-            paint_text(scene, placeholder, origin, muted);
+            paint_text(scene, placeholder, origin, s.placeholder);
         }
         _ => paint_text(scene, layout, origin, s.color),
     }
@@ -159,7 +171,7 @@ fn paint_input(ui: &Ui, id: NodeId, node: &Node, scene: &mut Scene, t: Affine, c
         let b = edit.selection.focus().geometry(layout, 1.5);
         let (y0, y1) = if b.y1 - b.y0 >= 1.0 { (b.y0, b.y1) } else { (0.0, layrs_core::line_height(node) as f64) };
         let x = b.x0.round();
-        scene.fill(Fill::NonZero, origin, peniko_color(s.color), None, &KRect::new(x, y0, x + 1.5, y1));
+        scene.fill(Fill::NonZero, origin, peniko_color(s.caret), None, &KRect::new(x, y0, x + 1.5, y1));
     }
     scene.pop_layer();
 }

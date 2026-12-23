@@ -13,8 +13,6 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy}
 use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey};
 use winit::window::{CursorIcon, Theme as WinitTheme, Window, WindowId};
 
-const REPLY_WAIT: std::time::Duration = std::time::Duration::from_millis(32);
-
 #[derive(Debug)]
 pub enum Outgoing {
     Event(Event),
@@ -26,6 +24,7 @@ pub struct WindowConfig {
     pub title: String,
     pub width: f64,
     pub height: f64,
+    pub reply_wait: std::time::Duration,
 }
 
 #[derive(Default)]
@@ -78,6 +77,25 @@ impl Clipboard for SystemClipboard {
             let _ = clipboard.set_text(text);
         }
     }
+}
+
+#[cfg(windows)]
+fn system_timings() -> (Option<f32>, Option<f32>) {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetCaretBlinkTime;
+    let blink = unsafe { GetCaretBlinkTime() };
+    let double = unsafe { GetDoubleClickTime() };
+    let blink = match blink {
+        0 => None,
+        u32::MAX => Some(0.0),
+        ms => Some(ms as f32),
+    };
+    (blink, (double > 0).then_some(double as f32))
+}
+
+#[cfg(not(windows))]
+fn system_timings() -> (Option<f32>, Option<f32>) {
+    (None, None)
 }
 
 fn mods(state: ModifiersState) -> Mods {
@@ -179,6 +197,8 @@ impl App<'_> {
         )
         .map_err(|e| format!("no se pudo iniciar el renderizador: {e}"))?;
         self.ui.set_system_dark(window.theme() == Some(WinitTheme::Dark));
+        let (caret_blink, double_click) = system_timings();
+        self.ui.apply(Command::SetSystemTimings { caret_blink, double_click });
         let logical = size.to_logical::<f32>(window.scale_factor());
         self.ui.resize(logical.width, logical.height);
         window.request_redraw();
@@ -191,7 +211,8 @@ impl App<'_> {
         self.ui.layout();
         self.send_events();
         if self.ui.awaiting_reply() && self.gfx.as_ref().is_some_and(|g| g.shown) {
-            let until = *self.defer_until.get_or_insert_with(|| Instant::now() + REPLY_WAIT);
+            let wait = self.config.reply_wait;
+            let until = *self.defer_until.get_or_insert_with(|| Instant::now() + wait);
             if Instant::now() < until {
                 return;
             }
@@ -335,9 +356,9 @@ impl ApplicationHandler<()> for App<'_> {
                 self.after_input();
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                const LINE: f32 = 48.0;
+                let line = self.ui.theme().scroll_step;
                 let (dx, dy) = match delta {
-                    MouseScrollDelta::LineDelta(x, y) => (x * LINE, y * LINE),
+                    MouseScrollDelta::LineDelta(x, y) => (x * line, y * line),
                     MouseScrollDelta::PixelDelta(p) => {
                         let p = p.to_logical::<f32>(scale);
                         (p.x, p.y)

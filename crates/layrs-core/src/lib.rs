@@ -32,6 +32,7 @@ pub struct Ui {
     events: Vec<Event>,
     scroll_drag: Option<scroll::Drag>,
     awaiting_reply: bool,
+    system_timings: (Option<f32>, Option<f32>),
 }
 
 impl Default for Ui {
@@ -58,6 +59,7 @@ impl Ui {
             events: Vec::new(),
             scroll_drag: None,
             awaiting_reply: false,
+            system_timings: (None, None),
         };
         ui.insert(ROOT, None, None, Kind::Box, defaults::root(), None, false);
         ui
@@ -131,11 +133,14 @@ impl Ui {
                     self.rebuild_text(id);
                 }
             }
-            Command::SetPassword { id, password } => {
+            Command::SetSystemTimings { caret_blink, double_click } => {
+                self.system_timings = (caret_blink, double_click);
+            }
+            Command::SetMask { id, mask } => {
                 let Some(node) = self.node_mut(id) else { return };
                 let Some(edit) = node.edit.as_mut() else { return };
-                if edit.password != password {
-                    edit.password = password;
+                if edit.mask != mask {
+                    edit.mask = mask;
                     let at = node.text.as_ref().map_or(0, String::len);
                     self.rebuild_text(id);
                     self.collapse_at(id, at);
@@ -270,7 +275,7 @@ impl Ui {
         if let Some(edit) = node.edit.as_mut() {
             let mut props = node.style.text.clone();
             props.truncate = true;
-            let mut layout = self.text.build(&edit::display_text(text, edit.password), &props);
+            let mut layout = self.text.build(&edit::display_text(text, edit.mask), &props);
             layout.break_all_lines(None);
             edit.selection = edit.selection.refresh(&layout);
             edit.placeholder_layout = edit.placeholder.as_ref().map(|p| {
@@ -293,7 +298,10 @@ impl Ui {
         else {
             return;
         };
-        let at = if edit.password { value[..value_index].chars().count() * '•'.len_utf8() } else { value_index };
+        let at = match edit.mask {
+            Some(mask) => value[..value_index].chars().count() * mask.len_utf8(),
+            None => value_index,
+        };
         edit.selection = layrs_text::parley::Selection::from_byte_index(layout, at, layrs_text::parley::Affinity::Downstream);
         self.reveal_caret(id);
     }
@@ -352,12 +360,13 @@ impl Ui {
         self.taffy.set_style(root, root_style).expect("taffy style");
 
         let nodes = &mut self.nodes;
+        let input_width = self.theme.input_width;
         let available = Size { width: AvailableSpace::Definite(width), height: AvailableSpace::Definite(height) };
         self.taffy
             .compute_layout_with_measure(root, available, |inputs, _, id, style| {
                 let node = id.and_then(|id| nodes.get_mut(*id as usize)).and_then(Option::as_mut);
                 compute_leaf_layout(inputs, style, |_, _| 0.0, |known, avail| match node {
-                    Some(node) => measure_text(node, known, avail),
+                    Some(node) => measure_text(node, known, avail, input_width),
                     None => Size::ZERO,
                 })
             })
@@ -398,9 +407,9 @@ impl Ui {
     }
 }
 
-fn measure_text(node: &mut Node, known: Size<Option<f32>>, avail: Size<AvailableSpace>) -> Size<f32> {
+fn measure_text(node: &mut Node, known: Size<Option<f32>>, avail: Size<AvailableSpace>, input_width: f32) -> Size<f32> {
     if node.kind == Kind::Input {
-        let natural = if avail.width == AvailableSpace::MinContent { 0.0 } else { 200.0 };
+        let natural = if avail.width == AvailableSpace::MinContent { 0.0 } else { input_width };
         return Size {
             width: known.width.unwrap_or(natural),
             height: known.height.unwrap_or(edit::line_height(node).ceil()),

@@ -1,5 +1,7 @@
 use crate::color::ColorRef;
-use crate::parse::{self as p, Align, Border, Direction, Display, Justify, Length, Radius, Shadow, TextAlign, Track};
+use crate::parse::{
+    self as p, Align, Border, Direction, Display, Justify, Length, Radius, ScrollbarShow, Shadow, TextAlign, Track,
+};
 use crate::responsive::Responsive;
 use crate::value::Value;
 
@@ -51,6 +53,12 @@ props! {
     text_align: TextAlign,
     truncate: bool,
     line_height: f32,
+    placeholder_color: ColorRef,
+    selection_color: ColorRef,
+    caret_color: ColorRef,
+    scrollbar: ScrollbarShow,
+    scrollbar_color: ColorRef,
+    scrollbar_size: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -276,6 +284,12 @@ impl Props {
             "text_align" => self.text_align = r!(p::text_align),
             "truncate" => self.truncate = r!(p::boolean),
             "line_height" => self.line_height = r!(p::expect_num),
+            "placeholder_color" => self.placeholder_color = r!(p::color),
+            "selection_color" => self.selection_color = r!(p::color),
+            "caret_color" => self.caret_color = r!(p::color),
+            "scrollbar" => self.scrollbar = r!(p::scrollbar_show),
+            "scrollbar_color" => self.scrollbar_color = r!(p::color),
+            "scrollbar_size" => self.scrollbar_size = r!(p::expect_num),
             _ => return Err(format!("propiedad de estilo desconocida '{key}'")),
         }
         Ok(())

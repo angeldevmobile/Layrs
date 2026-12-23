@@ -7,9 +7,8 @@ use layrs_text::TextLayout;
 use crate::tree::{Edit, Event, Kind, Node, NodeId, ROOT};
 use crate::Ui;
 
-const BLINK: Duration = Duration::from_millis(530);
-const MULTI_CLICK: Duration = Duration::from_millis(450);
-const MASK: char = '•';
+const DEFAULT_BLINK_MS: f32 = 530.0;
+const DEFAULT_DOUBLE_CLICK_MS: f32 = 500.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -54,20 +53,26 @@ pub(crate) struct Focus {
     pub last_click: Option<(Instant, NodeId, (f32, f32), u8)>,
 }
 
-pub(crate) fn display_text(value: &str, password: bool) -> String {
-    if password { std::iter::repeat_n(MASK, value.chars().count()).collect() } else { value.to_string() }
+pub(crate) fn display_text(value: &str, mask: Option<char>) -> String {
+    match mask {
+        Some(m) => std::iter::repeat_n(m, value.chars().count()).collect(),
+        None => value.to_string(),
+    }
 }
 
 fn to_value(value: &str, edit: &Edit, i: usize) -> usize {
-    if !edit.password {
+    let Some(mask) = edit.mask else {
         return i.min(value.len());
-    }
-    let n = i / MASK.len_utf8();
+    };
+    let n = i / mask.len_utf8();
     value.char_indices().nth(n).map_or(value.len(), |(b, _)| b)
 }
 
 fn to_display(value: &str, edit: &Edit, i: usize) -> usize {
-    if edit.password { value[..i].chars().count() * MASK.len_utf8() } else { i }
+    match edit.mask {
+        Some(mask) => value[..i].chars().count() * mask.len_utf8(),
+        None => i,
+    }
 }
 
 pub fn line_height(node: &Node) -> f32 {
@@ -158,10 +163,23 @@ impl Ui {
         }
     }
 
+    fn blink_period(&self) -> Option<Duration> {
+        let ms = self.theme.caret_blink.or(self.system_timings.0).unwrap_or(DEFAULT_BLINK_MS);
+        (ms > 0.0).then(|| Duration::from_secs_f32(ms / 1000.0))
+    }
+
+    fn double_click_time(&self) -> Duration {
+        let ms = self.theme.double_click.or(self.system_timings.1).unwrap_or(DEFAULT_DOUBLE_CLICK_MS);
+        Duration::from_secs_f32(ms / 1000.0)
+    }
+
     pub fn caret_visible(&self, now: Instant) -> bool {
         match self.focus.since {
             Some(since) if self.focus.node.is_some() => {
-                (now.saturating_duration_since(since).as_millis() / BLINK.as_millis()).is_multiple_of(2)
+                match self.blink_period() {
+                    None => true,
+                    Some(p) => (now.saturating_duration_since(since).as_millis() / p.as_millis()).is_multiple_of(2),
+                }
             }
             _ => false,
         }
@@ -170,8 +188,9 @@ impl Ui {
     pub fn next_blink(&self, now: Instant) -> Option<Instant> {
         self.focus.node?;
         let since = self.focus.since?;
-        let ticks = now.saturating_duration_since(since).as_millis() / BLINK.as_millis() + 1;
-        Some(since + BLINK * ticks as u32)
+        let period = self.blink_period()?;
+        let ticks = now.saturating_duration_since(since).as_millis() / period.as_millis() + 1;
+        Some(since + period * ticks as u32)
     }
 
     fn touch(&mut self, id: NodeId) {
@@ -219,7 +238,10 @@ impl Ui {
         let now = Instant::now();
         let count = match self.focus.last_click {
             Some((at, node, (lx, ly), n))
-                if node == id && now - at < MULTI_CLICK && (px - lx).abs() < 4.0 && (py - ly).abs() < 4.0 =>
+                if node == id
+                    && now - at < self.double_click_time()
+                    && (px - lx).abs() < 4.0
+                    && (py - ly).abs() < 4.0 =>
             {
                 n % 3 + 1
             }
@@ -329,7 +351,7 @@ impl Ui {
         }
         let Some(id) = self.focus.node else { return false };
         let node = self.node(id).unwrap();
-        let password = node.edit.as_ref().is_some_and(|e| e.password);
+        let password = node.edit.as_ref().is_some_and(|e| e.mask.is_some());
         let (sel, layout) = (node.edit.as_ref().unwrap().selection, node.text_layout.as_ref().unwrap());
         let display = layout_text(node);
         let extend = mods.shift;
@@ -403,5 +425,5 @@ impl Ui {
 
 fn layout_text(node: &Node) -> String {
     let value = node.text.as_deref().unwrap_or("");
-    display_text(value, node.edit.as_ref().is_some_and(|e| e.password))
+    display_text(value, node.edit.as_ref().and_then(|e| e.mask))
 }

@@ -43,18 +43,37 @@ Tras calcular el layout, `place` recorre el árbol, guarda rectángulos absoluto
 
 Todo el layout está en píxeles lógicos. El factor de escala del monitor (125 %, 150 %…) se aplica una sola vez como transformación al dibujar, así que el DPI fraccional no afecta al layout.
 
+## Valores configurables
+
+Casi todo lo visual sale del estilo de cada widget, con su valor por defecto en el tema:
+
+| Estilo del widget | Valor por defecto (tema) | Uso |
+|---|---|---|
+| `placeholder_color` | `ly.theme(placeholder_color=...)`, `muted` | texto de ayuda del input |
+| `selection_color` | `ly.theme(selection_color=...)`, `primary/30` | fondo de la selección |
+| `caret_color` | el `color` del widget | cursor de texto |
+| `scrollbar` | `ly.theme(scrollbar={"show": ...})`, `hover` | `hover`, `always` o `never` |
+| `scrollbar_color` | `ly.theme(scrollbar={"color": ...})`, `muted` | color del pulgar |
+| `scrollbar_size` | `ly.theme(scrollbar={"size": ...})`, 6 | grosor en px; la zona de clic es 10 px mayor |
+
+Además, en el tema: `scrollbar={"min_thumb": 24}`, `scroll_step=48` (px por paso de rueda), `input_width=200` (ancho natural de un input sin `w` ni `grow`), `caret_blink` y `double_click` en ms. Estos dos últimos, si no se configuran, se leen del sistema operativo: en Windows con `GetCaretBlinkTime` y `GetDoubleClickTime`, y en otras plataformas por ahora 530 y 500 ms. `caret_blink=0` deja el cursor fijo.
+
+`ly.input(password=True)` usa `•` y `password="*"` usa otro carácter. `ly.app(reply_wait=32)` es el máximo de ms que la ventana espera a Python antes de pintar un scroll de lista.
+
+Siguen fijos, a propósito: el margen de 2 px entre la barra y el borde, el avance de página del 90 % y la tolerancia de 4 px del doble clic. Para descartar nodos fuera de la vista ya no se usa un margen fijo: se calcula lo que ocupa cada nodo (su caja, su texto y su sombra). Además, solo se descartan hojas y contenedores que recortan, porque los hijos de otros nodos pueden salirse de su caja.
+
 ## Campos de texto (`ly.input`)
 
 El nodo `Input` guarda su valor en `text` y su estado de edición en `edit` (`Edit`): la selección de parley, el desplazamiento horizontal, el placeholder y el modo contraseña. La lógica está en `layrs-core/src/edit.rs`.
 
 - **Una sola línea.** El layout del input se construye sin cortes de línea. Su tamaño no depende del texto: mide 200 px de ancho natural (0 como mínimo) y una línea de alto.
 - **Selección.** Se usa `parley::Selection` sobre el layout ya construido para mover el cursor, seleccionar palabras y convertir clics en posiciones. Cada edición reemplaza un rango del `String`, reconstruye el layout y coloca el cursor por índice de byte.
-- **Contraseña.** Se dibuja un `•` por cada carácter. Las posiciones del layout (3 bytes por `•`) se convierten a posiciones del valor real con `to_value` y `to_display`. En modo contraseña no se puede copiar ni cortar.
+- **Contraseña.** Se dibuja la máscara (`•` por defecto) por cada carácter. Las posiciones del layout (bytes de la máscara) se convierten a posiciones del valor real con `to_value` y `to_display`. En modo contraseña no se puede copiar ni cortar.
 - **Desplazamiento.** `reveal_caret` mueve `scroll` para que el cursor siempre quede dentro del área de contenido. Se llama tras cada edición y tras cada layout.
 - **Foco.** `Ui` guarda el nodo con foco. El clic, Tab/Shift+Tab (en orden del árbol), Escape y `Node.focus()` lo cambian. El estado `focus` activa la capa de estilo `focus=`.
 - **Teclado.** `layrs-core` no depende de winit: define su propio `Key` y `Mods`. `Mods.command` es Ctrl en Windows y Linux, y Cmd en macOS. Ctrl+Alt (AltGr) no cuenta como comando, para que `@` y otros caracteres se puedan escribir en teclados europeos. El texto escrito llega por `insert_text` con lo que winit entrega en `KeyEvent.text`, así que las teclas muertas (`´` + `a` = `á`) funcionan.
 - **Portapapeles.** El core recibe un `&mut dyn Clipboard`; la plataforma lo implementa con `arboard` y los tests con uno falso.
-- **Parpadeo.** El cursor parpadea cada 530 ms contados desde la última edición o movimiento. La plataforma pide despertar con `ControlFlow::WaitUntil(next_blink)` y repinta. Sin foco, el bucle duerme con `Wait`.
+- **Parpadeo.** El cursor parpadea con el periodo del tema o del sistema contados desde la última edición o movimiento. La plataforma pide despertar con `ControlFlow::WaitUntil(next_blink)` y repinta. Sin foco, el bucle duerme con `Wait`.
 
 ## Scroll (`ly.scroll`)
 

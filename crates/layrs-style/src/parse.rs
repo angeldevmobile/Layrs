@@ -48,6 +48,13 @@ pub enum TextAlign {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScrollbarShow {
+    Hover,
+    Always,
+    Never,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shadow {
     None,
     Sm,
@@ -260,6 +267,8 @@ keyword_parser!(justify, Justify,
 keyword_parser!(text_align, TextAlign,
     "start" => TextAlign::Start, "left" => TextAlign::Start, "center" => TextAlign::Center,
     "end" => TextAlign::End, "right" => TextAlign::End);
+keyword_parser!(scrollbar_show, ScrollbarShow,
+    "hover" => ScrollbarShow::Hover, "always" => ScrollbarShow::Always, "never" => ScrollbarShow::Never);
 keyword_parser!(shadow, Shadow,
     "none" => Shadow::None, "sm" => Shadow::Sm, "md" => Shadow::Md, "lg" => Shadow::Lg, "xl" => Shadow::Xl);
 

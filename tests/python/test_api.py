@@ -182,3 +182,17 @@ def test_dispatch_keeps_only_latest_scroll_per_node(monkeypatch):
     monkeypatch.setattr(app._layrs, "next_event", lambda timeout=None: pending.pop(0) if pending else None)
     batch = app._batch(("scroll", 1, (0, 0, 0, 0)))
     assert batch == [("click", 2, None), ("scroll", 1, (0, 30, 0, 0)), ("scroll", 3, (0, 5, 0, 0))]
+
+
+def test_configurable_styles_and_theme():
+    ly.input(password="*", placeholder_color="red-500", selection_color="primary/50", caret_color="danger")
+    ly.scroll(scrollbar="always", scrollbar_color="primary", scrollbar_size=10)
+    ly.theme(scrollbar={"show": "never", "size": 8, "min_thumb": 30}, scroll_step=64, input_width=260,
+             caret_blink=0, double_click=400, placeholder_color="muted/70")
+    with pytest.raises(ValueError, match="scrollbar"):
+        ly.scroll(scrollbar="sometimes")
+    with pytest.raises(ValueError, match="scroll_step"):
+        ly.theme(scroll_step=0)
+    with pytest.raises(ValueError, match="password"):
+        ly.input(password="**")
+    _layrs.flush()

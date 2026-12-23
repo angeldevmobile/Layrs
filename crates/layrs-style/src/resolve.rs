@@ -1,6 +1,6 @@
 use crate::color::{Color, ColorRef};
 use crate::decl::Props;
-use crate::parse::{Align, Direction, Display, Justify, Length, Radius, Shadow, TextAlign, Track};
+use crate::parse::{Align, Direction, Display, Justify, Length, Radius, ScrollbarShow, Shadow, TextAlign, Track};
 use crate::responsive::Responsive;
 use crate::theme::Theme;
 
@@ -53,6 +53,17 @@ pub struct Resolved {
     pub clip: bool,
     pub transition: f32,
     pub text: TextProps,
+    pub placeholder: Color,
+    pub selection: Color,
+    pub caret: Color,
+    pub scrollbar: ScrollbarStyle,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollbarStyle {
+    pub show: ScrollbarShow,
+    pub color: Color,
+    pub size: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -97,6 +108,7 @@ impl Resolved {
             None => t.font.clone(),
         };
         let text_color = t.color("text", ctx.dark).unwrap_or(Color::BLACK);
+        let fg = color(pick(&props.color, ctx), text_color);
         Resolved {
             display: pick!(display, Display::Flex),
             direction: pick!(direction, Direction::Column),
@@ -122,7 +134,15 @@ impl Resolved {
             row_span: pick!(row_span, 1),
             hidden: pick!(hidden, false),
             bg: color(pick(&props.bg, ctx), Color::TRANSPARENT),
-            color: color(pick(&props.color, ctx), text_color),
+            color: fg,
+            placeholder: color(pick(&props.placeholder_color, ctx), resolve_color(&t.placeholder_color, ctx)),
+            selection: color(pick(&props.selection_color, ctx), resolve_color(&t.selection_color, ctx)),
+            caret: color(pick(&props.caret_color, ctx), fg),
+            scrollbar: ScrollbarStyle {
+                show: pick!(scrollbar, t.scrollbar.show),
+                color: color(pick(&props.scrollbar_color, ctx), resolve_color(&t.scrollbar.color, ctx)),
+                size: pick!(scrollbar_size, t.scrollbar.size),
+            },
             borders: [&props.border_t, &props.border_r, &props.border_b, &props.border_l].map(edge),
             radius,
             shadow: pick!(shadow, Shadow::None),

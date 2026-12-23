@@ -81,7 +81,7 @@ pub struct Edit {
     pub scroll: f32,
     pub placeholder: Option<String>,
     pub placeholder_layout: Option<TextLayout>,
-    pub password: bool,
+    pub mask: Option<char>,
 }
 
 #[derive(Debug)]
@@ -99,7 +99,8 @@ pub enum Command {
     SetDecl { id: NodeId, decl: Decl },
     SetDisabled { id: NodeId, disabled: bool },
     SetPlaceholder { id: NodeId, text: Option<String> },
-    SetPassword { id: NodeId, password: bool },
+    SetMask { id: NodeId, mask: Option<char> },
+    SetSystemTimings { caret_blink: Option<f32>, double_click: Option<f32> },
     Focus { id: Option<NodeId> },
     SetScrollAxes { id: NodeId, x: bool, y: bool },
     ScrollTo { id: NodeId, x: Option<f32>, y: Option<f32> },

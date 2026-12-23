@@ -107,8 +107,9 @@ fn set_placeholder(id: u64, text: Option<String>) {
 }
 
 #[pyfunction]
-fn set_password(id: u64, password: bool) {
-    queue(Command::SetPassword { id, password });
+#[pyo3(signature = (id, mask=None))]
+fn set_mask(id: u64, mask: Option<char>) {
+    queue(Command::SetMask { id, mask });
 }
 
 #[pyfunction]
@@ -153,10 +154,12 @@ fn flush() {
 }
 
 #[pyfunction]
-fn run(py: Python<'_>, title: String, width: f64, height: f64) -> PyResult<()> {
+#[pyo3(signature = (title, width, height, reply_wait=0.032))]
+fn run(py: Python<'_>, title: String, width: f64, height: f64, reply_wait: f64) -> PyResult<()> {
     flush();
     let out = CHANNEL.0.lock().unwrap().clone();
-    let config = WindowConfig { title, width, height };
+    let reply_wait = Duration::from_secs_f64(reply_wait.max(0.0));
+    let config = WindowConfig { title, width, height, reply_wait };
     py.detach(move || layrs_platform::run(config, &INBOX, out)).map_err(PyRuntimeError::new_err)
 }
 
@@ -194,7 +197,7 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_text, m)?)?;
     m.add_function(wrap_pyfunction!(set_disabled, m)?)?;
     m.add_function(wrap_pyfunction!(set_placeholder, m)?)?;
-    m.add_function(wrap_pyfunction!(set_password, m)?)?;
+    m.add_function(wrap_pyfunction!(set_mask, m)?)?;
     m.add_function(wrap_pyfunction!(focus, m)?)?;
     m.add_function(wrap_pyfunction!(set_scroll_axes, m)?)?;
     m.add_function(wrap_pyfunction!(scroll_to, m)?)?;
