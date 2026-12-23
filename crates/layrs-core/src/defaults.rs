@@ -22,6 +22,17 @@ pub fn for_kind(kind: Kind) -> Decl {
             ("pressed", Value::Map(map(&[("bg", "primary/70".into())]))),
             ("disabled", Value::Map(map(&[("opacity", 0.45.into())]))),
         ]),
+        Kind::Input => map(&[
+            ("bg", "surface".into()),
+            ("color", "text".into()),
+            ("border", "1 subtle".into()),
+            ("radius", "theme".into()),
+            ("px", 10.0.into()),
+            ("h", 36.0.into()),
+            ("hover", Value::Map(map(&[("border", "1 muted".into())]))),
+            ("focus", Value::Map(map(&[("border", "1 primary".into())]))),
+            ("disabled", Value::Map(map(&[("opacity", 0.5.into())]))),
+        ]),
     };
     Decl::parse(&entries).expect("default styles are valid")
 }

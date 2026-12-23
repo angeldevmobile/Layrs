@@ -1,5 +1,7 @@
 use layrs_core::style::{Color, Edge, Shadow};
-use layrs_core::{Kind, NodeId, ROOT, Rect, Ui};
+use std::time::Instant;
+
+use layrs_core::{Kind, Node, NodeId, ROOT, Rect, Ui};
 use vello::kurbo::{Affine, Rect as KRect, RoundedRect, RoundedRectRadii, Stroke};
 use vello::peniko::{Fill, Mix};
 use vello::{Glyph, Scene};
@@ -11,7 +13,8 @@ pub fn peniko_color(c: Color) -> vello::peniko::Color {
 }
 
 pub fn paint(ui: &Ui, scene: &mut Scene, scale: f64) {
-    paint_node(ui, ROOT, scene, Affine::scale(scale));
+    let caret = ui.caret_visible(Instant::now());
+    paint_node(ui, ROOT, scene, Affine::scale(scale), caret);
 }
 
 fn rounded(rect: Rect, radius: [f32; 4], inset: f64) -> RoundedRect {
@@ -31,7 +34,7 @@ fn shadow_params(shadow: Shadow) -> Option<(f64, f64, f32)> {
     }
 }
 
-fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine) {
+fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, caret: bool) {
     let Some(node) = ui.node(id) else { return };
     let s = &node.style;
     if s.hidden || node.rect.w <= 0.0 && node.rect.h <= 0.0 {
@@ -62,7 +65,9 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine) {
     if s.clip {
         scene.push_clip_layer(Fill::NonZero, t, &shape);
     }
-    if let Some(layout) = &node.text_layout {
+    if node.kind == Kind::Input {
+        paint_input(ui, id, node, scene, t, caret);
+    } else if let Some(layout) = &node.text_layout {
         let content = node.content;
         let dy = if node.kind == Kind::Button { ((content.h - layout.height()) / 2.0).max(0.0) } else { 0.0 };
         let origin = t * Affine::translate((content.x as f64, (content.y + dy) as f64));
@@ -76,7 +81,7 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine) {
         }
     }
     for child in &node.children {
-        paint_node(ui, *child, scene, t);
+        paint_node(ui, *child, scene, t, caret);
     }
     if s.clip {
         scene.pop_layer();
@@ -84,6 +89,37 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine) {
     if faded {
         scene.pop_layer();
     }
+}
+
+fn paint_input(ui: &Ui, id: NodeId, node: &Node, scene: &mut Scene, t: Affine, caret: bool) {
+    let (Some(layout), Some(edit)) = (&node.text_layout, &node.edit) else { return };
+    let focused = ui.focused() == Some(id);
+    let s = &node.style;
+    let clip = Rect { x: node.content.x - 1.0, w: node.content.w + 2.0, ..node.rect };
+    scene.push_clip_layer(Fill::NonZero, t, &rounded(clip, [0.0; 4], 0.0));
+    let (ox, oy) = layrs_core::text_offset(node);
+    let origin = t * Affine::translate((ox as f64, oy as f64));
+    let empty = node.text.as_deref().is_none_or(str::is_empty);
+    if focused && !edit.selection.is_collapsed() {
+        let tint = ui.theme().color("primary", ui.is_dark()).unwrap_or(Color::BLACK).with_alpha(0.3);
+        for (b, _) in edit.selection.geometry(layout) {
+            scene.fill(Fill::NonZero, origin, peniko_color(tint), None, &KRect::new(b.x0, b.y0, b.x1, b.y1));
+        }
+    }
+    match (&edit.placeholder_layout, empty) {
+        (Some(placeholder), true) => {
+            let muted = ui.theme().color("muted", ui.is_dark()).unwrap_or(s.color);
+            paint_text(scene, placeholder, origin, muted);
+        }
+        _ => paint_text(scene, layout, origin, s.color),
+    }
+    if focused && caret && edit.selection.is_collapsed() {
+        let b = edit.selection.focus().geometry(layout, 1.5);
+        let (y0, y1) = if b.y1 - b.y0 >= 1.0 { (b.y0, b.y1) } else { (0.0, layrs_core::line_height(node) as f64) };
+        let x = b.x0.round();
+        scene.fill(Fill::NonZero, origin, peniko_color(s.color), None, &KRect::new(x, y0, x + 1.5, y1));
+    }
+    scene.pop_layer();
 }
 
 fn paint_borders(scene: &mut Scene, t: Affine, rect: Rect, radius: [f32; 4], edges: &[Edge; 4]) {

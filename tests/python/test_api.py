@@ -76,3 +76,26 @@ def test_theme_validation():
         ly.theme(mode="sepia")
     with pytest.raises(ValueError):
         ly.theme(colors={"primary": "primary"})
+
+
+def test_input_bind_follows_ui_changes():
+    from layrs.widgets import handlers
+
+    name = ly.state("Ana")
+    seen = []
+    field = ly.input(bind=name, placeholder="Nombre", on_change=seen.append, on_submit=lambda: seen.append("ok"))
+    handlers[field.id]["change"]("Luis")
+    handlers[field.id]["submit"]()
+    assert name() == "Luis"
+    assert seen == ["Luis", "ok"]
+    name.set("Eva")
+    _layrs.flush()
+
+
+def test_input_validates_arguments():
+    with pytest.raises(TypeError, match="bind"):
+        ly.input(bind="texto")
+    with pytest.raises(TypeError, match="on_submit"):
+        ly.input(on_submit="no")
+    ly.input(password=True, w="100%")
+    _layrs.flush()

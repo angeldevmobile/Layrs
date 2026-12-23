@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use layrs_style::{Decl, Interaction, Resolved, Value};
 use layrs_text::TextLayout;
+use layrs_text::parley::Selection;
 
 pub type NodeId = u64;
 
@@ -18,6 +19,7 @@ pub enum Kind {
     Box,
     Text,
     Button,
+    Input,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -46,7 +48,17 @@ pub struct Node {
     pub rect: Rect,
     pub content: Rect,
     pub text_layout: Option<TextLayout>,
+    pub edit: Option<Box<Edit>>,
     pub(crate) layout_node: taffy::NodeId,
+}
+
+#[derive(Default)]
+pub struct Edit {
+    pub selection: Selection,
+    pub scroll: f32,
+    pub placeholder: Option<String>,
+    pub placeholder_layout: Option<TextLayout>,
+    pub password: bool,
 }
 
 #[derive(Debug)]
@@ -63,6 +75,9 @@ pub enum Command {
     SetText { id: NodeId, text: String },
     SetDecl { id: NodeId, decl: Decl },
     SetDisabled { id: NodeId, disabled: bool },
+    SetPlaceholder { id: NodeId, text: Option<String> },
+    SetPassword { id: NodeId, password: bool },
+    Focus { id: Option<NodeId> },
     Remove { id: NodeId },
     Theme(Value),
 }
@@ -70,4 +85,8 @@ pub enum Command {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Click(NodeId),
+    Change(NodeId, String),
+    Submit(NodeId),
+    Focus(NodeId),
+    Blur(NodeId),
 }

@@ -1,14 +1,16 @@
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
-use layrs_core::{Command, Event, ROOT, Ui};
+use layrs_core::{Clipboard, Command, CursorShape, Event, Key, Mods, ROOT, Ui};
 use layrs_render::vello::util::{RenderContext, RenderSurface};
 use layrs_render::vello::wgpu::{self, CurrentSurfaceTexture};
 use layrs_render::vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
-use winit::event::{ElementState, MouseButton, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
+use winit::event::{ElementState, KeyEvent, MouseButton, StartCause, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey};
 use winit::window::{CursorIcon, Theme as WinitTheme, Window, WindowId};
 
 #[derive(Debug)]
@@ -55,9 +57,64 @@ struct Gfx {
     shown: bool,
 }
 
+#[derive(Default)]
+struct SystemClipboard(Option<arboard::Clipboard>);
+
+impl SystemClipboard {
+    fn handle(&mut self) -> Option<&mut arboard::Clipboard> {
+        if self.0.is_none() {
+            self.0 = arboard::Clipboard::new().ok();
+        }
+        self.0.as_mut()
+    }
+}
+
+impl Clipboard for SystemClipboard {
+    fn get(&mut self) -> Option<String> {
+        self.handle()?.get_text().ok()
+    }
+
+    fn set(&mut self, text: &str) {
+        if let Some(clipboard) = self.handle() {
+            let _ = clipboard.set_text(text);
+        }
+    }
+}
+
+fn mods(state: ModifiersState) -> Mods {
+    if cfg!(target_os = "macos") {
+        Mods { shift: state.shift_key(), command: state.super_key(), word: state.alt_key() }
+    } else {
+        Mods { shift: state.shift_key(), command: state.control_key() && !state.alt_key(), word: state.control_key() }
+    }
+}
+
+fn key(event: &KeyEvent) -> Option<Key> {
+    Some(match &event.logical_key {
+        WinitKey::Named(named) => match named {
+            NamedKey::ArrowLeft => Key::Left,
+            NamedKey::ArrowRight => Key::Right,
+            NamedKey::ArrowUp => Key::Up,
+            NamedKey::ArrowDown => Key::Down,
+            NamedKey::Home => Key::Home,
+            NamedKey::End => Key::End,
+            NamedKey::Backspace => Key::Backspace,
+            NamedKey::Delete => Key::Delete,
+            NamedKey::Enter => Key::Enter,
+            NamedKey::Tab => Key::Tab,
+            NamedKey::Escape => Key::Escape,
+            _ => return None,
+        },
+        WinitKey::Character(text) => Key::Char(text.chars().next()?),
+        _ => return None,
+    })
+}
+
 struct App<'a> {
     config: WindowConfig,
     ui: Ui,
+    modifiers: ModifiersState,
+    clipboard: SystemClipboard,
     inbox: &'a Inbox,
     out: Sender<Outgoing>,
     gfx: Option<Gfx>,
@@ -67,7 +124,16 @@ struct App<'a> {
 pub fn run(config: WindowConfig, inbox: &Inbox, out: Sender<Outgoing>) -> Result<(), String> {
     let event_loop = EventLoop::<()>::with_user_event().build().map_err(|e| e.to_string())?;
     *inbox.proxy.lock().unwrap() = Some(event_loop.create_proxy());
-    let mut app = App { config, ui: Ui::new(), inbox, out, gfx: None, error: None };
+    let mut app = App {
+        config,
+        ui: Ui::new(),
+        modifiers: ModifiersState::empty(),
+        clipboard: SystemClipboard::default(),
+        inbox,
+        out,
+        gfx: None,
+        error: None,
+    };
     let result = event_loop.run_app(&mut app).map_err(|e| e.to_string());
     *inbox.proxy.lock().unwrap() = None;
     let _ = app.out.send(Outgoing::Closed);
@@ -82,6 +148,7 @@ impl App<'_> {
         for command in self.inbox.drain() {
             self.ui.apply(command);
         }
+        self.send_events();
         if self.ui.needs_paint()
             && let Some(gfx) = &self.gfx
         {
@@ -164,9 +231,20 @@ impl App<'_> {
         self.ui.mark_painted();
     }
 
+    fn send_events(&mut self) {
+        for event in self.ui.take_events() {
+            let _ = self.out.send(Outgoing::Event(event));
+        }
+    }
+
     fn after_input(&mut self) {
+        self.send_events();
         if let Some(gfx) = &self.gfx {
-            let icon = if self.ui.wants_pointer_cursor() { CursorIcon::Pointer } else { CursorIcon::Default };
+            let icon = match self.ui.cursor_shape() {
+                CursorShape::Default => CursorIcon::Default,
+                CursorShape::Pointer => CursorIcon::Pointer,
+                CursorShape::Text => CursorIcon::Text,
+            };
             gfx.window.set_cursor(icon);
             if self.ui.needs_paint() {
                 gfx.window.request_redraw();
@@ -192,6 +270,19 @@ impl ApplicationHandler<()> for App<'_> {
 
     fn user_event(&mut self, _: &ActiveEventLoop, _: ()) {
         self.sync();
+    }
+
+    fn new_events(&mut self, _: &ActiveEventLoop, cause: StartCause) {
+        if let (StartCause::ResumeTimeReached { .. }, Some(gfx)) = (cause, &self.gfx) {
+            gfx.window.request_redraw();
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        event_loop.set_control_flow(match self.ui.next_blink(Instant::now()) {
+            Some(at) => ControlFlow::WaitUntil(at),
+            None => ControlFlow::Wait,
+        });
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
@@ -226,15 +317,24 @@ impl ApplicationHandler<()> for App<'_> {
             }
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {
                 match state {
-                    ElementState::Pressed => self.ui.pointer_down(),
-                    ElementState::Released => {
-                        if let Some(event) = self.ui.pointer_up() {
-                            let _ = self.out.send(Outgoing::Event(event));
-                        }
-                    }
+                    ElementState::Pressed => self.ui.pointer_down(self.modifiers.shift_key()),
+                    ElementState::Released => self.ui.pointer_up(),
                 }
                 self.after_input();
             }
+            WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                let mods = mods(self.modifiers);
+                let handled = key(&event).is_some_and(|k| self.ui.key_down(k, mods, &mut self.clipboard));
+                if !handled
+                    && !mods.command
+                    && let Some(text) = &event.text
+                {
+                    self.ui.insert_text(text);
+                }
+                self.after_input();
+            }
+            WindowEvent::Focused(false) => self.modifiers = ModifiersState::empty(),
             WindowEvent::RedrawRequested => self.redraw(),
             _ => {}
         }

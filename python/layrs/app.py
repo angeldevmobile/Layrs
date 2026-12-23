@@ -21,18 +21,17 @@ def _dispatch():
         event = _layrs.next_event(0.5)
         if event is None:
             continue
-        kind, node_id = event
+        kind, node_id, payload = event
         if kind == "closed":
             return
-        if kind == "click":
-            handler = handlers.get(node_id)
-            if handler is None:
-                continue
-            try:
-                handler()
-            except Exception:
-                traceback.print_exc()
-            _layrs.flush()
+        handler = handlers.get(node_id, {}).get(kind)
+        if handler is None:
+            continue
+        try:
+            handler(payload) if kind == "change" else handler()
+        except Exception:
+            traceback.print_exc()
+        _layrs.flush()
 
 
 def run(main=None, *, title=None, size=None):

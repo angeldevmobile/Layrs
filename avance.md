@@ -1,6 +1,6 @@
 # Avance de Layrs
 
-Última actualización: 21-12-2026
+Última actualización: 22-12-2026
 
 ## Hecho: versión 0.1 (MVP)
 
@@ -19,6 +19,18 @@
 - Tests: 17 en Rust (`cargo test --workspace --exclude layrs-py`) y 12 en Python (`pytest tests/python`).
 - Documentación interna en `docs/arquitectura.md`.
 
+## Versión 0.2 (en curso)
+
+### Hecho: `ly.input`
+
+- API: `ly.input(value="", bind=state, placeholder=..., password=False, on_change=fn(texto), on_submit=fn, on_focus=fn, on_blur=fn, disabled=..., **estilos)`. `Node.focus()` y `Node.blur()`.
+- Foco con clic, Tab y Shift+Tab, Escape. Estilo `focus=` (por defecto, borde `primary`).
+- Edición: flechas, Ctrl+flechas (por palabra), Inicio/Fin, Retroceso/Supr (Ctrl para palabras enteras), Shift para seleccionar, Ctrl+A/C/X/V, Enter (`on_submit`).
+- Ratón: clic coloca el cursor, arrastrar selecciona, doble clic selecciona la palabra, triple clic todo, Shift+clic extiende.
+- Placeholder, modo contraseña (sin copiar), scroll horizontal, cursor parpadeante, cursor de texto al pasar el ratón.
+- Ejemplo `examples/02_formulario.py`, verificado en una ventana real (escritura con tildes, Tab, contraseña, Enter, selección, scroll, doble clic y portapapeles).
+- Tests: 22 en Rust y 14 en Python.
+
 ## Fallos corregidos
 
 - En Windows la ventana no aparecía: el primer frame ahora se pinta al iniciar.
@@ -28,7 +40,7 @@
 
 ## Siguiente: versión 0.2
 
-1. `ly.input`: foco, teclado, cursor, selección y portapapeles.
+1. ~~`ly.input`~~ (hecho).
 2. `ly.scroll`: rueda del ratón, recorte y barra de scroll.
 3. `ly.list` virtualizada: solo pinta las filas visibles.
 4. `ly.nav`: lista de navegación con `bind=` a un estado.
@@ -39,6 +51,7 @@
 - Las transiciones animadas (`transition=`) se aceptan, pero todavía no animan.
 - Faltan `ly.on_start` y `async` en callbacks (versión 0.4).
 - Faltan `ly.switch` con `keep_alive` y `ly.spinner`.
+- `ly.input`: falta deshacer/rehacer (Ctrl+Z), IME (chino, japonés…), texto multilínea (`ly.textarea`) y alineación distinta de la izquierda.
 - `_layrs.pdb` (5,5 MB) quedó en el historial de git por error. Ya está ignorado, pero solo desaparece del todo si se reescribe el historial.
 - Los cambios se suben directo a `main`. Hay que decidir si se trabaja con ramas.
 
@@ -47,5 +60,5 @@
 ```
 .venv\Scripts\activate
 maturin develop --release
-python examples\00_estilos.py
+python examples\02_formulario.py
 ```

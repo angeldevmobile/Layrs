@@ -1,0 +1,406 @@
+use std::ops::Range;
+use std::time::{Duration, Instant};
+
+use layrs_text::parley::{Affinity, Cursor, Selection};
+use layrs_text::TextLayout;
+
+use crate::tree::{Edit, Event, Kind, Node, NodeId, ROOT};
+use crate::Ui;
+
+const BLINK: Duration = Duration::from_millis(530);
+const MULTI_CLICK: Duration = Duration::from_millis(450);
+const MASK: char = '•';
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Left,
+    Right,
+    Up,
+    Down,
+    Home,
+    End,
+    Backspace,
+    Delete,
+    Enter,
+    Tab,
+    Escape,
+    Char(char),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mods {
+    pub shift: bool,
+    pub command: bool,
+    pub word: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CursorShape {
+    Default,
+    Pointer,
+    Text,
+}
+
+pub trait Clipboard {
+    fn get(&mut self) -> Option<String>;
+    fn set(&mut self, text: &str);
+}
+
+#[derive(Default)]
+pub(crate) struct Focus {
+    pub node: Option<NodeId>,
+    pub since: Option<Instant>,
+    pub dragging: bool,
+    pub last_click: Option<(Instant, NodeId, (f32, f32), u8)>,
+}
+
+pub(crate) fn display_text(value: &str, password: bool) -> String {
+    if password { std::iter::repeat_n(MASK, value.chars().count()).collect() } else { value.to_string() }
+}
+
+fn to_value(value: &str, edit: &Edit, i: usize) -> usize {
+    if !edit.password {
+        return i.min(value.len());
+    }
+    let n = i / MASK.len_utf8();
+    value.char_indices().nth(n).map_or(value.len(), |(b, _)| b)
+}
+
+fn to_display(value: &str, edit: &Edit, i: usize) -> usize {
+    if edit.password { value[..i].chars().count() * MASK.len_utf8() } else { i }
+}
+
+pub fn line_height(node: &Node) -> f32 {
+    match &node.text_layout {
+        Some(layout) if layout.height() > 0.0 => layout.height(),
+        _ => node.style.text.size * node.style.text.line_height,
+    }
+}
+
+pub fn text_offset(node: &Node) -> (f32, f32) {
+    let scroll = node.edit.as_ref().map_or(0.0, |e| e.scroll);
+    let dy = ((node.content.h - line_height(node)) / 2.0).max(0.0);
+    (node.content.x - scroll, node.content.y + dy)
+}
+
+fn backspace_range(layout: &TextLayout, display: &str, caret: Cursor, word: bool) -> Option<Range<usize>> {
+    let end = caret.index();
+    if word {
+        return Some(caret.previous_logical_word(layout).index()..end);
+    }
+    let cluster = caret.logical_clusters(layout)[0]?;
+    let start = if cluster.is_emoji() {
+        cluster.text_range().start
+    } else {
+        display.get(..end)?.char_indices().next_back()?.0
+    };
+    Some(start..end)
+}
+
+fn delete_range(layout: &TextLayout, caret: Cursor, word: bool) -> Option<Range<usize>> {
+    let start = caret.index();
+    if word {
+        return Some(start..caret.next_logical_word(layout).index());
+    }
+    let cluster = caret.logical_clusters(layout)[1]?;
+    Some(start..cluster.text_range().end)
+}
+
+impl Ui {
+    pub fn focused(&self) -> Option<NodeId> {
+        self.focus.node
+    }
+
+    fn focusable(&self, id: NodeId) -> bool {
+        self.node(id).is_some_and(|n| n.kind == Kind::Input && !n.state.disabled && !n.style.hidden)
+    }
+
+    pub fn focus(&mut self, id: Option<NodeId>) {
+        let id = id.filter(|id| self.focusable(*id));
+        if id == self.focus.node {
+            return;
+        }
+        if let Some(old) = self.focus.node.take() {
+            if let Some(node) = self.node_mut(old) {
+                node.state.focused = false;
+                if let Some(edit) = node.edit.as_mut() {
+                    edit.selection = edit.selection.collapse();
+                }
+            }
+            self.restyle(old);
+            self.events.push(Event::Blur(old));
+        }
+        self.focus.dragging = false;
+        if let Some(new) = id {
+            if let Some(node) = self.node_mut(new) {
+                node.state.focused = true;
+                if let (Some(edit), Some(layout)) = (node.edit.as_mut(), node.text_layout.as_ref()) {
+                    edit.selection = Selection::new(
+                        Cursor::from_byte_index(layout, 0, Affinity::Downstream),
+                        Cursor::from_byte_index(layout, usize::MAX, Affinity::Upstream),
+                    );
+                }
+            }
+            self.focus.node = Some(new);
+            self.restyle(new);
+            self.reveal_caret(new);
+            self.events.push(Event::Focus(new));
+        }
+        self.focus.since = Some(Instant::now());
+        self.paint_dirty = true;
+    }
+
+    pub(crate) fn forget_focus(&mut self, id: NodeId) {
+        if self.focus.node == Some(id) {
+            self.focus = Default::default();
+            self.paint_dirty = true;
+        }
+    }
+
+    pub fn caret_visible(&self, now: Instant) -> bool {
+        match self.focus.since {
+            Some(since) if self.focus.node.is_some() => {
+                (now.saturating_duration_since(since).as_millis() / BLINK.as_millis()).is_multiple_of(2)
+            }
+            _ => false,
+        }
+    }
+
+    pub fn next_blink(&self, now: Instant) -> Option<Instant> {
+        self.focus.node?;
+        let since = self.focus.since?;
+        let ticks = now.saturating_duration_since(since).as_millis() / BLINK.as_millis() + 1;
+        Some(since + BLINK * ticks as u32)
+    }
+
+    fn touch(&mut self, id: NodeId) {
+        self.focus.since = Some(Instant::now());
+        self.reveal_caret(id);
+        self.paint_dirty = true;
+    }
+
+    pub(crate) fn reveal_caret(&mut self, id: NodeId) {
+        let Some(node) = self.node_mut(id) else { return };
+        let width = node.content.w;
+        let (Some(edit), Some(layout)) = (node.edit.as_mut(), node.text_layout.as_ref()) else { return };
+        let caret = edit.selection.focus().geometry(layout, 0.0).x0 as f32;
+        let max = (layout.width() + 2.0 - width).max(0.0);
+        if caret - edit.scroll > width - 2.0 {
+            edit.scroll = caret - width + 2.0;
+        }
+        if caret < edit.scroll {
+            edit.scroll = caret;
+        }
+        edit.scroll = edit.scroll.clamp(0.0, max);
+    }
+
+    fn local_point(&self, id: NodeId, x: f32, y: f32) -> (f32, f32) {
+        let node = self.node(id).unwrap();
+        let (ox, oy) = text_offset(node);
+        let h = line_height(node);
+        (x - ox, (y - oy).clamp(0.0, (h - 1.0).max(0.0)))
+    }
+
+    fn select_with(&mut self, id: NodeId, f: impl FnOnce(&Selection, &TextLayout) -> Selection) {
+        let Some(node) = self.node_mut(id) else { return };
+        if let (Some(edit), Some(layout)) = (node.edit.as_mut(), node.text_layout.as_ref()) {
+            edit.selection = f(&edit.selection, layout);
+        }
+        self.touch(id);
+    }
+
+    pub(crate) fn input_pointer_down(&mut self, input: Option<NodeId>, shift: bool) {
+        let Some(id) = input.filter(|id| self.focusable(*id)) else {
+            self.focus(None);
+            return;
+        };
+        let (px, py) = self.pointer.unwrap_or_default();
+        let now = Instant::now();
+        let count = match self.focus.last_click {
+            Some((at, node, (lx, ly), n))
+                if node == id && now - at < MULTI_CLICK && (px - lx).abs() < 4.0 && (py - ly).abs() < 4.0 =>
+            {
+                n % 3 + 1
+            }
+            _ => 1,
+        };
+        self.focus.last_click = Some((now, id, (px, py), count));
+        self.focus(Some(id));
+        let (x, y) = self.local_point(id, px, py);
+        self.select_with(id, |sel, layout| match count {
+            1 if shift => sel.shift_click_extension(layout, x, y),
+            1 => Selection::from_point(layout, x, y),
+            2 => Selection::word_from_point(layout, x, y),
+            _ => Selection::new(
+                Cursor::from_byte_index(layout, 0, Affinity::Downstream),
+                Cursor::from_byte_index(layout, usize::MAX, Affinity::Upstream),
+            ),
+        });
+        self.focus.dragging = count == 1;
+    }
+
+    pub(crate) fn input_pointer_moved(&mut self, x: f32, y: f32) {
+        let Some(id) = self.focus.node.filter(|_| self.focus.dragging) else { return };
+        let (x, y) = self.local_point(id, x, y);
+        self.select_with(id, |sel, layout| sel.extend_to_point(layout, x, y));
+    }
+
+    pub(crate) fn input_pointer_up(&mut self) {
+        self.focus.dragging = false;
+    }
+
+    fn selected(&self, id: NodeId) -> Option<(Range<usize>, String)> {
+        let node = self.node(id)?;
+        let (edit, value) = (node.edit.as_ref()?, node.text.as_deref()?);
+        let r = edit.selection.text_range();
+        let r = to_value(value, edit, r.start)..to_value(value, edit, r.end);
+        Some((r.clone(), value[r].to_string()))
+    }
+
+    fn replace(&mut self, id: NodeId, display: Range<usize>, insert: &str) {
+        let Some(node) = self.node_mut(id) else { return };
+        let (Some(edit), Some(value)) = (node.edit.as_ref(), node.text.as_mut()) else { return };
+        if display.is_empty() && insert.is_empty() {
+            return;
+        }
+        let range = to_value(value, edit, display.start)..to_value(value, edit, display.end);
+        value.replace_range(range.clone(), insert);
+        let caret = range.start + insert.len();
+        let value = value.clone();
+        self.rebuild_text(id);
+        let node = self.node_mut(id).unwrap();
+        if let (Some(edit), Some(layout)) = (node.edit.as_mut(), node.text_layout.as_ref()) {
+            let at = to_display(&value, edit, caret);
+            edit.selection = Selection::from_byte_index(layout, at, Affinity::Downstream);
+        }
+        self.touch(id);
+        self.events.push(Event::Change(id, value));
+    }
+
+    fn replace_selection(&mut self, id: NodeId, insert: &str) {
+        let Some(range) = self.node(id).and_then(|n| n.edit.as_ref()).map(|e| e.selection.text_range()) else {
+            return;
+        };
+        self.replace(id, range, insert);
+    }
+
+    pub fn insert_text(&mut self, text: &str) {
+        let Some(id) = self.focus.node else { return };
+        let clean: String = text.chars().filter(|c| !c.is_control()).collect();
+        if !clean.is_empty() {
+            self.replace_selection(id, &clean);
+        }
+    }
+
+    fn cycle_focus(&mut self, back: bool) {
+        let mut order = Vec::new();
+        self.collect_focusable(ROOT, &mut order);
+        if order.is_empty() {
+            return;
+        }
+        let at = self.focus.node.and_then(|f| order.iter().position(|id| *id == f));
+        let next = match (at, back) {
+            (None, false) => 0,
+            (None, true) => order.len() - 1,
+            (Some(i), false) => (i + 1) % order.len(),
+            (Some(i), true) => (i + order.len() - 1) % order.len(),
+        };
+        self.focus(Some(order[next]));
+    }
+
+    fn collect_focusable(&self, id: NodeId, out: &mut Vec<NodeId>) {
+        let Some(node) = self.node(id) else { return };
+        if node.style.hidden {
+            return;
+        }
+        if self.focusable(id) {
+            out.push(id);
+        }
+        for child in &node.children {
+            self.collect_focusable(*child, out);
+        }
+    }
+
+    pub fn key_down(&mut self, key: Key, mods: Mods, clipboard: &mut dyn Clipboard) -> bool {
+        if key == Key::Tab {
+            self.cycle_focus(mods.shift);
+            return true;
+        }
+        let Some(id) = self.focus.node else { return false };
+        let node = self.node(id).unwrap();
+        let password = node.edit.as_ref().is_some_and(|e| e.password);
+        let (sel, layout) = (node.edit.as_ref().unwrap().selection, node.text_layout.as_ref().unwrap());
+        let display = layout_text(node);
+        let extend = mods.shift;
+        match key {
+            Key::Left | Key::Right if !extend && !sel.is_collapsed() => {
+                let r = sel.text_range();
+                let at = if key == Key::Left { r.start } else { r.end };
+                self.select_with(id, |_, l| Selection::from_byte_index(l, at, Affinity::Downstream));
+            }
+            Key::Left if mods.word => self.select_with(id, |s, l| s.previous_visual_word(l, extend)),
+            Key::Left => self.select_with(id, |s, l| s.previous_visual(l, extend)),
+            Key::Right if mods.word => self.select_with(id, |s, l| s.next_visual_word(l, extend)),
+            Key::Right => self.select_with(id, |s, l| s.next_visual(l, extend)),
+            Key::Home | Key::Up => self.select_with(id, |s, l| s.line_start(l, extend)),
+            Key::End | Key::Down => self.select_with(id, |s, l| s.line_end(l, extend)),
+            Key::Backspace | Key::Delete => {
+                let range = if !sel.is_collapsed() {
+                    Some(sel.text_range())
+                } else if key == Key::Backspace {
+                    backspace_range(layout, &display, sel.focus(), mods.word)
+                } else {
+                    delete_range(layout, sel.focus(), mods.word)
+                };
+                if let Some(range) = range {
+                    self.replace(id, range, "");
+                }
+            }
+            Key::Enter => self.events.push(Event::Submit(id)),
+            Key::Escape => self.focus(None),
+            Key::Char(c) if mods.command => match c.to_ascii_lowercase() {
+                'a' => self.select_with(id, |_, l| {
+                    Selection::new(
+                        Cursor::from_byte_index(l, 0, Affinity::Downstream),
+                        Cursor::from_byte_index(l, usize::MAX, Affinity::Upstream),
+                    )
+                }),
+                'c' | 'x' if !password => {
+                    if let Some((_, text)) = self.selected(id).filter(|(r, _)| !r.is_empty()) {
+                        clipboard.set(&text);
+                        if c.eq_ignore_ascii_case(&'x') {
+                            self.replace_selection(id, "");
+                        }
+                    }
+                }
+                'v' => {
+                    if let Some(text) = clipboard.get() {
+                        let line = text.replace("\r\n", " ").replace(['\n', '\r'], " ");
+                        self.insert_text(&line);
+                    }
+                }
+                _ => return false,
+            },
+            Key::Char(_) | Key::Tab => return false,
+        }
+        true
+    }
+
+    pub fn cursor_shape(&self) -> CursorShape {
+        for id in self.hovered.iter().rev() {
+            let Some(node) = self.node(*id) else { continue };
+            if node.kind == Kind::Input && !node.state.disabled {
+                return CursorShape::Text;
+            }
+            if node.clickable && !node.state.disabled {
+                return CursorShape::Pointer;
+            }
+        }
+        CursorShape::Default
+    }
+}
+
+fn layout_text(node: &Node) -> String {
+    let value = node.text.as_deref().unwrap_or("");
+    display_text(value, node.edit.as_ref().is_some_and(|e| e.password))
+}

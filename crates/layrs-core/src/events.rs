@@ -1,4 +1,4 @@
-use crate::tree::{Event, NodeId, ROOT};
+use crate::tree::{Event, Kind, NodeId, ROOT};
 use crate::Ui;
 
 impl Ui {
@@ -26,12 +26,9 @@ impl Ui {
         path.iter().rev().copied().find(|id| self.node(*id).is_some_and(|n| n.clickable && !n.state.disabled))
     }
 
-    pub fn wants_pointer_cursor(&self) -> bool {
-        self.click_target(&self.hovered).is_some()
-    }
-
     pub fn pointer_moved(&mut self, x: f32, y: f32) {
         self.pointer = Some((x, y));
+        self.input_pointer_moved(x, y);
         let path = self.hit_path(x, y);
         if path == self.hovered {
             return;
@@ -70,7 +67,9 @@ impl Ui {
         }
     }
 
-    pub fn pointer_down(&mut self) {
+    pub fn pointer_down(&mut self, shift: bool) {
+        let input = self.hovered.iter().rev().copied().find(|id| self.node(*id).is_some_and(|n| n.kind == Kind::Input));
+        self.input_pointer_down(input, shift);
         let target = self.click_target(&self.hovered);
         self.press_target = target;
         if let Some(id) = target {
@@ -78,11 +77,14 @@ impl Ui {
         }
     }
 
-    pub fn pointer_up(&mut self) -> Option<Event> {
-        let pressed = self.press_target.take()?;
+    pub fn pointer_up(&mut self) {
+        self.input_pointer_up();
+        let Some(pressed) = self.press_target.take() else { return };
         self.set_pressed(pressed, false);
-        let (x, y) = self.pointer?;
+        let Some((x, y)) = self.pointer else { return };
         let path = self.hit_path(x, y);
-        (self.click_target(&path) == Some(pressed)).then_some(Event::Click(pressed))
+        if self.click_target(&path) == Some(pressed) {
+            self.events.push(Event::Click(pressed));
+        }
     }
 }

@@ -1,4 +1,5 @@
 mod defaults;
+mod edit;
 mod events;
 mod layout;
 mod tree;
@@ -10,7 +11,8 @@ use taffy::compute_leaf_layout;
 
 pub use layrs_style as style;
 pub use layrs_text as text;
-pub use tree::{Command, Event, Kind, Node, NodeId, ROOT, Rect, next_id};
+pub use edit::{Clipboard, CursorShape, Key, Mods, line_height, text_offset};
+pub use tree::{Command, Edit, Event, Kind, Node, NodeId, ROOT, Rect, next_id};
 
 pub struct Ui {
     nodes: Vec<Option<Node>>,
@@ -24,6 +26,8 @@ pub struct Ui {
     hovered: Vec<NodeId>,
     press_target: Option<NodeId>,
     pointer: Option<(f32, f32)>,
+    focus: edit::Focus,
+    events: Vec<Event>,
 }
 
 impl Default for Ui {
@@ -46,6 +50,8 @@ impl Ui {
             hovered: Vec::new(),
             press_target: None,
             pointer: None,
+            focus: Default::default(),
+            events: Vec::new(),
         };
         ui.insert(ROOT, None, None, Kind::Box, defaults::root(), None, false);
         ui
@@ -82,6 +88,10 @@ impl Ui {
         self.paint_dirty || self.layout_dirty
     }
 
+    pub fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
     pub fn mark_painted(&mut self) {
         self.paint_dirty = false;
     }
@@ -98,12 +108,34 @@ impl Ui {
                 self.insert(id, Some(parent.unwrap_or(ROOT)), index, kind, full, text, clickable);
             }
             Command::SetText { id, text } => {
-                if let Some(node) = self.node_mut(id) {
-                    node.text = Some(text);
-                    node.text_layout = None;
+                let Some(node) = self.node_mut(id) else { return };
+                if node.text.as_deref() == Some(text.as_str()) {
+                    return;
+                }
+                let at = text.len();
+                node.text = Some(text);
+                node.text_layout = None;
+                self.rebuild_text(id);
+                self.collapse_at(id, at);
+            }
+            Command::SetPlaceholder { id, text } => {
+                if let Some(edit) = self.node_mut(id).and_then(|n| n.edit.as_mut()) {
+                    edit.placeholder = text;
+                    edit.placeholder_layout = None;
                     self.rebuild_text(id);
                 }
             }
+            Command::SetPassword { id, password } => {
+                let Some(node) = self.node_mut(id) else { return };
+                let Some(edit) = node.edit.as_mut() else { return };
+                if edit.password != password {
+                    edit.password = password;
+                    let at = node.text.as_ref().map_or(0, String::len);
+                    self.rebuild_text(id);
+                    self.collapse_at(id, at);
+                }
+            }
+            Command::Focus { id } => self.focus(id),
             Command::SetDecl { id, decl } => {
                 if let Some(node) = self.node_mut(id) {
                     let mut full = defaults::for_kind(node.kind);
@@ -116,6 +148,9 @@ impl Ui {
                 if let Some(node) = self.node_mut(id) {
                     node.state.disabled = disabled;
                     self.restyle(id);
+                    if disabled && self.focused() == Some(id) {
+                        self.focus(None);
+                    }
                 }
             }
             Command::Remove { id } => self.remove(id),
@@ -139,6 +174,8 @@ impl Ui {
         clickable: bool,
     ) {
         let style = Resolved::new(&decl.effective(Interaction::default()), self.ctx());
+        let input = kind == Kind::Input;
+        let text = if input { Some(text.unwrap_or_default()) } else { text };
         let layout_node = if text.is_some() {
             self.taffy.new_leaf_with_context(layout::taffy_style(&style), id)
         } else {
@@ -161,6 +198,7 @@ impl Ui {
             rect: Rect::default(),
             content: Rect::default(),
             text_layout: None,
+            edit: input.then(Default::default),
             layout_node,
         });
         self.rebuild_text(id);
@@ -198,6 +236,7 @@ impl Ui {
         if self.press_target == Some(id) {
             self.press_target = None;
         }
+        self.forget_focus(id);
         self.layout_dirty = true;
     }
 
@@ -205,11 +244,36 @@ impl Ui {
         let Some(node) = self.nodes.get_mut(id as usize).and_then(Option::as_mut) else {
             return;
         };
-        if let Some(text) = &node.text {
+        let Some(text) = &node.text else { return };
+        if let Some(edit) = node.edit.as_mut() {
+            let mut props = node.style.text.clone();
+            props.truncate = true;
+            let mut layout = self.text.build(&edit::display_text(text, edit.password), &props);
+            layout.break_all_lines(None);
+            edit.selection = edit.selection.refresh(&layout);
+            edit.placeholder_layout = edit.placeholder.as_ref().map(|p| {
+                let mut l = self.text.build(p, &props);
+                l.break_all_lines(None);
+                l
+            });
+            node.text_layout = Some(layout);
+        } else {
             node.text_layout = Some(self.text.build(text, &node.style.text));
-            let _ = self.taffy.mark_dirty(node.layout_node);
-            self.layout_dirty = true;
         }
+        let _ = self.taffy.mark_dirty(node.layout_node);
+        self.layout_dirty = true;
+        self.paint_dirty = true;
+    }
+
+    fn collapse_at(&mut self, id: NodeId, value_index: usize) {
+        let Some(node) = self.node_mut(id) else { return };
+        let (Some(edit), Some(layout), Some(value)) = (node.edit.as_mut(), node.text_layout.as_ref(), node.text.as_ref())
+        else {
+            return;
+        };
+        let at = if edit.password { value[..value_index].chars().count() * '•'.len_utf8() } else { value_index };
+        edit.selection = layrs_text::parley::Selection::from_byte_index(layout, at, layrs_text::parley::Affinity::Downstream);
+        self.reveal_caret(id);
     }
 
     pub(crate) fn restyle(&mut self, id: NodeId) {
@@ -296,10 +360,14 @@ impl Ui {
         node.content = content;
         let truncate = node.style.text.truncate;
         let align = node.style.text.align;
-        if let Some(layout) = node.text_layout.as_mut() {
+        let input = node.edit.is_some();
+        if let Some(layout) = node.text_layout.as_mut().filter(|_| !input) {
             break_lines(layout, if truncate { None } else { Some(content.w + 0.5) }, align);
         }
         let children = node.children.clone();
+        if input {
+            self.reveal_caret(id);
+        }
         for child in children {
             self.place(child, rect.x, rect.y);
         }
@@ -307,6 +375,13 @@ impl Ui {
 }
 
 fn measure_text(node: &mut Node, known: Size<Option<f32>>, avail: Size<AvailableSpace>) -> Size<f32> {
+    if node.kind == Kind::Input {
+        let natural = if avail.width == AvailableSpace::MinContent { 0.0 } else { 200.0 };
+        return Size {
+            width: known.width.unwrap_or(natural),
+            height: known.height.unwrap_or(edit::line_height(node).ceil()),
+        };
+    }
     let Some(layout) = node.text_layout.as_mut() else {
         return Size::ZERO;
     };

@@ -43,6 +43,25 @@ Tras calcular el layout, `place` recorre el árbol, guarda rectángulos absoluto
 
 Todo el layout está en píxeles lógicos. El factor de escala del monitor (125 %, 150 %…) se aplica una sola vez como transformación al dibujar, así que el DPI fraccional no afecta al layout.
 
+## Campos de texto (`ly.input`)
+
+El nodo `Input` guarda su valor en `text` y su estado de edición en `edit` (`Edit`): la selección de parley, el desplazamiento horizontal, el placeholder y el modo contraseña. La lógica está en `layrs-core/src/edit.rs`.
+
+- **Una sola línea.** El layout del input se construye sin cortes de línea. Su tamaño no depende del texto: mide 200 px de ancho natural (0 como mínimo) y una línea de alto.
+- **Selección.** Se usa `parley::Selection` sobre el layout ya construido para mover el cursor, seleccionar palabras y convertir clics en posiciones. Cada edición reemplaza un rango del `String`, reconstruye el layout y coloca el cursor por índice de byte.
+- **Contraseña.** Se dibuja un `•` por cada carácter. Las posiciones del layout (3 bytes por `•`) se convierten a posiciones del valor real con `to_value` y `to_display`. En modo contraseña no se puede copiar ni cortar.
+- **Desplazamiento.** `reveal_caret` mueve `scroll` para que el cursor siempre quede dentro del área de contenido. Se llama tras cada edición y tras cada layout.
+- **Foco.** `Ui` guarda el nodo con foco. El clic, Tab/Shift+Tab (en orden del árbol), Escape y `Node.focus()` lo cambian. El estado `focus` activa la capa de estilo `focus=`.
+- **Teclado.** `layrs-core` no depende de winit: define su propio `Key` y `Mods`. `Mods.command` es Ctrl en Windows y Linux, y Cmd en macOS. Ctrl+Alt (AltGr) no cuenta como comando, para que `@` y otros caracteres se puedan escribir en teclados europeos. El texto escrito llega por `insert_text` con lo que winit entrega en `KeyEvent.text`, así que las teclas muertas (`´` + `a` = `á`) funcionan.
+- **Portapapeles.** El core recibe un `&mut dyn Clipboard`; la plataforma lo implementa con `arboard` y los tests con uno falso.
+- **Parpadeo.** El cursor parpadea cada 530 ms contados desde la última edición o movimiento. La plataforma pide despertar con `ControlFlow::WaitUntil(next_blink)` y repinta. Sin foco, el bucle duerme con `Wait`.
+
+## Eventos
+
+`Ui` acumula los eventos (`Click`, `Change`, `Submit`, `Focus`, `Blur`) y la plataforma los saca con `take_events()` después de cada entrada y de cada lote de comandos. En Python, `next_event` devuelve `(tipo, id, dato)` y `_dispatch` busca el handler en `handlers[id][tipo]`.
+
+Con `bind=`, el input y la señal se sincronizan en los dos sentidos sin bucles: el último valor que llegó de la UI se guarda en `synced`, y el efecto que manda `set_text` solo actúa si el valor de la señal es distinto. `SetText` sobre un input no emite `Change`.
+
 ## Hilos
 
 ```

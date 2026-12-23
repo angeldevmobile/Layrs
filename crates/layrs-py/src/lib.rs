@@ -55,6 +55,7 @@ fn kind(name: &str) -> PyResult<Kind> {
         "box" => Ok(Kind::Box),
         "text" => Ok(Kind::Text),
         "button" => Ok(Kind::Button),
+        "input" => Ok(Kind::Input),
         other => Err(PyValueError::new_err(format!("tipo de nodo desconocido '{other}'"))),
     }
 }
@@ -97,6 +98,23 @@ fn set_disabled(id: u64, disabled: bool) {
 }
 
 #[pyfunction]
+#[pyo3(signature = (id, text=None))]
+fn set_placeholder(id: u64, text: Option<String>) {
+    queue(Command::SetPlaceholder { id, text });
+}
+
+#[pyfunction]
+fn set_password(id: u64, password: bool) {
+    queue(Command::SetPassword { id, password });
+}
+
+#[pyfunction]
+#[pyo3(signature = (id=None))]
+fn focus(id: Option<u64>) {
+    queue(Command::Focus { id });
+}
+
+#[pyfunction]
 fn remove(id: u64) {
     queue(Command::Remove { id });
 }
@@ -125,7 +143,7 @@ fn run(py: Python<'_>, title: String, width: f64, height: f64) -> PyResult<()> {
 
 #[pyfunction]
 #[pyo3(signature = (timeout=None))]
-fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<(&'static str, Option<u64>)> {
+fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<(&'static str, Option<u64>, Option<String>)> {
     let received = py.detach(|| {
         let rx = CHANNEL.1.lock().unwrap();
         match timeout {
@@ -134,8 +152,12 @@ fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<(&'static str, Opt
         }
     });
     match received.ok()? {
-        Outgoing::Event(Event::Click(id)) => Some(("click", Some(id))),
-        Outgoing::Closed => Some(("closed", None)),
+        Outgoing::Event(Event::Click(id)) => Some(("click", Some(id), None)),
+        Outgoing::Event(Event::Change(id, text)) => Some(("change", Some(id), Some(text))),
+        Outgoing::Event(Event::Submit(id)) => Some(("submit", Some(id), None)),
+        Outgoing::Event(Event::Focus(id)) => Some(("focus", Some(id), None)),
+        Outgoing::Event(Event::Blur(id)) => Some(("blur", Some(id), None)),
+        Outgoing::Closed => Some(("closed", None, None)),
     }
 }
 
@@ -146,6 +168,9 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_style, m)?)?;
     m.add_function(wrap_pyfunction!(set_text, m)?)?;
     m.add_function(wrap_pyfunction!(set_disabled, m)?)?;
+    m.add_function(wrap_pyfunction!(set_placeholder, m)?)?;
+    m.add_function(wrap_pyfunction!(set_password, m)?)?;
+    m.add_function(wrap_pyfunction!(focus, m)?)?;
     m.add_function(wrap_pyfunction!(remove, m)?)?;
     m.add_function(wrap_pyfunction!(theme, m)?)?;
     m.add_function(wrap_pyfunction!(flush, m)?)?;
