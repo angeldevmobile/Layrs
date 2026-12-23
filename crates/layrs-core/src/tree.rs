@@ -20,6 +20,7 @@ pub enum Kind {
     Text,
     Button,
     Input,
+    Scroll,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -49,7 +50,27 @@ pub struct Node {
     pub content: Rect,
     pub text_layout: Option<TextLayout>,
     pub edit: Option<Box<Edit>>,
+    pub scroller: Option<Scroller>,
     pub(crate) layout_node: taffy::NodeId,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Scroller {
+    pub axes: [bool; 2],
+    pub offset: [f32; 2],
+    pub content: [f32; 2],
+    pub viewport: Rect,
+    pub pinned: [bool; 2],
+}
+
+impl Scroller {
+    pub fn max(&self, axis: usize) -> f32 {
+        if !self.axes[axis] {
+            return 0.0;
+        }
+        let view = if axis == 0 { self.viewport.w } else { self.viewport.h };
+        (self.content[axis] - view).max(0.0)
+    }
 }
 
 #[derive(Default)]
@@ -78,6 +99,8 @@ pub enum Command {
     SetPlaceholder { id: NodeId, text: Option<String> },
     SetPassword { id: NodeId, password: bool },
     Focus { id: Option<NodeId> },
+    SetScrollAxes { id: NodeId, x: bool, y: bool },
+    ScrollTo { id: NodeId, x: Option<f32>, y: Option<f32> },
     Remove { id: NodeId },
     Theme(Value),
 }

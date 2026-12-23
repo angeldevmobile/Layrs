@@ -1,7 +1,7 @@
 from .app import app, run
 from .state import Signal, effect, state
 from .style import Style, style, theme
-from .widgets import Node, box, button, column, grid, input, row, text
+from .widgets import Node, box, button, column, grid, input, row, scroll, text
 
 __all__ = [
     "Node",
@@ -16,6 +16,7 @@ __all__ = [
     "input",
     "row",
     "run",
+    "scroll",
     "state",
     "style",
     "text",

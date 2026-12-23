@@ -56,6 +56,7 @@ fn kind(name: &str) -> PyResult<Kind> {
         "text" => Ok(Kind::Text),
         "button" => Ok(Kind::Button),
         "input" => Ok(Kind::Input),
+        "scroll" => Ok(Kind::Scroll),
         other => Err(PyValueError::new_err(format!("tipo de nodo desconocido '{other}'"))),
     }
 }
@@ -115,6 +116,17 @@ fn focus(id: Option<u64>) {
 }
 
 #[pyfunction]
+fn set_scroll_axes(id: u64, x: bool, y: bool) {
+    queue(Command::SetScrollAxes { id, x, y });
+}
+
+#[pyfunction]
+#[pyo3(signature = (id, x=None, y=None))]
+fn scroll_to(id: u64, x: Option<f32>, y: Option<f32>) {
+    queue(Command::ScrollTo { id, x, y });
+}
+
+#[pyfunction]
 fn remove(id: u64) {
     queue(Command::Remove { id });
 }
@@ -171,6 +183,8 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_placeholder, m)?)?;
     m.add_function(wrap_pyfunction!(set_password, m)?)?;
     m.add_function(wrap_pyfunction!(focus, m)?)?;
+    m.add_function(wrap_pyfunction!(set_scroll_axes, m)?)?;
+    m.add_function(wrap_pyfunction!(scroll_to, m)?)?;
     m.add_function(wrap_pyfunction!(remove, m)?)?;
     m.add_function(wrap_pyfunction!(theme, m)?)?;
     m.add_function(wrap_pyfunction!(flush, m)?)?;

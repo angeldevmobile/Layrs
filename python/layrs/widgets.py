@@ -155,3 +155,67 @@ def input(value="", *, bind=None, placeholder=None, password=False, on_change=No
     if _bind(password, lambda v: _layrs.set_password(node_id, bool(v)), effects):
         _layrs.set_password(node_id, True)
     return node
+
+
+_CONTENT_KEYS = {"direction", "gap", "gap_x", "gap_y", "p", "px", "py", "pt", "pr", "pb", "pl",
+                 "align", "justify", "wrap", "center", "display", "cols", "rows"}
+_AXES = {"y": (False, True), "x": (True, False), "both": (True, True)}
+
+
+def _split(props):
+    inner = {k: v for k, v in props.items() if k in _CONTENT_KEYS}
+    outer = {k: v for k, v in props.items() if k not in _CONTENT_KEYS}
+    return outer, inner
+
+
+def _offset(value):
+    if value == "start":
+        return 0.0
+    if value == "end":
+        return 1e9
+    return None if value is None else float(value)
+
+
+class ScrollNode(Node):
+    __slots__ = ("content",)
+
+    def __init__(self, outer, inner):
+        super().__init__(outer.id, outer._effects + inner._effects)
+        self.content = inner.id
+
+    def __enter__(self):
+        _stack.append(self.content)
+        return self
+
+    def scroll_to(self, x=None, y=None):
+        _layrs.scroll_to(self.id, _offset(x), _offset(y))
+        _layrs.flush()
+
+    def __repr__(self):
+        return f"<layrs scroll {self.id}>"
+
+
+def scroll(axis="y", *, style=None, **props):
+    if axis not in _AXES:
+        raise ValueError(f"axis debe ser 'y', 'x' o 'both', no {axis!r}")
+    outer_styles, inner_styles = [], []
+    for d in as_dicts(style):
+        o, i = _split(d)
+        outer_styles.append(o)
+        inner_styles.append(i)
+    outer_props, inner_props = _split(props)
+    outer_props.setdefault("direction", "row" if axis == "x" else "column")
+    inner_props.setdefault("direction", "row" if axis == "x" else "column")
+    inner_props["shrink"] = 0
+    if axis == "both":
+        inner_props.setdefault("align_self", "start")
+        inner_props.setdefault("min_w", "100%")
+    outer = _create("scroll", style=outer_styles, **outer_props)
+    x, y = _AXES[axis]
+    _layrs.set_scroll_axes(outer.id, x, y)
+    _stack.append(outer.id)
+    try:
+        inner = _create("box", style=inner_styles, **inner_props)
+    finally:
+        _stack.pop()
+    return ScrollNode(outer, inner)

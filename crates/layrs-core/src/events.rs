@@ -26,9 +26,20 @@ impl Ui {
         path.iter().rev().copied().find(|id| self.node(*id).is_some_and(|n| n.clickable && !n.state.disabled))
     }
 
+    pub fn hovered(&self) -> &[NodeId] {
+        &self.hovered
+    }
+
     pub fn pointer_moved(&mut self, x: f32, y: f32) {
         self.pointer = Some((x, y));
+        if self.scrollbar_drag(x, y) {
+            return;
+        }
         self.input_pointer_moved(x, y);
+        self.update_hover(x, y);
+    }
+
+    pub(crate) fn update_hover(&mut self, x: f32, y: f32) {
         let path = self.hit_path(x, y);
         if path == self.hovered {
             return;
@@ -50,11 +61,12 @@ impl Ui {
     }
 
     fn set_hover(&mut self, id: NodeId, on: bool) {
-        if let Some(node) = self.node_mut(id) {
-            node.state.hovered = on;
-            if node.decl.hover.is_some() {
-                self.restyle(id);
-            }
+        let Some(node) = self.node_mut(id) else { return };
+        node.state.hovered = on;
+        let (scroller, styled) = (node.scroller.is_some(), node.decl.hover.is_some());
+        self.paint_dirty |= scroller;
+        if styled {
+            self.restyle(id);
         }
     }
 
@@ -68,6 +80,9 @@ impl Ui {
     }
 
     pub fn pointer_down(&mut self, shift: bool) {
+        if self.scrollbar_pointer_down() {
+            return;
+        }
         let input = self.hovered.iter().rev().copied().find(|id| self.node(*id).is_some_and(|n| n.kind == Kind::Input));
         self.input_pointer_down(input, shift);
         let target = self.click_target(&self.hovered);
@@ -78,6 +93,12 @@ impl Ui {
     }
 
     pub fn pointer_up(&mut self) {
+        if self.end_scrollbar_drag() {
+            if let Some((x, y)) = self.pointer {
+                self.update_hover(x, y);
+            }
+            return;
+        }
         self.input_pointer_up();
         let Some(pressed) = self.press_target.take() else { return };
         self.set_pressed(pressed, false);

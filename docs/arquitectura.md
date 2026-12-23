@@ -56,6 +56,18 @@ El nodo `Input` guarda su valor en `text` y su estado de edición en `edit` (`Ed
 - **Portapapeles.** El core recibe un `&mut dyn Clipboard`; la plataforma lo implementa con `arboard` y los tests con uno falso.
 - **Parpadeo.** El cursor parpadea cada 530 ms contados desde la última edición o movimiento. La plataforma pide despertar con `ControlFlow::WaitUntil(next_blink)` y repinta. Sin foco, el bucle duerme con `Wait`.
 
+## Scroll (`ly.scroll`)
+
+`ly.scroll` crea dos nodos: uno exterior de tipo `Scroll`, que es la ventana visible, y uno interior de tipo `Box` con el contenido y `shrink=0`. El interior evita el problema clásico de flex: dentro de un contenedor de alto fijo, los hijos con alto propio se encogerían hasta caber. Python reparte las propiedades: las de contenido (`direction`, `gap`, `p*`, `align`, `justify`, `wrap`, `center`, `display`, `cols`, `rows`) van al interior y el resto (tamaño, fondo, borde, `grow`…) al exterior. El relleno, por lo tanto, se desplaza junto con el contenido. `Node.__enter__` mete a los hijos en el nodo interior.
+
+- **Layout.** Taffy recibe `Overflow::Scroll` con `scrollbar_width = 0`, así el contenedor puede encogerse (su tamaño mínimo automático es 0) y no reserva espacio para la barra. Tras el layout, `measure_scroll` calcula el tamaño del contenido a partir de los hijos, limita el desplazamiento y `place` coloca a los hijos restando ese desplazamiento.
+- **Desplazar no recalcula el layout.** Solo se vuelve a ejecutar `place` y se actualiza el hover, porque el contenido se movió bajo el ratón.
+- **Rueda.** Se mueve el `Scroll` más interno bajo el puntero que todavía pueda avanzar en esa dirección. Si ya llegó al tope, la rueda pasa al de fuera. Una línea de rueda equivale a 48 px. Shift+rueda desplaza en horizontal.
+- **Barra.** Va superpuesta, sin ocupar espacio, y solo se ve con el ratón encima o mientras se arrastra. La zona sensible mide 14 px. Arrastrar el pulgar mueve el contenido en proporción; un clic en el carril avanza o retrocede el 90 % de la vista.
+- **`scroll_to(y="end")`** fija el desplazamiento al final (`pinned`): si el contenido crece o la ventana cambia de tamaño, sigue abajo. Se suelta en cuanto el desplazamiento cambia por otra vía (rueda, barra, foco).
+- **Foco.** Al enfocar un input se desplazan sus ancestros `Scroll` hasta dejarlo visible.
+- **Pintado.** El `Scroll` siempre recorta a su forma. No se pintan los nodos que quedan a más de 32 px fuera del área visible, que es la intersección de los recortes de sus ancestros.
+
 ## Eventos
 
 `Ui` acumula los eventos (`Click`, `Change`, `Submit`, `Focus`, `Blur`) y la plataforma los saca con `take_events()` después de cada entrada y de cada lote de comandos. En Python, `next_event` devuelve `(tipo, id, dato)` y `_dispatch` busca el handler en `handlers[id][tipo]`.

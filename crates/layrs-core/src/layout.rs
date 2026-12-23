@@ -2,6 +2,8 @@ use layrs_style::{Align, Direction, Display, Justify, Length, Resolved, Track};
 use taffy::prelude::*;
 use taffy::{GridTemplateComponent, Overflow, Point};
 
+use crate::tree::Kind;
+
 fn dim(l: Length) -> Dimension {
     match l {
         Length::Px(v) | Length::Rem(v) => Dimension::length(v),
@@ -55,11 +57,15 @@ fn track(t: &Track) -> GridTemplateComponent<String> {
     }
 }
 
-pub fn taffy_style(s: &Resolved) -> Style {
+pub fn taffy_style(kind: Kind, s: &Resolved) -> Style {
     let [top, right, bottom, left] = s.padding;
     let [mt, mr, mb, ml] = s.margin;
     let [bt, br, bb, bl] = s.borders.map(|e| LengthPercentage::length(e.width));
-    let overflow = if s.clip { Overflow::Clip } else { Overflow::Visible };
+    let overflow = match (kind, s.clip) {
+        (Kind::Scroll, _) => Overflow::Scroll,
+        (_, true) => Overflow::Clip,
+        (_, false) => Overflow::Visible,
+    };
     Style {
         display: match (s.hidden, s.display) {
             (true, _) => taffy::Display::None,
@@ -89,6 +95,7 @@ pub fn taffy_style(s: &Resolved) -> Style {
         grid_column: Line { start: span(s.col_span), end: auto() },
         grid_row: Line { start: span(s.row_span), end: auto() },
         overflow: Point { x: overflow, y: overflow },
+        scrollbar_width: 0.0,
         ..Default::default()
     }
 }

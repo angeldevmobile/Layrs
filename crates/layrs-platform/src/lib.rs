@@ -8,7 +8,7 @@ use layrs_render::vello::wgpu::{self, CurrentSurfaceTexture};
 use layrs_render::vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
-use winit::event::{ElementState, KeyEvent, MouseButton, StartCause, WindowEvent};
+use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey};
 use winit::window::{CursorIcon, Theme as WinitTheme, Window, WindowId};
@@ -320,6 +320,19 @@ impl ApplicationHandler<()> for App<'_> {
                     ElementState::Pressed => self.ui.pointer_down(self.modifiers.shift_key()),
                     ElementState::Released => self.ui.pointer_up(),
                 }
+                self.after_input();
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                const LINE: f32 = 48.0;
+                let (dx, dy) = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => (x * LINE, y * LINE),
+                    MouseScrollDelta::PixelDelta(p) => {
+                        let p = p.to_logical::<f32>(scale);
+                        (p.x, p.y)
+                    }
+                };
+                let (dx, dy) = if self.modifiers.shift_key() && dx == 0.0 { (dy, 0.0) } else { (dx, dy) };
+                self.ui.scroll_by(-dx, -dy);
                 self.after_input();
             }
             WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),

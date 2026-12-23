@@ -2,6 +2,7 @@ mod defaults;
 mod edit;
 mod events;
 mod layout;
+mod scroll;
 mod tree;
 
 use layrs_style::{Ctx, Decl, Interaction, Mode, Resolved, Theme};
@@ -12,7 +13,8 @@ use taffy::compute_leaf_layout;
 pub use layrs_style as style;
 pub use layrs_text as text;
 pub use edit::{Clipboard, CursorShape, Key, Mods, line_height, text_offset};
-pub use tree::{Command, Edit, Event, Kind, Node, NodeId, ROOT, Rect, next_id};
+pub use scroll::scrollbar;
+pub use tree::{Command, Edit, Event, Kind, Node, NodeId, ROOT, Rect, Scroller, next_id};
 
 pub struct Ui {
     nodes: Vec<Option<Node>>,
@@ -28,6 +30,7 @@ pub struct Ui {
     pointer: Option<(f32, f32)>,
     focus: edit::Focus,
     events: Vec<Event>,
+    scroll_drag: Option<scroll::Drag>,
 }
 
 impl Default for Ui {
@@ -52,6 +55,7 @@ impl Ui {
             pointer: None,
             focus: Default::default(),
             events: Vec::new(),
+            scroll_drag: None,
         };
         ui.insert(ROOT, None, None, Kind::Box, defaults::root(), None, false);
         ui
@@ -136,6 +140,13 @@ impl Ui {
                 }
             }
             Command::Focus { id } => self.focus(id),
+            Command::SetScrollAxes { id, x, y } => {
+                if let Some(sc) = self.node_mut(id).and_then(|n| n.scroller.as_mut()) {
+                    sc.axes = [x, y];
+                    self.layout_dirty = true;
+                }
+            }
+            Command::ScrollTo { id, x, y } => self.scroll_to(id, x, y),
             Command::SetDecl { id, decl } => {
                 if let Some(node) = self.node_mut(id) {
                     let mut full = defaults::for_kind(node.kind);
@@ -177,9 +188,9 @@ impl Ui {
         let input = kind == Kind::Input;
         let text = if input { Some(text.unwrap_or_default()) } else { text };
         let layout_node = if text.is_some() {
-            self.taffy.new_leaf_with_context(layout::taffy_style(&style), id)
+            self.taffy.new_leaf_with_context(layout::taffy_style(kind, &style), id)
         } else {
-            self.taffy.new_leaf(layout::taffy_style(&style))
+            self.taffy.new_leaf(layout::taffy_style(kind, &style))
         }
         .expect("taffy node");
         let slot = id as usize;
@@ -199,6 +210,7 @@ impl Ui {
             content: Rect::default(),
             text_layout: None,
             edit: input.then(Default::default),
+            scroller: (kind == Kind::Scroll).then_some(Scroller { axes: [false, true], ..Default::default() }),
             layout_node,
         });
         self.rebuild_text(id);
@@ -237,6 +249,9 @@ impl Ui {
             self.press_target = None;
         }
         self.forget_focus(id);
+        if self.scroll_drag.as_ref().is_some_and(|d| d.id == id) {
+            self.scroll_drag = None;
+        }
         self.layout_dirty = true;
     }
 
@@ -284,11 +299,12 @@ impl Ui {
             return;
         }
         let text_changed = style.text != node.style.text;
-        let layout_changed = layout::taffy_style(&style) != layout::taffy_style(&node.style);
+        let kind = node.kind;
+        let layout_changed = layout::taffy_style(kind, &style) != layout::taffy_style(kind, &node.style);
         node.style = style;
         let layout_node = node.layout_node;
         if layout_changed {
-            let s = layout::taffy_style(&self.node(id).unwrap().style);
+            let s = layout::taffy_style(kind, &self.node(id).unwrap().style);
             self.taffy.set_style(layout_node, s).expect("taffy style");
             self.layout_dirty = true;
         }
@@ -324,7 +340,7 @@ impl Ui {
         }
         let (width, height) = self.size;
         let root = self.node(ROOT).unwrap().layout_node;
-        let mut root_style = layout::taffy_style(&self.node(ROOT).unwrap().style);
+        let mut root_style = layout::taffy_style(Kind::Box, &self.node(ROOT).unwrap().style);
         root_style.size = Size { width: Dimension::length(width), height: Dimension::length(height) };
         self.taffy.set_style(root, root_style).expect("taffy style");
 
@@ -368,8 +384,9 @@ impl Ui {
         if input {
             self.reveal_caret(id);
         }
+        let offset = self.measure_scroll(id, &l);
         for child in children {
-            self.place(child, rect.x, rect.y);
+            self.place(child, rect.x - offset[0], rect.y - offset[1]);
         }
     }
 }

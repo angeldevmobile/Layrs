@@ -144,6 +144,7 @@ impl Ui {
             self.focus.node = Some(new);
             self.restyle(new);
             self.reveal_caret(new);
+            self.scroll_into_view(new);
             self.events.push(Event::Focus(new));
         }
         self.focus.since = Some(Instant::now());

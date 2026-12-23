@@ -14,7 +14,8 @@ pub fn peniko_color(c: Color) -> vello::peniko::Color {
 
 pub fn paint(ui: &Ui, scene: &mut Scene, scale: f64) {
     let caret = ui.caret_visible(Instant::now());
-    paint_node(ui, ROOT, scene, Affine::scale(scale), caret);
+    let view = ui.node(ROOT).map(|n| n.rect).unwrap_or_default();
+    paint_node(ui, ROOT, scene, Affine::scale(scale), Frame { caret, view });
 }
 
 fn rounded(rect: Rect, radius: [f32; 4], inset: f64) -> RoundedRect {
@@ -34,12 +35,33 @@ fn shadow_params(shadow: Shadow) -> Option<(f64, f64, f32)> {
     }
 }
 
-fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, caret: bool) {
+#[derive(Clone, Copy)]
+struct Frame {
+    caret: bool,
+    view: Rect,
+}
+
+fn intersect(a: Rect, b: Rect) -> Rect {
+    let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));
+    let (x1, y1) = ((a.x + a.w).min(b.x + b.w), (a.y + a.h).min(b.y + b.h));
+    Rect { x: x0, y: y0, w: (x1 - x0).max(0.0), h: (y1 - y0).max(0.0) }
+}
+
+fn outside(rect: Rect, view: Rect) -> bool {
+    const BLEED: f32 = 32.0;
+    rect.x > view.x + view.w + BLEED
+        || rect.y > view.y + view.h + BLEED
+        || rect.x + rect.w < view.x - BLEED
+        || rect.y + rect.h < view.y - BLEED
+}
+
+fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Frame) {
     let Some(node) = ui.node(id) else { return };
     let s = &node.style;
-    if s.hidden || node.rect.w <= 0.0 && node.rect.h <= 0.0 {
+    if s.hidden || node.rect.w <= 0.0 && node.rect.h <= 0.0 || s.scale == 1.0 && outside(node.rect, frame.view) {
         return;
     }
+    let caret = frame.caret;
     let rect = node.rect;
     let mut t = parent;
     if s.scale != 1.0 {
@@ -62,9 +84,11 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, caret: boo
     }
     paint_borders(scene, t, rect, s.radius, &s.borders);
 
-    if s.clip {
+    let clip = s.clip || node.kind == Kind::Scroll;
+    if clip {
         scene.push_clip_layer(Fill::NonZero, t, &shape);
     }
+    let child_frame = Frame { view: if clip { intersect(frame.view, rect) } else { frame.view }, ..frame };
     if node.kind == Kind::Input {
         paint_input(ui, id, node, scene, t, caret);
     } else if let Some(layout) = &node.text_layout {
@@ -81,13 +105,31 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, caret: boo
         }
     }
     for child in &node.children {
-        paint_node(ui, *child, scene, t, caret);
+        paint_node(ui, *child, scene, t, child_frame);
     }
-    if s.clip {
+    if node.kind == Kind::Scroll {
+        paint_scrollbars(ui, id, node, scene, t);
+    }
+    if clip {
         scene.pop_layer();
     }
     if faded {
         scene.pop_layer();
+    }
+}
+
+fn paint_scrollbars(ui: &Ui, id: NodeId, node: &Node, scene: &mut Scene, t: Affine) {
+    let active = ui.dragging_scrollbar() == Some(id);
+    let hovered = ui.hovered().contains(&id);
+    if !active && !hovered {
+        return;
+    }
+    let alpha = if active { 0.75 } else { 0.45 };
+    let color = ui.theme().color("muted", ui.is_dark()).unwrap_or(Color::BLACK).with_alpha(alpha);
+    for axis in 0..2 {
+        if let Some((_, thumb)) = layrs_core::scrollbar(node, axis) {
+            scene.fill(Fill::NonZero, t, peniko_color(color), None, &rounded(thumb, [3.0; 4], 0.0));
+        }
     }
 }
 

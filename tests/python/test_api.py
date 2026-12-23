@@ -99,3 +99,17 @@ def test_input_validates_arguments():
         ly.input(on_submit="no")
     ly.input(password=True, w="100%")
     _layrs.flush()
+
+
+def test_scroll_splits_props_between_viewport_and_content():
+    from layrs.widgets import _split
+
+    outer, inner = _split({"h": 200, "bg": "surface", "gap": 8, "p": 12, "direction": "row"})
+    assert outer == {"h": 200, "bg": "surface"}
+    assert inner == {"gap": 8, "p": 12, "direction": "row"}
+    with ly.scroll(h=200, gap=8, p=12, bg="surface") as area:
+        item = ly.text("fila")
+    assert area.content == area.id + 1 and item.id > area.content
+    area.scroll_to(y="end")
+    with pytest.raises(ValueError, match="axis"):
+        ly.scroll(axis="z")

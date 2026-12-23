@@ -215,3 +215,100 @@ fn set_text_on_input_does_not_emit_change() {
     let events = ui.take_events();
     assert_eq!(events.iter().filter(|e| matches!(e, Event::Change(..))).count(), 1);
 }
+
+fn scroll_list(ui: &mut Ui, rows: usize) -> (u64, u64, Vec<u64>) {
+    let scroll = create(ui, ROOT, Kind::Scroll, decl(&[("h", 200.0.into()), ("w", 300.0.into())]), None, false);
+    let content = create(ui, scroll, Kind::Box, decl(&[("shrink", 0.0.into()), ("p", 10.0.into())]), None, false);
+    let items = (0..rows).map(|_| create(ui, content, Kind::Box, decl(&[("h", 50.0.into())]), None, false)).collect();
+    ui.layout();
+    (scroll, content, items)
+}
+
+#[test]
+fn wheel_scrolls_and_clamps() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 400.0);
+    let (scroll, _, items) = scroll_list(&mut ui, 10);
+    let sc = ui.node(scroll).unwrap().scroller.unwrap();
+    assert_eq!(sc.content[1], 520.0);
+    assert_eq!(sc.max(1), 320.0);
+    ui.pointer_moved(100.0, 100.0);
+    assert!(ui.scroll_by(0.0, 120.0));
+    assert_eq!(ui.node(items[0]).unwrap().rect.y, 10.0 - 120.0);
+    ui.scroll_by(0.0, 10_000.0);
+    assert_eq!(ui.node(scroll).unwrap().scroller.unwrap().offset[1], 320.0);
+    assert!(!ui.scroll_by(0.0, 50.0), "already at the end");
+    assert!(!ui.scroll_by(30.0, 0.0), "horizontal axis is disabled");
+}
+
+#[test]
+fn nested_scroll_passes_wheel_to_outer_at_edge() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 400.0);
+    let outer = create(&mut ui, ROOT, Kind::Scroll, decl(&[("h", 300.0.into())]), None, false);
+    let content = create(&mut ui, outer, Kind::Box, decl(&[("shrink", 0.0.into())]), None, false);
+    let inner = create(&mut ui, content, Kind::Scroll, decl(&[("h", 100.0.into())]), None, false);
+    let inner_content = create(&mut ui, inner, Kind::Box, decl(&[("shrink", 0.0.into()), ("h", 150.0.into())]), None, false);
+    let _ = (create(&mut ui, content, Kind::Box, decl(&[("h", 600.0.into())]), None, false), inner_content);
+    ui.layout();
+    ui.pointer_moved(50.0, 50.0);
+    ui.scroll_by(0.0, 30.0);
+    assert_eq!(ui.node(inner).unwrap().scroller.unwrap().offset[1], 30.0);
+    ui.scroll_by(0.0, 100.0);
+    assert_eq!(ui.node(inner).unwrap().scroller.unwrap().offset[1], 50.0);
+    ui.scroll_by(0.0, 20.0);
+    assert_eq!(ui.node(outer).unwrap().scroller.unwrap().offset[1], 20.0);
+}
+
+#[test]
+fn scrollbar_thumb_drags_and_track_pages() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 400.0);
+    let (scroll, _, _) = scroll_list(&mut ui, 10);
+    let node = ui.node(scroll).unwrap();
+    let (track, thumb) = layrs_core::scrollbar(node, 1).unwrap();
+    let x = track.x + track.w / 2.0;
+    ui.pointer_moved(x, thumb.y + 5.0);
+    ui.pointer_down(false);
+    ui.pointer_moved(x, thumb.y + 5.0 + (track.h - thumb.h) / 2.0);
+    ui.pointer_up();
+    let offset = ui.node(scroll).unwrap().scroller.unwrap().offset[1];
+    assert!((offset - 160.0).abs() < 0.5, "{offset}");
+    ui.pointer_moved(x, track.y + 2.0);
+    ui.pointer_down(false);
+    ui.pointer_up();
+    let paged = ui.node(scroll).unwrap().scroller.unwrap().offset[1];
+    assert!((paged - (160.0 - 180.0f32).max(0.0)).abs() < 0.5, "{paged}");
+    assert!(ui.take_events().is_empty());
+}
+
+#[test]
+fn focusing_an_input_scrolls_it_into_view() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 400.0);
+    let (scroll, content, _) = scroll_list(&mut ui, 10);
+    let field = create(&mut ui, content, Kind::Input, Decl::default(), Some(""), false);
+    ui.layout();
+    ui.apply(Command::Focus { id: Some(field) });
+    let r = ui.node(field).unwrap().rect;
+    assert!(r.y >= 0.0 && r.y + r.h <= 200.0, "{r:?}");
+    assert!(ui.node(scroll).unwrap().scroller.unwrap().offset[1] > 0.0);
+    ui.apply(Command::ScrollTo { id: scroll, x: None, y: Some(0.0) });
+    assert_eq!(ui.node(scroll).unwrap().scroller.unwrap().offset[1], 0.0);
+}
+
+#[test]
+fn scroll_to_end_stays_pinned_until_the_user_scrolls() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 400.0);
+    let (scroll, content, _) = scroll_list(&mut ui, 10);
+    ui.apply(Command::ScrollTo { id: scroll, x: None, y: Some(f32::MAX) });
+    create(&mut ui, content, Kind::Box, decl(&[("h", 50.0.into())]), None, false);
+    ui.layout();
+    assert_eq!(ui.node(scroll).unwrap().scroller.unwrap().offset[1], 370.0);
+    ui.pointer_moved(100.0, 100.0);
+    ui.scroll_by(0.0, -20.0);
+    create(&mut ui, content, Kind::Box, decl(&[("h", 50.0.into())]), None, false);
+    ui.layout();
+    assert_eq!(ui.node(scroll).unwrap().scroller.unwrap().offset[1], 350.0);
+}

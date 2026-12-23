@@ -31,6 +31,17 @@
 - Ejemplo `examples/02_formulario.py`, verificado en una ventana real (escritura con tildes, Tab, contraseña, Enter, selección, scroll, doble clic y portapapeles).
 - Tests: 22 en Rust y 14 en Python.
 
+### Hecho: `ly.scroll`
+
+- API: `with ly.scroll(axis="y" | "x" | "both", **estilos) as area:` y `area.scroll_to(x=..., y=...)` con números, `"start"` o `"end"`.
+- Rueda del ratón y touchpad, Shift+rueda para el eje horizontal, scroll anidado (la rueda pasa al contenedor de fuera al llegar al tope).
+- Barra superpuesta: aparece con el ratón encima, se arrastra y un clic en el carril avanza una página.
+- `scroll_to(y="end")` mantiene el contenido pegado al final mientras el usuario no se mueva (útil para chats y registros).
+- Enfocar un input dentro de un scroll lo hace visible.
+- No se pintan los nodos fuera del área visible.
+- Ejemplo `examples/03_scroll.py` (chat con tira horizontal de etiquetas), verificado en una ventana real.
+- Tests: 27 en Rust y 15 en Python.
+
 ## Fallos corregidos
 
 - En Windows la ventana no aparecía: el primer frame ahora se pinta al iniciar.
@@ -41,7 +52,7 @@
 ## Siguiente: versión 0.2
 
 1. ~~`ly.input`~~ (hecho).
-2. `ly.scroll`: rueda del ratón, recorte y barra de scroll.
+2. ~~`ly.scroll`~~ (hecho).
 3. `ly.list` virtualizada: solo pinta las filas visibles.
 4. `ly.nav`: lista de navegación con `bind=` a un estado.
 
@@ -52,6 +63,7 @@
 - Faltan `ly.on_start` y `async` en callbacks (versión 0.4).
 - Faltan `ly.switch` con `keep_alive` y `ly.spinner`.
 - `ly.input`: falta deshacer/rehacer (Ctrl+Z), IME (chino, japonés…), texto multilínea (`ly.textarea`) y alineación distinta de la izquierda.
+- `ly.scroll`: falta el desplazamiento suave (animado), el evento `on_scroll`, las teclas (RePág, AvPág, flechas) y que la barra se desvanezca en lugar de desaparecer de golpe.
 - `_layrs.pdb` (5,5 MB) quedó en el historial de git por error. Ya está ignorado, pero solo desaparece del todo si se reescribe el historial.
 - Los cambios se suben directo a `main`. Hay que decidir si se trabaja con ramas.
 
@@ -60,5 +72,5 @@
 ```
 .venv\Scripts\activate
 maturin develop --release
-python examples\02_formulario.py
+python examples\03_scroll.py
 ```
