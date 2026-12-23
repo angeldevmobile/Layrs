@@ -122,21 +122,39 @@
 - Los colores de `ly.theme(colors=...)` no se aplicaban en modo oscuro.
 - Los bordes se dibujaban media línea por fuera de la caja; ahora van por dentro, donde los cuenta el layout.
 
+## Dónde nos quedamos (22-12-2026)
+
+Sesión de hoy, todo subido a `main`:
+
+1. `ly.icon` con Lucide (`8c568ce`).
+2. Transiciones animadas de colores, bordes, radio, opacidad, escala y sombra (`d2d0991`).
+3. Aparecer y desaparecer con `enter=`/`exit=`, `ly.fade`, `ly.pop`, `ly.slide` (`061786e`).
+4. Animación del tamaño y `ly.collapse` (`0d26b22`).
+5. Aviso de colores del tema desconocidos (`0f97e88`).
+6. Foco con teclado en todo lo clicable y anillo de foco (`674e3b0`).
+
+Estado de los tests: 32 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 31 en Python. Todos pasan.
+
 ## Siguiente
 
-- Resto de la versión 0.3: revisar qué falta de reactividad y estilos completos (por ejemplo flechas en `ly.nav` y `ly.list`, `focusable=False` para quitar un nodo clicable del orden de Tab).
+Lo próximo acordado: **navegar con las flechas** para cerrar la versión 0.3.
+
+- `ly.nav`: flechas arriba/abajo (o izquierda/derecha si es `direction="row"`) mueven el foco entre elementos; Inicio/Fin al primero y al último.
+- `ly.list`: flechas mueven una fila seleccionada y hacen scroll para mostrarla (hay que pensar cómo se enfoca una fila virtualizada que todavía no existe).
+- `focusable=False` para sacar un nodo clicable del orden de Tab.
+- Después: repasar qué más falta de «reactividad y estilos completos» del README y marcar la 0.3 como hecha.
 
 ## Pendientes conocidos
 
 - Ctrl+C mata el proceso de golpe en lugar de cerrar la app con normalidad.
-- `ly.icon`: solo Lucide; falta permitir SVG propios. `ly.nav`: falta navegar con el teclado (flechas). Algunos símbolos Unicode no tienen glifo en la fuente del sistema y se ven como un cuadro (falta revisar el respaldo de fuentes).
+- `ly.icon`: solo Lucide; falta permitir SVG propios. `ly.nav`: falta navegar con las flechas. Algunos símbolos Unicode no tienen glifo en la fuente del sistema y se ven como un cuadro (falta revisar el respaldo de fuentes).
 - Animación del tamaño: el tamaño final se mide una vez al empezar; si el contenido cambia mientras tanto, el ajuste llega al final. No se anima el cambio de tamaño que viene de los hijos (por ejemplo, un texto más largo), igual que en CSS.
 - Si el ratón se mueve y hace clic en el mismo instante (lo hacen los scripts de prueba, no las personas), el clic puede llegar antes que el movimiento y aplicarse en la posición anterior.
 - Faltan `ly.on_start` y `async` en callbacks (versión 0.4).
 - Faltan `ly.switch` con `keep_alive` y `ly.spinner`.
 - `ly.input`: falta deshacer/rehacer (Ctrl+Z), IME (chino, japonés…), texto multilínea (`ly.textarea`) y alineación distinta de la izquierda.
-- `ly.scroll`: falta el desplazamiento suave (animado), el evento `on_scroll`, las teclas (RePág, AvPág, flechas) y que la barra se desvanezca en lugar de desaparecer de golpe.
-- `ly.list`: falta navegar con el teclado. Una fila que se mueve más de 1000 posiciones al cambiar `items` se reconstruye en vez de reutilizarse.
+- `ly.scroll`: falta el desplazamiento suave (animado), las teclas (RePág, AvPág, flechas) y que la barra se desvanezca en lugar de desaparecer de golpe.
+- `ly.list`: falta navegar con las flechas. Una fila que se mueve más de 1000 posiciones al cambiar `items` se reconstruye en vez de reutilizarse.
 - En macOS y Linux el parpadeo del cursor y el tiempo de doble clic todavía no se leen del sistema (se usan 530 y 500 ms).
 - `_layrs.pdb` (5,5 MB) quedó en el historial de git por error. Ya está ignorado, pero solo desaparece del todo si se reescribe el historial.
 - Los cambios se suben directo a `main`. Hay que decidir si se trabaja con ramas.
@@ -146,5 +164,7 @@
 ```
 .venv\Scripts\activate
 maturin develop --release
-python examples\05_nav.py
+python examples\06_animaciones.py
+cargo test --workspace --exclude layrs-py
+python -m pytest tests\python
 ```
