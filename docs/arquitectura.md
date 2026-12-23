@@ -68,9 +68,24 @@ El nodo `Input` guarda su valor en `text` y su estado de edición en `edit` (`Ed
 - **Foco.** Al enfocar un input se desplazan sus ancestros `Scroll` hasta dejarlo visible.
 - **Pintado.** El `Scroll` siempre recorta a su forma. No se pintan los nodos que quedan a más de 32 px fuera del área visible, que es la intersección de los recortes de sus ancestros.
 
+## Lista virtual (`ly.list`)
+
+`ly.list(items, row, row_height=40)` es un `ly.scroll` vertical cuyo contenido es `[espaciador arriba, filas, espaciador abajo]`. Todas las filas miden exactamente `row_height`, así el rango visible sale de una división y el contenido mide `len(items) * row_height` sin medir nada. Por eso `gap` no se admite: el espacio va dentro de cada fila.
+
+- **Quién decide.** Rust solo informa: cada `Scroll` emite `Event::Scroll(id, [x, y, ancho, alto])` cuando cambia su desplazamiento o su tamaño visible (una vez por cambio). Python (`lists.py`) calcula el rango `[inicio, fin)` con `overscan` filas de margen a cada lado, elimina las filas que salieron, ajusta los dos espaciadores y crea las nuevas en su posición (`create` con `index`). Cada fila va dentro de una caja de alto fijo.
+- **Primer frame.** Antes de conocer el tamaño real se supone una vista de 1200 px, para que el primer frame ya tenga filas.
+- **Sin huecos al desplazarse.** Un `Scroll` marcado con `watch_scroll` hace que la plataforma no pinte un frame desplazado hasta que Python responda (cualquier `flush` despierta el bucle, aunque vaya vacío), con un máximo de 32 ms. Construir una página de filas tarda unos 3 ms en Python. El primer frame nunca se pospone: en Windows una ventana oculta no recibe `RedrawRequested`.
+- **Eventos agrupados.** El despachador de Python saca todos los eventos pendientes de una vez y de cada `Scroll` se queda solo con el último, así no se queda atrás si se arrastra la barra rápido. Después hace un único `flush`.
+- **Filas sin suscripciones cruzadas.** `row` se ejecuta con `untracked`, así leer una señal mientras se construye una fila no hace que la lista entera dependa de ella. Las señales dentro de la fila se usan con `lambda` como en cualquier otro widget.
+- **Precisión.** Las posiciones son `f32`. Con más de 16,7 millones de px de contenido, los valores dejan de ser enteros exactos. Si `row_height` es múltiplo de 4 (44, 48…), las filas siguen alineadas hasta 67 millones de px; por ejemplo, 1 000 000 de filas de 44 px se ven bien.
+
+## Dueños de los nodos
+
+Cada `Node` es dueño de los nodos que se crean dentro de su bloque `with` (también los que se agregan después, en un callback, con `with nodo:`). `remove()` libera los efectos y handlers del nodo y de todos sus descendientes, y se quita de la lista de su dueño. Sin esto, cada fila destruida de una lista dejaría efectos vivos.
+
 ## Eventos
 
-`Ui` acumula los eventos (`Click`, `Change`, `Submit`, `Focus`, `Blur`) y la plataforma los saca con `take_events()` después de cada entrada y de cada lote de comandos. En Python, `next_event` devuelve `(tipo, id, dato)` y `_dispatch` busca el handler en `handlers[id][tipo]`.
+`Ui` acumula los eventos (`Click`, `Change`, `Submit`, `Focus`, `Blur`, `Scroll`) y la plataforma los saca con `take_events()` después de cada entrada y de cada lote de comandos. En Python, `next_event` devuelve `(tipo, id, dato)` y `_dispatch` busca el handler en `handlers[id][tipo]`.
 
 Con `bind=`, el input y la señal se sincronizan en los dos sentidos sin bucles: el último valor que llegó de la UI se guarda en `synced`, y el efecto que manda `set_text` solo actúa si el valor de la señal es distinto. `SetText` sobre un input no emite `Change`.
 

@@ -61,6 +61,8 @@ pub struct Scroller {
     pub content: [f32; 2],
     pub viewport: Rect,
     pub pinned: [bool; 2],
+    pub reported: Option<[f32; 4]>,
+    pub watched: bool,
 }
 
 impl Scroller {
@@ -101,6 +103,7 @@ pub enum Command {
     Focus { id: Option<NodeId> },
     SetScrollAxes { id: NodeId, x: bool, y: bool },
     ScrollTo { id: NodeId, x: Option<f32>, y: Option<f32> },
+    WatchScroll { id: NodeId },
     Remove { id: NodeId },
     Theme(Value),
 }
@@ -112,4 +115,5 @@ pub enum Event {
     Submit(NodeId),
     Focus(NodeId),
     Blur(NodeId),
+    Scroll(NodeId, [f32; 4]),
 }

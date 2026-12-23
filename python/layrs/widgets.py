@@ -1,24 +1,51 @@
+from typing import NamedTuple
+
 from . import _layrs
 from .state import Effect, Signal, is_reactive, read
 from .style import as_dicts
 
 _stack = []
+_owners = []
 handlers = {}
 
 
+class ScrollInfo(NamedTuple):
+    x: float
+    y: float
+    width: float
+    height: float
+
+
 class Node:
-    __slots__ = ("id", "_effects")
+    __slots__ = ("id", "_effects", "_owned", "_owner")
 
     def __init__(self, node_id, effects):
         self.id = node_id
         self._effects = effects
+        self._owned = {}
+        self._owner = _owners[-1] if _owners else None
+        if self._owner is not None:
+            self._owner._owned[node_id] = self
+
+    def _host(self):
+        return self.id
 
     def __enter__(self):
-        _stack.append(self.id)
+        _stack.append(self._host())
+        _owners.append(self)
         return self
 
     def __exit__(self, *exc):
         _stack.pop()
+        _owners.pop()
+
+    def _dispose(self):
+        for effect in self._effects:
+            effect.dispose()
+        handlers.pop(self.id, None)
+        for child in self._owned.values():
+            child._dispose()
+        self._owned.clear()
 
     def focus(self):
         _layrs.focus(self.id)
@@ -29,9 +56,9 @@ class Node:
         _layrs.flush()
 
     def remove(self):
-        for effect in self._effects:
-            effect.dispose()
-        handlers.pop(self.id, None)
+        self._dispose()
+        if self._owner is not None:
+            self._owner._owned.pop(self.id, None)
         _layrs.remove(self.id)
 
     def __repr__(self):
@@ -65,7 +92,7 @@ def _handler(name, fn):
 
 
 def _create(kind, *, node_id=None, text=None, effects=None, events=None, content=None, style=None,
-            on_click=None, disabled=None, **props):
+            on_click=None, disabled=None, index=None, **props):
     node_id = node_id or _layrs.new_id()
     effects = effects if effects is not None else []
     base = as_dicts(style)
@@ -82,7 +109,7 @@ def _create(kind, *, node_id=None, text=None, effects=None, events=None, content
         text = _as_text(_bind(content, lambda v: _layrs.set_text(node_id, _as_text(v)), effects))
 
     parent = _stack[-1] if _stack else None
-    _layrs.create(node_id, kind, parent, base + [current], text, on_click is not None)
+    _layrs.create(node_id, kind, parent, base + [current], text, on_click is not None, index)
 
     if disabled is not None:
         if _bind(disabled, lambda v: _layrs.set_disabled(node_id, bool(v)), effects):
@@ -180,12 +207,13 @@ class ScrollNode(Node):
     __slots__ = ("content",)
 
     def __init__(self, outer, inner):
+        if inner._owner is not None:
+            inner._owner._owned.pop(inner.id, None)
         super().__init__(outer.id, outer._effects + inner._effects)
         self.content = inner.id
 
-    def __enter__(self):
-        _stack.append(self.content)
-        return self
+    def _host(self):
+        return self.content
 
     def scroll_to(self, x=None, y=None):
         _layrs.scroll_to(self.id, _offset(x), _offset(y))
@@ -195,7 +223,12 @@ class ScrollNode(Node):
         return f"<layrs scroll {self.id}>"
 
 
-def scroll(axis="y", *, style=None, **props):
+def scroll(axis="y", *, style=None, on_scroll=None, **props):
+    return _scroll(ScrollNode, axis, style, on_scroll, props)
+
+
+def _scroll(cls, axis, style, on_scroll, props):
+    on_scroll = _handler("on_scroll", on_scroll)
     if axis not in _AXES:
         raise ValueError(f"axis debe ser 'y', 'x' o 'both', no {axis!r}")
     outer_styles, inner_styles = [], []
@@ -210,7 +243,8 @@ def scroll(axis="y", *, style=None, **props):
     if axis == "both":
         inner_props.setdefault("align_self", "start")
         inner_props.setdefault("min_w", "100%")
-    outer = _create("scroll", style=outer_styles, **outer_props)
+    events = {"scroll": (lambda info: on_scroll(ScrollInfo(*info))) if on_scroll else None}
+    outer = _create("scroll", style=outer_styles, events=events, **outer_props)
     x, y = _AXES[axis]
     _layrs.set_scroll_axes(outer.id, x, y)
     _stack.append(outer.id)
@@ -218,4 +252,4 @@ def scroll(axis="y", *, style=None, **props):
         inner = _create("box", style=inner_styles, **inner_props)
     finally:
         _stack.pop()
-    return ScrollNode(outer, inner)
+    return cls(outer, inner)

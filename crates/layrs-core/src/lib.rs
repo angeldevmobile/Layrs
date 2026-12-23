@@ -31,6 +31,7 @@ pub struct Ui {
     focus: edit::Focus,
     events: Vec<Event>,
     scroll_drag: Option<scroll::Drag>,
+    awaiting_reply: bool,
 }
 
 impl Default for Ui {
@@ -56,6 +57,7 @@ impl Ui {
             focus: Default::default(),
             events: Vec::new(),
             scroll_drag: None,
+            awaiting_reply: false,
         };
         ui.insert(ROOT, None, None, Kind::Box, defaults::root(), None, false);
         ui
@@ -147,6 +149,11 @@ impl Ui {
                 }
             }
             Command::ScrollTo { id, x, y } => self.scroll_to(id, x, y),
+            Command::WatchScroll { id } => {
+                if let Some(sc) = self.node_mut(id).and_then(|n| n.scroller.as_mut()) {
+                    sc.watched = true;
+                }
+            }
             Command::SetDecl { id, decl } => {
                 if let Some(node) = self.node_mut(id) {
                     let mut full = defaults::for_kind(node.kind);

@@ -107,3 +107,12 @@ def read(value):
 
 def is_reactive(value):
     return isinstance(value, Signal) or (callable(value) and not isinstance(value, type))
+
+
+def untracked(fn, *args):
+    stack = _local.__dict__.setdefault("stack", [])
+    stack.append(None)
+    try:
+        return fn(*args)
+    finally:
+        stack.pop()

@@ -113,3 +113,72 @@ def test_scroll_splits_props_between_viewport_and_content():
     area.scroll_to(y="end")
     with pytest.raises(ValueError, match="axis"):
         ly.scroll(axis="z")
+
+
+def _scroll_event(node, y, height=200.0):
+    from layrs.widgets import handlers
+
+    handlers[node.id]["scroll"]((0.0, y, 300.0, height))
+
+
+def test_list_renders_only_visible_rows():
+    built = []
+    lst = ly.list(range(100_000), row=lambda item, i: built.append(i) or ly.text(f"fila {item}"),
+                  row_height=40, overscan=2, h=200)
+    assert lst.visible == list(range(0, 33))
+    _scroll_event(lst, 0.0)
+    assert lst.visible == list(range(0, 8))
+    _scroll_event(lst, 40_000.0)
+    assert lst.visible == list(range(998, 1008))
+    assert lst._list.heights == [998 * 40, (100_000 - 1008) * 40]
+    assert len(built) == 33 + 10
+    _scroll_event(lst, 40_040.0)
+    assert lst.visible == list(range(999, 1009))
+    assert len(built) == 44
+    _layrs.flush()
+
+
+def test_list_follows_items_signal_and_disposes_rows():
+    items = ly.state(["a", "b", "c"])
+    label = ly.state("x")
+    rows = []
+
+    def row(item):
+        rows.append(ly.text(lambda: f"{item}{label()}"))
+
+    lst = ly.list(items, row=row, row_height=30, h=90)
+    first = rows[:3]
+    assert all(len(r._effects) == 1 for r in first)
+    items.set(["d", "e"])
+    assert lst.visible == [0, 1]
+    assert all(not r._effects[0].deps for r in first), "removed rows release their effects"
+    label.set("y")
+    assert len(rows) == 5, "reading signals inside a row does not re-render the list"
+    _layrs.flush()
+
+
+def test_list_validates_arguments():
+    with pytest.raises(ValueError, match="gap"):
+        ly.list([], row=ly.text, gap=4)
+    with pytest.raises(TypeError, match="row"):
+        ly.list([], row=None)
+
+
+def test_removing_a_node_disposes_nested_effects():
+    name = ly.state("a")
+    with ly.column() as outer:
+        with ly.row():
+            inner = ly.text(lambda: name())
+    outer.remove()
+    assert not inner._effects[0].deps
+    _layrs.flush()
+
+
+def test_dispatch_keeps_only_latest_scroll_per_node(monkeypatch):
+    import sys
+
+    app = sys.modules["layrs.app"]
+    pending = [("scroll", 1, (0, 10, 0, 0)), ("click", 2, None), ("scroll", 1, (0, 30, 0, 0)), ("scroll", 3, (0, 5, 0, 0))]
+    monkeypatch.setattr(app._layrs, "next_event", lambda timeout=None: pending.pop(0) if pending else None)
+    batch = app._batch(("scroll", 1, (0, 0, 0, 0)))
+    assert batch == [("click", 2, None), ("scroll", 1, (0, 30, 0, 0)), ("scroll", 3, (0, 5, 0, 0))]

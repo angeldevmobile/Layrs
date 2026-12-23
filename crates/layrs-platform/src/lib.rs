@@ -13,6 +13,8 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy}
 use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey};
 use winit::window::{CursorIcon, Theme as WinitTheme, Window, WindowId};
 
+const REPLY_WAIT: std::time::Duration = std::time::Duration::from_millis(32);
+
 #[derive(Debug)]
 pub enum Outgoing {
     Event(Event),
@@ -34,9 +36,6 @@ pub struct Inbox {
 
 impl Inbox {
     pub fn push(&self, batch: Vec<Command>) {
-        if batch.is_empty() {
-            return;
-        }
         self.queue.lock().unwrap().extend(batch);
         if let Some(proxy) = self.proxy.lock().unwrap().as_ref() {
             let _ = proxy.send_event(());
@@ -119,6 +118,7 @@ struct App<'a> {
     out: Sender<Outgoing>,
     gfx: Option<Gfx>,
     error: Option<String>,
+    defer_until: Option<Instant>,
 }
 
 pub fn run(config: WindowConfig, inbox: &Inbox, out: Sender<Outgoing>) -> Result<(), String> {
@@ -133,6 +133,7 @@ pub fn run(config: WindowConfig, inbox: &Inbox, out: Sender<Outgoing>) -> Result
         out,
         gfx: None,
         error: None,
+        defer_until: None,
     };
     let result = event_loop.run_app(&mut app).map_err(|e| e.to_string());
     *inbox.proxy.lock().unwrap() = None;
@@ -188,6 +189,15 @@ impl App<'_> {
     fn redraw(&mut self) {
         self.sync();
         self.ui.layout();
+        self.send_events();
+        if self.ui.awaiting_reply() && self.gfx.as_ref().is_some_and(|g| g.shown) {
+            let until = *self.defer_until.get_or_insert_with(|| Instant::now() + REPLY_WAIT);
+            if Instant::now() < until {
+                return;
+            }
+            self.ui.reply_received();
+        }
+        self.defer_until = None;
         let Some(gfx) = self.gfx.as_mut() else { return };
         let (width, height) = (gfx.surface.config.width, gfx.surface.config.height);
         if width == 0 || height == 0 {
@@ -269,6 +279,7 @@ impl ApplicationHandler<()> for App<'_> {
     }
 
     fn user_event(&mut self, _: &ActiveEventLoop, _: ()) {
+        self.ui.reply_received();
         self.sync();
     }
 
@@ -279,10 +290,11 @@ impl ApplicationHandler<()> for App<'_> {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        event_loop.set_control_flow(match self.ui.next_blink(Instant::now()) {
-            Some(at) => ControlFlow::WaitUntil(at),
-            None => ControlFlow::Wait,
-        });
+        let wake = match (self.ui.next_blink(Instant::now()), self.defer_until) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        event_loop.set_control_flow(wake.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {

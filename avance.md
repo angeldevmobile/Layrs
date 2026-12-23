@@ -42,6 +42,17 @@
 - Ejemplo `examples/03_scroll.py` (chat con tira horizontal de etiquetas), verificado en una ventana real.
 - Tests: 27 en Rust y 15 en Python.
 
+### Hecho: `ly.list` virtualizada
+
+- API: `ly.list(items, row=fn(item) o fn(item, i), row_height=40, overscan=4, on_scroll=fn(info), **estilos)`. `items` puede ser una lista, una señal o una función. Devuelve un nodo con `scroll_to(...)`, `scroll_to_index(i)` y `visible` (índices construidos).
+- Solo se construyen las filas visibles más un margen. Con 1 000 000 de filas se crean unas 25.
+- Sin huecos al arrastrar la barra: Rust espera la respuesta de Python antes de pintar (máximo 32 ms).
+- `ly.scroll(on_scroll=fn(info))` con `info.x`, `info.y`, `info.width`, `info.height`. `ly.untracked(fn)`.
+- Arreglo general: `Node.remove()` ahora libera los efectos de todos los nodos que creó dentro (antes quedaban vivos).
+- El despachador agrupa los eventos pendientes y descarta los `scroll` repetidos.
+- Ejemplo `examples/04_lista.py` (1 000 000 de commits, saltar a una fila, seleccionar), verificado en una ventana real: 0 capturas en blanco de 23 durante un arrastre rápido.
+- Tests: 28 en Rust y 20 en Python.
+
 ## Fallos corregidos
 
 - En Windows la ventana no aparecía: el primer frame ahora se pinta al iniciar.
@@ -53,7 +64,7 @@
 
 1. ~~`ly.input`~~ (hecho).
 2. ~~`ly.scroll`~~ (hecho).
-3. `ly.list` virtualizada: solo pinta las filas visibles.
+3. ~~`ly.list` virtualizada~~ (hecho).
 4. `ly.nav`: lista de navegación con `bind=` a un estado.
 
 ## Pendientes conocidos
@@ -64,6 +75,7 @@
 - Faltan `ly.switch` con `keep_alive` y `ly.spinner`.
 - `ly.input`: falta deshacer/rehacer (Ctrl+Z), IME (chino, japonés…), texto multilínea (`ly.textarea`) y alineación distinta de la izquierda.
 - `ly.scroll`: falta el desplazamiento suave (animado), el evento `on_scroll`, las teclas (RePág, AvPág, flechas) y que la barra se desvanezca en lugar de desaparecer de golpe.
+- `ly.list`: solo filas de alto fijo (falta alto variable), al cambiar `items` se reconstruyen todas las filas visibles (falta reutilizar por clave), falta navegar con el teclado. Más allá de ~67 millones de px de contenido las posiciones `f32` pierden precisión.
 - `_layrs.pdb` (5,5 MB) quedó en el historial de git por error. Ya está ignorado, pero solo desaparece del todo si se reescribe el historial.
 - Los cambios se suben directo a `main`. Hay que decidir si se trabaja con ramas.
 
@@ -72,5 +84,5 @@
 ```
 .venv\Scripts\activate
 maturin develop --release
-python examples\03_scroll.py
+python examples\04_lista.py
 ```

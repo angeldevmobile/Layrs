@@ -279,7 +279,7 @@ fn scrollbar_thumb_drags_and_track_pages() {
     ui.pointer_up();
     let paged = ui.node(scroll).unwrap().scroller.unwrap().offset[1];
     assert!((paged - (160.0 - 180.0f32).max(0.0)).abs() < 0.5, "{paged}");
-    assert!(ui.take_events().is_empty());
+    assert!(!ui.take_events().iter().any(|e| matches!(e, Event::Click(_))));
 }
 
 #[test]
@@ -311,4 +311,25 @@ fn scroll_to_end_stays_pinned_until_the_user_scrolls() {
     create(&mut ui, content, Kind::Box, decl(&[("h", 50.0.into())]), None, false);
     ui.layout();
     assert_eq!(ui.node(scroll).unwrap().scroller.unwrap().offset[1], 350.0);
+}
+
+#[test]
+fn scroll_reports_offset_and_viewport_once_per_change() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 400.0);
+    let (scroll, _, _) = scroll_list(&mut ui, 10);
+    let scrolls = |events: Vec<Event>| -> Vec<[f32; 4]> {
+        events.into_iter().filter_map(|e| match e {
+            Event::Scroll(id, info) if id == scroll => Some(info),
+            _ => None,
+        }).collect()
+    };
+    assert_eq!(scrolls(ui.take_events()), vec![[0.0, 0.0, 300.0, 200.0]]);
+    ui.pointer_moved(100.0, 100.0);
+    ui.scroll_by(0.0, 48.0);
+    ui.layout();
+    assert_eq!(scrolls(ui.take_events()), vec![[0.0, 48.0, 300.0, 200.0]]);
+    ui.resize(400.0, 399.0);
+    ui.layout();
+    assert!(scrolls(ui.take_events()).is_empty());
 }

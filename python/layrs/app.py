@@ -16,21 +16,33 @@ def app(title="Layrs", size=(800, 600)):
     return register
 
 
+WITH_PAYLOAD = {"change", "scroll"}
+
+
+def _batch(first):
+    batch = [first]
+    while (event := _layrs.next_event(0)) is not None:
+        batch.append(event)
+    latest = {event[1]: i for i, event in enumerate(batch) if event[0] == "scroll"}
+    return [e for i, e in enumerate(batch) if e[0] != "scroll" or latest[e[1]] == i]
+
+
 def _dispatch():
     while True:
-        event = _layrs.next_event(0.5)
-        if event is None:
+        first = _layrs.next_event(0.5)
+        if first is None:
             continue
-        kind, node_id, payload = event
-        if kind == "closed":
-            return
-        handler = handlers.get(node_id, {}).get(kind)
-        if handler is None:
-            continue
-        try:
-            handler(payload) if kind == "change" else handler()
-        except Exception:
-            traceback.print_exc()
+        for kind, node_id, payload in _batch(first):
+            if kind == "closed":
+                _layrs.flush()
+                return
+            handler = handlers.get(node_id, {}).get(kind)
+            if handler is None:
+                continue
+            try:
+                handler(payload) if kind in WITH_PAYLOAD else handler()
+            except Exception:
+                traceback.print_exc()
         _layrs.flush()
 
 

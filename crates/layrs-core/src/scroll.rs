@@ -79,7 +79,14 @@ impl Ui {
             let max = sc.max(axis);
             sc.offset[axis] = if sc.pinned[axis] { max } else { sc.offset[axis].clamp(0.0, max) };
         }
-        sc.offset
+        let info = [sc.offset[0], sc.offset[1], viewport.w, viewport.h];
+        let offset = sc.offset;
+        if sc.reported != Some(info) {
+            sc.reported = Some(info);
+            self.awaiting_reply |= sc.watched;
+            self.events.push(crate::Event::Scroll(id, info));
+        }
+        offset
     }
 
     fn set_offset(&mut self, id: NodeId, axis: usize, value: f32) -> bool {
@@ -215,6 +222,14 @@ impl Ui {
             self.paint_dirty = true;
         }
         dragging
+    }
+
+    pub fn awaiting_reply(&self) -> bool {
+        self.awaiting_reply
+    }
+
+    pub fn reply_received(&mut self) {
+        self.awaiting_reply = false;
     }
 
     pub fn dragging_scrollbar(&self) -> Option<NodeId> {

@@ -16,6 +16,8 @@ static CHANNEL: LazyLock<(Mutex<Sender<Outgoing>>, Mutex<Receiver<Outgoing>>)> =
     (Mutex::new(tx), Mutex::new(rx))
 });
 
+type PyEvent = (&'static str, Option<u64>, Option<Py<PyAny>>);
+
 fn queue(command: Command) {
     PENDING.lock().unwrap().push(command);
 }
@@ -127,6 +129,11 @@ fn scroll_to(id: u64, x: Option<f32>, y: Option<f32>) {
 }
 
 #[pyfunction]
+fn watch_scroll(id: u64) {
+    queue(Command::WatchScroll { id });
+}
+
+#[pyfunction]
 fn remove(id: u64) {
     queue(Command::Remove { id });
 }
@@ -155,7 +162,7 @@ fn run(py: Python<'_>, title: String, width: f64, height: f64) -> PyResult<()> {
 
 #[pyfunction]
 #[pyo3(signature = (timeout=None))]
-fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<(&'static str, Option<u64>, Option<String>)> {
+fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<PyEvent> {
     let received = py.detach(|| {
         let rx = CHANNEL.1.lock().unwrap();
         match timeout {
@@ -165,7 +172,13 @@ fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<(&'static str, Opt
     });
     match received.ok()? {
         Outgoing::Event(Event::Click(id)) => Some(("click", Some(id), None)),
-        Outgoing::Event(Event::Change(id, text)) => Some(("change", Some(id), Some(text))),
+        Outgoing::Event(Event::Change(id, text)) => {
+            Some(("change", Some(id), Some(PyString::new(py, &text).into_any().unbind())))
+        }
+        Outgoing::Event(Event::Scroll(id, [x, y, w, h])) => {
+            let info = PyTuple::new(py, [x, y, w, h]).ok()?;
+            Some(("scroll", Some(id), Some(info.into_any().unbind())))
+        }
         Outgoing::Event(Event::Submit(id)) => Some(("submit", Some(id), None)),
         Outgoing::Event(Event::Focus(id)) => Some(("focus", Some(id), None)),
         Outgoing::Event(Event::Blur(id)) => Some(("blur", Some(id), None)),
@@ -185,6 +198,7 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(focus, m)?)?;
     m.add_function(wrap_pyfunction!(set_scroll_axes, m)?)?;
     m.add_function(wrap_pyfunction!(scroll_to, m)?)?;
+    m.add_function(wrap_pyfunction!(watch_scroll, m)?)?;
     m.add_function(wrap_pyfunction!(remove, m)?)?;
     m.add_function(wrap_pyfunction!(theme, m)?)?;
     m.add_function(wrap_pyfunction!(flush, m)?)?;
