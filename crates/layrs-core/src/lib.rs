@@ -16,7 +16,7 @@ use std::time::Instant;
 pub use layrs_style as style;
 pub use layrs_text as text;
 pub use edit::{Clipboard, CursorShape, Key, Mods, line_height, text_offset};
-pub use anim::Visual;
+pub use anim::{Leaving, Visual};
 pub use scroll::scrollbar;
 pub use tree::{Command, Edit, Event, Kind, Node, NodeId, ROOT, Rect, Scroller, next_id};
 
@@ -259,6 +259,7 @@ impl Ui {
                 .then_some(Scroller { axes: [false, true], watched: kind == Kind::List, ..Default::default() }),
             list: (kind == Kind::List).then(Default::default),
             transition: None,
+            leaving: None,
             layout_node,
         });
         self.rebuild_text(id);
@@ -271,6 +272,7 @@ impl Ui {
             }
         }
         self.layout_dirty = true;
+        self.enter(id, Instant::now());
     }
 
     fn sync_children(&mut self, parent_layout: taffy::NodeId, children: &[NodeId]) {
@@ -279,6 +281,12 @@ impl Ui {
     }
 
     fn remove(&mut self, id: NodeId) {
+        if !self.leave(id, Instant::now()) {
+            self.remove_now(id);
+        }
+    }
+
+    fn remove_now(&mut self, id: NodeId) {
         if id == ROOT {
             return;
         }
@@ -286,7 +294,7 @@ impl Ui {
             return;
         };
         for child in node.children {
-            self.remove(child);
+            self.remove_now(child);
         }
         let _ = self.taffy.remove(node.layout_node);
         if let Some(parent) = node.parent.and_then(|p| self.node_mut(p)) {
@@ -353,13 +361,14 @@ impl Ui {
     }
 
     pub(crate) fn restyle(&mut self, id: NodeId) {
-        let Some(node) = self.node(id) else { return };
+        let Some(node) = self.node(id).filter(|n| n.leaving != Some(Leaving::Remove)) else { return };
         let style = Resolved::new(&node.decl.effective(node.state), self.ctx());
         if style == node.style {
             return;
         }
         let now = Instant::now();
         let before = node.visual(now);
+        let was_hidden = node.style.hidden;
         let node = self.node_mut(id).unwrap();
         let text_changed = style.text != node.style.text;
         let kind = node.kind;
@@ -374,7 +383,7 @@ impl Ui {
         if text_changed {
             self.rebuild_text(id);
         }
-        self.start_transition(id, before, now);
+        self.start_transition(id, before, was_hidden, now);
         self.paint_dirty = true;
     }
 
@@ -427,7 +436,7 @@ impl Ui {
     }
 
     fn place(&mut self, id: NodeId, origin_x: f32, origin_y: f32) {
-        let Some(node) = self.node(id) else { return };
+        let Some(node) = self.node(id).filter(|n| n.leaving.is_none()) else { return };
         let l = *self.taffy.layout(node.layout_node).expect("layout");
         let rect = Rect { x: origin_x + l.location.x, y: origin_y + l.location.y, w: l.size.width, h: l.size.height };
         let content = Rect {

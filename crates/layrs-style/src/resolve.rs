@@ -52,6 +52,7 @@ pub struct Resolved {
     pub shadow: Shadow,
     pub opacity: f32,
     pub scale: f32,
+    pub translate: [f32; 2],
     pub clip: bool,
     pub transition: f32,
     pub easing: Easing,
@@ -153,6 +154,7 @@ impl Resolved {
             shadow: pick!(shadow, Shadow::None),
             opacity: pick!(opacity, 1.0),
             scale: pick!(scale, 1.0),
+            translate: [pick!(translate_x, 0.0), pick!(translate_y, 0.0)],
             clip: pick!(clip, false),
             transition: match pick!(transition, Timing::Ms(0.0)) {
                 Timing::Ms(ms) => ms,

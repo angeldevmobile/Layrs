@@ -55,6 +55,7 @@ pub struct Node {
     pub scroller: Option<Scroller>,
     pub list: Option<Box<crate::vlist::VList>>,
     pub transition: Option<crate::anim::Transition>,
+    pub leaving: Option<crate::anim::Leaving>,
     pub(crate) layout_node: taffy::NodeId,
 }
 

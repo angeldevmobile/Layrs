@@ -67,9 +67,19 @@ Siguen fijos, a propósito: el margen de 2 px entre la barra y el borde, el avan
 
 `transition=` (ms: `120`, `"120ms"`, `"0.2s"` o `"theme"`) y `easing=` (`linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`, curvas de CSS) animan el cambio entre dos estilos. Valen para cualquier cambio: estados (`hover`, `pressed`, `focus`, `active`, `disabled`), un estilo reactivo que cambia o el cambio de tema claro/oscuro. El tema define `transition=120` y `easing="ease"`; botones, inputs y `ly.nav` usan `transition="theme"` por defecto. El resto de nodos no anima salvo que se pida.
 
-- **Qué se anima.** `Visual` (en `layrs-core/src/anim.rs`) reúne lo que se interpola: `bg`, `color`, bordes (ancho y color), `radius`, `opacity`, `scale`, la sombra (desplazamiento, desenfoque y opacidad) y el `stroke` de los iconos. Los colores se mezclan premultiplicados por su alfa, así un borde que aparece desde transparente no pasa por negro. El layout (`w`, `h`, `padding`…) cambia de golpe, igual que `hidden`.
+- **Qué se anima.** `Visual` (en `layrs-core/src/anim.rs`) reúne lo que se interpola: `bg`, `color`, bordes (ancho y color), `radius`, `opacity`, `scale`, la sombra (desplazamiento, desenfoque y opacidad) y el `stroke` de los iconos. Los colores se mezclan premultiplicados por su alfa, así un borde que aparece desde transparente no pasa por negro. El layout (`w`, `h`, `padding`…) cambia de golpe. `translate_x` y `translate_y` desplazan el dibujo sin tocar el layout (como `translate` en CSS); los clics usan la posición sin desplazar.
 - **Cómo.** `restyle` guarda el `Visual` que se veía en ese instante como origen de una `Transition` y pone el estilo nuevo como destino. Si llega otro cambio a mitad de camino, la nueva transición sale desde donde estaba la anterior, sin saltos. El render pinta `node.visual(ahora)`.
 - **Frames.** `Ui::animating(ahora)` dice si queda alguna transición (y devuelve `true` una vez más al terminar, para pintar el valor final). La plataforma pide un repintado en `about_to_wait` mientras sea así; pedirlo dentro del propio `RedrawRequested` no sirve en Windows, porque se pierde al validar la ventana. Sin transiciones la ventana vuelve a dormir.
+
+### Aparecer y desaparecer
+
+Las capas `enter=` y `exit=` describen cómo se ve un nodo justo antes de aparecer y justo después de irse (como `@starting-style` en CSS). Se aplican encima del estilo de ese momento, así que solo hace falta lo que cambia: `enter={"opacity": 0, "translate_y": -16}`. En Python hay atajos que se combinan con `|` o en `style=[...]`: `ly.fade`, `ly.pop` (opacidad y escala 0,95) y `ly.slide("up" | "down" | "left" | "right", distance=16)`.
+
+- **Duración.** La del nodo (`transition=`) o, si no tiene, la del tema. Tener `enter`/`exit` basta para animar.
+- **Aparecer.** Al crear un nodo con `enter`, y cada vez que pasa de oculto a visible (`visible=`, `hidden`, `hide_below`…). Sin `enter` no hay animación de entrada, así no se anima toda la ventana al abrir ni las filas de las listas.
+- **Ocultar.** Si el nodo tiene `exit`, queda como «fantasma» (`node.leaving = Some(Leaving::Hide)`): el layout ya lo trata como oculto y el resto se acomoda al instante, pero se sigue pintando en su último sitio hasta terminar. `place` no lo toca, así conserva su rectángulo y el de sus hijos. No recibe clics ni foco. Si vuelve a mostrarse a mitad de camino, la entrada sale desde donde iba.
+- **Eliminar.** `Command::Remove` sobre un nodo con `exit` lo marca `Leaving::Remove`, le pone `hidden` en taffy y lo borra de verdad (`remove_now`) cuando acaba la animación; `restyle` ya no lo toca. Las filas de `ly.list` se borran sin animar. En Python, `Node.remove()` libera los efectos al momento como siempre.
+- **Limitación.** Mientras sale, el fantasma puede quedar encima de lo que ocupó su lugar; animar el hueco (alto que se encoge) necesita animar el layout.
 
 ## Campos de texto (`ly.input`)
 

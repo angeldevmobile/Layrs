@@ -61,13 +61,16 @@ fn outside(node: &Node, view: Rect) -> bool {
 fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Frame) {
     let Some(node) = ui.node(id) else { return };
     let s = &node.style;
-    if s.hidden || node.rect.w <= 0.0 && node.rect.h <= 0.0 || outside(node, frame.view) {
+    if !node.painted() || node.rect.w <= 0.0 && node.rect.h <= 0.0 || outside(node, frame.view) {
         return;
     }
     let caret = frame.caret;
     let v = node.visual(frame.now);
     let rect = node.rect;
     let mut t = parent;
+    if v.translate != [0.0, 0.0] {
+        t *= Affine::translate((v.translate[0] as f64, v.translate[1] as f64));
+    }
     if v.scale != 1.0 {
         let (cx, cy) = ((rect.x + rect.w / 2.0) as f64, (rect.y + rect.h / 2.0) as f64);
         t = t * Affine::translate((cx, cy)) * Affine::scale(v.scale as f64) * Affine::translate((-cx, -cy));

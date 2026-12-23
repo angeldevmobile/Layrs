@@ -43,6 +43,8 @@ props! {
     shadow: Shadow,
     opacity: f32,
     scale: f32,
+    translate_x: f32,
+    translate_y: f32,
     clip: bool,
     transition: Timing,
     easing: Easing,
@@ -71,6 +73,8 @@ pub struct Decl {
     pub focus: Option<Props>,
     pub disabled: Option<Props>,
     pub active: Option<Props>,
+    pub enter: Option<Props>,
+    pub exit: Option<Props>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -82,7 +86,7 @@ pub struct Interaction {
     pub active: bool,
 }
 
-const STATES: &[&str] = &["hover", "pressed", "focus", "disabled", "active"];
+const STATES: &[&str] = &["hover", "pressed", "focus", "disabled", "active", "enter", "exit"];
 
 impl Decl {
     pub fn parse(entries: &[(String, Value)]) -> Result<Decl, String> {
@@ -94,6 +98,8 @@ impl Decl {
                 "focus" => &mut decl.focus,
                 "disabled" => &mut decl.disabled,
                 "active" => &mut decl.active,
+                "enter" => &mut decl.enter,
+                "exit" => &mut decl.exit,
                 _ => continue,
             };
             let map = p::expect_map(value, key)?;
@@ -114,6 +120,8 @@ impl Decl {
             (&mut self.focus, &over.focus),
             (&mut self.disabled, &over.disabled),
             (&mut self.active, &over.active),
+            (&mut self.enter, &over.enter),
+            (&mut self.exit, &over.exit),
         ] {
             if let Some(theirs) = theirs {
                 mine.get_or_insert_with(Props::default).merge(theirs);
@@ -128,6 +136,8 @@ impl Decl {
             "focus" => self.focus.is_some(),
             "disabled" => self.disabled.is_some(),
             "active" => self.active.is_some(),
+            "enter" => self.enter.is_some(),
+            "exit" => self.exit.is_some(),
             _ => false,
         }
     }
@@ -276,6 +286,8 @@ impl Props {
             "shadow" => self.shadow = r!(p::shadow),
             "opacity" => self.opacity = r!(p::expect_num),
             "scale" => self.scale = r!(p::expect_num),
+            "translate_x" => self.translate_x = r!(p::expect_num),
+            "translate_y" => self.translate_y = r!(p::expect_num),
             "clip" => self.clip = r!(p::boolean),
             "transition" => self.transition = r!(p::timing),
             "easing" => self.easing = r!(p::easing),

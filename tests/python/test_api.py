@@ -281,3 +281,17 @@ def test_transition_and_easing_values():
         ly.theme(transition=-5)
     ly.theme(transition=120, easing="ease")
     _layrs.flush()
+
+
+def test_enter_exit_presets():
+    assert ly.fade.props == {"enter": {"opacity": 0}, "exit": {"opacity": 0}}
+    assert ly.slide("left", 20).props["enter"] == {"opacity": 0, "translate_x": 20}
+    merged = ly.pop | ly.style(enter={"opacity": 0.5})
+    assert merged.props["enter"] == {"opacity": 0.5, "scale": 0.95}
+    node = ly.box(style=ly.slide(), visible=ly.state(False), transition=200)
+    node.remove()
+    with pytest.raises(ValueError, match="dirección"):
+        ly.slide("arriba")
+    with pytest.raises(ValueError):
+        ly.box(enter={"opacidad": 0})
+    _layrs.flush()

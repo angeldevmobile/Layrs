@@ -1,6 +1,6 @@
 from . import _layrs
 
-STATES = ("hover", "pressed", "focus", "disabled", "active")
+STATES = ("hover", "pressed", "focus", "disabled", "active", "enter", "exit")
 
 
 class Style:
@@ -27,6 +27,23 @@ class Style:
 
 def style(**props):
     return Style(**props)
+
+
+def _presence(**hidden):
+    return Style(enter=dict(hidden), exit=dict(hidden))
+
+
+fade = _presence(opacity=0)
+pop = _presence(opacity=0, scale=0.95)
+
+_SLIDES = {"up": ("translate_y", 1), "down": ("translate_y", -1), "left": ("translate_x", 1), "right": ("translate_x", -1)}
+
+
+def slide(direction="up", distance=16):
+    if direction not in _SLIDES:
+        raise ValueError(f"slide: dirección '{direction}' no válida (up, down, left, right)")
+    key, sign = _SLIDES[direction]
+    return _presence(opacity=0, **{key: sign * distance})
 
 
 def theme(**options):
