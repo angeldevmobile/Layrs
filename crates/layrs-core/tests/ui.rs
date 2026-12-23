@@ -615,3 +615,99 @@ fn removed_nodes_with_exit_leave_before_disappearing() {
     while ui.animating(end) {}
     assert!(ui.node(card).is_none() && ui.node(child).is_none());
 }
+
+fn advance(ui: &mut Ui, ms: u64) {
+    std::thread::sleep(std::time::Duration::from_millis(ms));
+    ui.animating(std::time::Instant::now());
+    ui.layout();
+}
+
+fn sized(pairs: &[(&str, Value)]) -> Decl {
+    let mut all = vec![("transition", 400.0.into()), ("easing", "linear".into()), ("align_self", "start".into())];
+    all.extend(pairs.iter().cloned());
+    decl(&all)
+}
+
+#[test]
+fn size_changes_animate_through_layout() {
+    let mut ui = Ui::new();
+    ui.resize(600.0, 400.0);
+    let bar = create(&mut ui, ROOT, Kind::Box, sized(&[("w", 100.0.into()), ("h", 20.0.into())]), None, false);
+    let padded = create(&mut ui, ROOT, Kind::Box, sized(&[("w", 50.0.into())]), None, false);
+    create(&mut ui, padded, Kind::Box, decl(&[("h", 20.0.into())]), None, false);
+    ui.layout();
+    assert_eq!(ui.node(padded).unwrap().rect.h, 20.0);
+
+    ui.apply(Command::SetDecl { id: bar, decl: sized(&[("w", 300.0.into()), ("h", 20.0.into())]) });
+    ui.apply(Command::SetDecl { id: padded, decl: sized(&[("w", 50.0.into()), ("py", 40.0.into())]) });
+    ui.layout();
+    assert!(ui.node(bar).unwrap().rect.w < 110.0);
+    advance(&mut ui, 200);
+    let (w, h) = (ui.node(bar).unwrap().rect.w, ui.node(padded).unwrap().rect.h);
+    assert!(w > 130.0 && w < 270.0, "ancho a mitad de camino: {w}");
+    assert!(h > 30.0 && h < 90.0, "alto a mitad de camino: {h}");
+    assert!(ui.node(bar).unwrap().resizing());
+    advance(&mut ui, 300);
+    advance(&mut ui, 0);
+    assert_eq!(ui.node(bar).unwrap().rect.w, 300.0);
+    assert_eq!(ui.node(padded).unwrap().rect.h, 100.0);
+    assert!(!ui.node(bar).unwrap().resizing());
+}
+
+#[test]
+fn exit_and_enter_sizes_close_and_open_the_gap() {
+    let collapse = || Value::Map(vec![("h".into(), 0.0.into()), ("opacity".into(), 0.0.into())]);
+    let card_decl = || sized(&[("h", 40.0.into()), ("enter", collapse()), ("exit", collapse())]);
+    let mut ui = Ui::new();
+    ui.resize(600.0, 400.0);
+    let card = create(&mut ui, ROOT, Kind::Box, card_decl(), None, false);
+    let below = create(&mut ui, ROOT, Kind::Box, decl(&[("h", 40.0.into())]), None, false);
+    ui.layout();
+    assert!(ui.node(below).unwrap().rect.y < 5.0, "entra desde alto 0");
+    advance(&mut ui, 200);
+    let y = ui.node(below).unwrap().rect.y;
+    assert!(y > 8.0 && y < 32.0, "el hueco se abre poco a poco: {y}");
+    advance(&mut ui, 300);
+    advance(&mut ui, 0);
+    assert_eq!(ui.node(below).unwrap().rect.y, 40.0);
+
+    ui.apply(Command::Remove { id: card });
+    ui.layout();
+    assert!(ui.node(below).unwrap().rect.y > 35.0, "al salir no salta");
+    assert!(!ui.hit_path(10.0, 10.0).contains(&card));
+    advance(&mut ui, 200);
+    let y = ui.node(below).unwrap().rect.y;
+    assert!(y > 8.0 && y < 32.0, "el hueco se cierra poco a poco: {y}");
+    advance(&mut ui, 300);
+    advance(&mut ui, 0);
+    assert!(ui.node(card).is_none());
+    assert_eq!(ui.node(below).unwrap().rect.y, 0.0);
+}
+
+#[test]
+fn collapsing_shrinks_padding_and_absorbs_the_gap() {
+    let collapse = Value::Map(vec![("h".into(), 0.0.into())]);
+    let mut ui = Ui::new();
+    ui.resize(600.0, 400.0);
+    let column = create(&mut ui, ROOT, Kind::Box, decl(&[("gap", 10.0.into())]), None, false);
+    let card = create(
+        &mut ui,
+        column,
+        Kind::Box,
+        sized(&[("h", 40.0.into()), ("p", 16.0.into()), ("border", "1 subtle".into()), ("exit", collapse)]),
+        None,
+        false,
+    );
+    let below = create(&mut ui, column, Kind::Box, decl(&[("h", 40.0.into())]), None, false);
+    ui.layout();
+    assert_eq!(ui.node(below).unwrap().rect.y, 50.0);
+    ui.apply(Command::Remove { id: card });
+    ui.layout();
+    advance(&mut ui, 350);
+    let y = ui.node(below).unwrap().rect.y;
+    assert!(y < 10.0, "al final del cierre no queda el gap ni el padding: {y}");
+    advance(&mut ui, 100);
+    advance(&mut ui, 0);
+    assert!(ui.node(card).is_none());
+    assert_eq!(ui.node(below).unwrap().rect.y, 0.0);
+}

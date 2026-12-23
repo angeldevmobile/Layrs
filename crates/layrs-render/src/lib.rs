@@ -93,7 +93,7 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Fra
     }
     paint_borders(scene, t, rect, v.radius, &v.borders);
 
-    let clip = s.clip || node.scroller.is_some();
+    let clip = s.clip || node.scroller.is_some() || node.resizing();
     if clip {
         scene.push_clip_layer(Fill::NonZero, t, &shape);
     }

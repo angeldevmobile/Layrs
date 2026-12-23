@@ -94,6 +94,13 @@
 - Ejemplo `examples/06_animaciones.py` (panel que se desliza, notificaciones que aparecen y se cierran), verificado en una ventana real.
 - Tests: 3 en `layrs-core/tests` (ocultar, crear, eliminar) y 1 en Python.
 
+### Hecho: animación del tamaño
+
+- Con `transition=`, los cambios de `w`, `h`, `padding`, `margin`, `gap` o de punto de corte animan el tamaño real del nodo (también si es `auto` o un porcentaje). Lo de alrededor se mueve con él.
+- `enter`/`exit` aceptan `w` y `h`: `ly.collapse` y `ly.collapse_x` abren y cierran el hueco poco a poco (`ly.pop | ly.collapse`). Al cerrarse, el padding, el borde y el `gap` del padre también llegan a 0, sin salto final.
+- Ejemplo `examples/06_animaciones.py` actualizado (panel y notificaciones que abren y cierran su hueco, barra que cambia de ancho), verificado en una ventana real con transiciones lentas.
+- Tests: 3 en `layrs-core/tests` (ancho y padding, entrar y salir, padding y gap al cerrar) y 1 en Python.
+
 ## Fallos corregidos
 
 - En Windows la ventana no aparecía: el primer frame ahora se pinta al iniciar.
@@ -103,13 +110,14 @@
 
 ## Siguiente
 
-- Resto de la versión 0.3: revisar qué falta de reactividad y estilos completos (por ejemplo `focus` en botones con teclado, animar `w`/`h`).
+- Resto de la versión 0.3: revisar qué falta de reactividad y estilos completos (por ejemplo `focus` en botones con teclado).
 
 ## Pendientes conocidos
 
 - Ctrl+C mata el proceso de golpe en lugar de cerrar la app con normalidad.
 - `ly.icon`: solo Lucide; falta permitir SVG propios. `ly.nav`: falta navegar con el teclado (flechas). Algunos símbolos Unicode no tienen glifo en la fuente del sistema y se ven como un cuadro (falta revisar el respaldo de fuentes).
-- Las transiciones no animan el layout (`w`, `h`, `padding`): al salir un elemento, el hueco se cierra de golpe y el fantasma queda encima de lo que sube.
+- Animación del tamaño: el tamaño final se mide una vez al empezar; si el contenido cambia mientras tanto, el ajuste llega al final. No se anima el cambio de tamaño que viene de los hijos (por ejemplo, un texto más largo), igual que en CSS.
+- Si el ratón se mueve y hace clic en el mismo instante (lo hacen los scripts de prueba, no las personas), el clic puede llegar antes que el movimiento y aplicarse en la posición anterior.
 - Faltan `ly.on_start` y `async` en callbacks (versión 0.4).
 - Faltan `ly.switch` con `keep_alive` y `ly.spinner`.
 - `ly.input`: falta deshacer/rehacer (Ctrl+Z), IME (chino, japonés…), texto multilínea (`ly.textarea`) y alineación distinta de la izquierda.

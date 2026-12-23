@@ -3,6 +3,7 @@ mod defaults;
 mod edit;
 mod events;
 mod layout;
+mod resize;
 mod scroll;
 mod tree;
 mod vlist;
@@ -260,6 +261,7 @@ impl Ui {
             list: (kind == Kind::List).then(Default::default),
             transition: None,
             leaving: None,
+            resize: None,
             layout_node,
         });
         self.rebuild_text(id);
@@ -369,6 +371,7 @@ impl Ui {
         let now = Instant::now();
         let before = node.visual(now);
         let was_hidden = node.style.hidden;
+        let spacing = resize::Spacing::of(&node.style);
         let node = self.node_mut(id).unwrap();
         let text_changed = style.text != node.style.text;
         let kind = node.kind;
@@ -383,7 +386,7 @@ impl Ui {
         if text_changed {
             self.rebuild_text(id);
         }
-        self.start_transition(id, before, was_hidden, now);
+        self.start_transition(id, before, (was_hidden, spacing, layout_changed), now);
         self.paint_dirty = true;
     }
 
@@ -411,6 +414,17 @@ impl Ui {
         if !self.layout_dirty {
             return;
         }
+        let now = Instant::now();
+        self.step_resizes(now);
+        self.compute_layout();
+        if self.measure_resizes(now) {
+            self.compute_layout();
+        }
+        self.layout_dirty = false;
+        self.paint_dirty = true;
+    }
+
+    fn compute_layout(&mut self) {
         let (width, height) = self.size;
         let root = self.node(ROOT).unwrap().layout_node;
         let mut root_style = layout::taffy_style(Kind::Box, &self.node(ROOT).unwrap().style);
@@ -431,12 +445,10 @@ impl Ui {
             .expect("taffy layout");
 
         self.place(ROOT, 0.0, 0.0);
-        self.layout_dirty = false;
-        self.paint_dirty = true;
     }
 
     fn place(&mut self, id: NodeId, origin_x: f32, origin_y: f32) {
-        let Some(node) = self.node(id).filter(|n| n.leaving.is_none()) else { return };
+        let Some(node) = self.node(id).filter(|n| n.leaving.is_none() || n.kept_in_layout()) else { return };
         let l = *self.taffy.layout(node.layout_node).expect("layout");
         let rect = Rect { x: origin_x + l.location.x, y: origin_y + l.location.y, w: l.size.width, h: l.size.height };
         let content = Rect {

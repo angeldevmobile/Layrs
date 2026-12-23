@@ -67,7 +67,7 @@ Siguen fijos, a propósito: el margen de 2 px entre la barra y el borde, el avan
 
 `transition=` (ms: `120`, `"120ms"`, `"0.2s"` o `"theme"`) y `easing=` (`linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`, curvas de CSS) animan el cambio entre dos estilos. Valen para cualquier cambio: estados (`hover`, `pressed`, `focus`, `active`, `disabled`), un estilo reactivo que cambia o el cambio de tema claro/oscuro. El tema define `transition=120` y `easing="ease"`; botones, inputs y `ly.nav` usan `transition="theme"` por defecto. El resto de nodos no anima salvo que se pida.
 
-- **Qué se anima.** `Visual` (en `layrs-core/src/anim.rs`) reúne lo que se interpola: `bg`, `color`, bordes (ancho y color), `radius`, `opacity`, `scale`, la sombra (desplazamiento, desenfoque y opacidad) y el `stroke` de los iconos. Los colores se mezclan premultiplicados por su alfa, así un borde que aparece desde transparente no pasa por negro. El layout (`w`, `h`, `padding`…) cambia de golpe. `translate_x` y `translate_y` desplazan el dibujo sin tocar el layout (como `translate` en CSS); los clics usan la posición sin desplazar.
+- **Qué se anima.** `Visual` (en `layrs-core/src/anim.rs`) reúne lo que se interpola: `bg`, `color`, bordes (ancho y color), `radius`, `opacity`, `scale`, la sombra (desplazamiento, desenfoque y opacidad) y el `stroke` de los iconos. Los colores se mezclan premultiplicados por su alfa, así un borde que aparece desde transparente no pasa por negro. El tamaño se anima aparte (ver «Tamaño»). `translate_x` y `translate_y` desplazan el dibujo sin tocar el layout (como `translate` en CSS); los clics usan la posición sin desplazar.
 - **Cómo.** `restyle` guarda el `Visual` que se veía en ese instante como origen de una `Transition` y pone el estilo nuevo como destino. Si llega otro cambio a mitad de camino, la nueva transición sale desde donde estaba la anterior, sin saltos. El render pinta `node.visual(ahora)`.
 - **Frames.** `Ui::animating(ahora)` dice si queda alguna transición (y devuelve `true` una vez más al terminar, para pintar el valor final). La plataforma pide un repintado en `about_to_wait` mientras sea así; pedirlo dentro del propio `RedrawRequested` no sirve en Windows, porque se pierde al validar la ventana. Sin transiciones la ventana vuelve a dormir.
 
@@ -79,7 +79,18 @@ Las capas `enter=` y `exit=` describen cómo se ve un nodo justo antes de aparec
 - **Aparecer.** Al crear un nodo con `enter`, y cada vez que pasa de oculto a visible (`visible=`, `hidden`, `hide_below`…). Sin `enter` no hay animación de entrada, así no se anima toda la ventana al abrir ni las filas de las listas.
 - **Ocultar.** Si el nodo tiene `exit`, queda como «fantasma» (`node.leaving = Some(Leaving::Hide)`): el layout ya lo trata como oculto y el resto se acomoda al instante, pero se sigue pintando en su último sitio hasta terminar. `place` no lo toca, así conserva su rectángulo y el de sus hijos. No recibe clics ni foco. Si vuelve a mostrarse a mitad de camino, la entrada sale desde donde iba.
 - **Eliminar.** `Command::Remove` sobre un nodo con `exit` lo marca `Leaving::Remove`, le pone `hidden` en taffy y lo borra de verdad (`remove_now`) cuando acaba la animación; `restyle` ya no lo toca. Las filas de `ly.list` se borran sin animar. En Python, `Node.remove()` libera los efectos al momento como siempre.
-- **Limitación.** Mientras sale, el fantasma puede quedar encima de lo que ocupó su lugar; animar el hueco (alto que se encoge) necesita animar el layout.
+- **Cerrar el hueco.** Si `exit` (o `enter`) lleva `w` u `h` en px, el nodo se queda en el layout mientras se encoge hasta ese tamaño (o crece desde él), y lo de alrededor se mueve con él. Atajos: `ly.collapse` (`h=0`) y `ly.collapse_x` (`w=0`), que se combinan: `ly.pop | ly.collapse`. Sin `w`/`h` en `exit`, el nodo sale del layout al instante y el fantasma puede quedar encima de lo que ocupa su lugar.
+
+### Tamaño
+
+Con `transition=`, un cambio de estilo que cambia el layout del nodo (`w`, `h`, `padding`, `margin`, `gap`, `grow`, un punto de corte…) anima su tamaño real, aunque los valores sean `auto` o porcentajes (en `resize.rs`):
+
+1. `restyle` guarda el tamaño que tenía (`node.rect`, que a mitad de otra animación es el intermedio) y deja el estilo nuevo sin tocar.
+2. En `layout()`, la primera pasada mide el tamaño final con el estilo nuevo (`measure_resizes`). Si cambió, la animación empieza ahí y una segunda pasada fija el tamaño de partida, así nunca se ve un frame con el tamaño final.
+3. Cada frame, `step_resizes` pone en taffy el tamaño interpolado (`size` fijo, `min_size` 0 y, si es el eje principal del padre, sin `grow`/`shrink`) y `Ui::animating` marca el layout como sucio. Padding, margin y gap se interpolan si antes y después son números.
+4. Al terminar se vuelve al estilo real.
+
+Mientras cambia de tamaño el nodo recorta su contenido. Al encogerse por debajo de su padding más su borde, estos se escalan para poder llegar a 0, y si se encoge hasta 0 en el eje principal del padre se come también el `gap` con un margen negativo, así no queda un salto final. El tamaño final se mide una sola vez: si el contenido cambia durante la animación, el ajuste llega al terminar. El texto dentro de un nodo que cambia de ancho se vuelve a cortar en cada frame.
 
 ## Campos de texto (`ly.input`)
 

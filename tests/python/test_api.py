@@ -295,3 +295,11 @@ def test_enter_exit_presets():
     with pytest.raises(ValueError):
         ly.box(enter={"opacidad": 0})
     _layrs.flush()
+
+
+def test_collapse_presets_combine():
+    merged = ly.pop | ly.collapse
+    assert merged.props["exit"] == {"opacity": 0, "scale": 0.95, "h": 0}
+    assert ly.collapse_x.props["enter"] == {"w": 0}
+    ly.box(style=merged, transition=200)
+    _layrs.flush()

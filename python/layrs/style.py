@@ -35,6 +35,8 @@ def _presence(**hidden):
 
 fade = _presence(opacity=0)
 pop = _presence(opacity=0, scale=0.95)
+collapse = _presence(h=0)
+collapse_x = _presence(w=0)
 
 _SLIDES = {"up": ("translate_y", 1), "down": ("translate_y", -1), "left": ("translate_x", 1), "right": ("translate_x", -1)}
 

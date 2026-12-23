@@ -2,8 +2,9 @@ use std::time::{Duration, Instant};
 
 use layrs_style::{Color, Decl, Easing, Edge, Props, Resolved};
 
+use crate::resize::{self, Spacing};
 use crate::tree::{Node, NodeId};
-use crate::{Ui, layout};
+use crate::Ui;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Visual {
@@ -90,18 +91,27 @@ impl Node {
     pub fn painted(&self) -> bool {
         !self.style.hidden || self.leaving.is_some()
     }
+
+    pub fn resizing(&self) -> bool {
+        self.resize.is_some()
+    }
+
+    pub(crate) fn kept_in_layout(&self) -> bool {
+        self.resize.is_some_and(|r| r.keep)
+    }
 }
 
 impl Ui {
-    fn layer_visual(&self, id: NodeId, layer: fn(&Decl) -> &Option<Props>) -> Option<Visual> {
+    fn layer(&self, id: NodeId, layer: fn(&Decl) -> &Option<Props>) -> Option<(Visual, [Option<f32>; 2])> {
         let node = self.node(id)?;
         let mut props = node.decl.effective(node.state);
         props.merge(layer(&node.decl).as_ref()?);
         props.hidden = None;
-        Some(Visual::of(&Resolved::new(&props, self.ctx())))
+        let sizes = resize::fixed(layer(&node.decl).as_ref()?, &self.theme, self.size.0);
+        Some((Visual::of(&Resolved::new(&props, self.ctx())), sizes))
     }
 
-    fn presence_ms(&self, id: NodeId) -> f32 {
+    pub(crate) fn presence_ms(&self, id: NodeId) -> f32 {
         let ms = self.node(id).map_or(0.0, |n| n.style.transition);
         if ms > 0.0 { ms } else { self.theme.transition }
     }
@@ -122,44 +132,74 @@ impl Ui {
         running
     }
 
-    pub(crate) fn start_transition(&mut self, id: NodeId, before: Visual, was_hidden: bool, now: Instant) {
+    fn current_size(&self, id: NodeId) -> [Option<f32>; 2] {
+        self.node(id).map_or([None, None], |n| [Some(n.rect.w), Some(n.rect.h)])
+    }
+
+    fn exit(&mut self, id: NodeId, before: Visual, now: Instant) -> bool {
+        let Some((exit, sizes)) = self.layer(id, |d| &d.exit) else { return false };
+        let ms = self.presence_ms(id);
+        let mut running = self.animate(id, before, exit, ms, now);
+        if sizes != [None, None] {
+            let rect = self.current_size(id);
+            let from = std::array::from_fn(|i| sizes[i].and(rect[i]));
+            let to = std::array::from_fn(|i| sizes[i].unwrap_or_default());
+            self.start_resize(id, from, Some(to), None, true, now);
+            running |= self.node(id).is_some_and(|n| n.resize.is_some());
+        }
+        running
+    }
+
+    pub(crate) fn start_transition(&mut self, id: NodeId, before: Visual, was: (bool, Spacing, bool), now: Instant) {
+        let (was_hidden, spacing, layout_changed) = was;
         let Some(node) = self.node(id) else { return };
         let target = Visual::of(&node.style);
         match (was_hidden, node.style.hidden) {
             (false, false) => {
                 let ms = node.style.transition;
+                let laid_out = node.rect.w > 0.0 || node.rect.h > 0.0;
                 self.animate(id, before, target, ms, now);
+                if layout_changed && ms > 0.0 && laid_out {
+                    let from = self.current_size(id);
+                    self.node_mut(id).unwrap().resize = None;
+                    self.start_resize(id, from, None, Some(spacing), false, now);
+                }
             }
             (false, true) => {
-                let Some(exit) = self.layer_visual(id, |d| &d.exit) else { return };
-                let ms = self.presence_ms(id);
-                if self.animate(id, before, exit, ms, now) {
+                if self.exit(id, before, now) {
                     self.node_mut(id).unwrap().leaving = Some(Leaving::Hide);
                 }
+                self.sync_layout_style(id, now);
             }
             (true, false) => {
-                let ghost = self.node_mut(id).unwrap().leaving.take().is_some();
-                let from = if ghost { Some(before) } else { self.layer_visual(id, |d| &d.enter) };
-                match from {
-                    Some(from) => {
-                        let ms = self.presence_ms(id);
-                        self.animate(id, from, target, ms, now);
+                let node = self.node_mut(id).unwrap();
+                let ghost = node.leaving.take().is_some();
+                let kept = node.resize.take().is_some_and(|r| r.keep);
+                if ghost {
+                    let ms = self.presence_ms(id);
+                    self.animate(id, before, target, ms, now);
+                    if kept {
+                        let from = self.current_size(id);
+                        self.start_resize(id, from, None, None, false, now);
                     }
-                    None => self.node_mut(id).unwrap().transition = None,
+                } else {
+                    self.enter(id, now);
                 }
+                self.sync_layout_style(id, now);
             }
-            (true, true) => {}
+            (true, true) => self.sync_layout_style(id, now),
         }
     }
 
     pub(crate) fn enter(&mut self, id: NodeId, now: Instant) {
-        if self.node(id).is_some_and(|n| !n.style.hidden)
-            && let Some(from) = self.layer_visual(id, |d| &d.enter)
-        {
-            let to = Visual::of(&self.node(id).unwrap().style);
-            let ms = self.presence_ms(id);
-            self.animate(id, from, to, ms, now);
+        if self.node(id).is_none_or(|n| n.style.hidden) {
+            return;
         }
+        let Some((from, sizes)) = self.layer(id, |d| &d.enter) else { return };
+        let to = Visual::of(&self.node(id).unwrap().style);
+        let ms = self.presence_ms(id);
+        self.animate(id, from, to, ms, now);
+        self.start_resize(id, sizes, None, None, false, now);
     }
 
     pub(crate) fn leave(&mut self, id: NodeId, now: Instant) -> bool {
@@ -169,18 +209,13 @@ impl Ui {
             return false;
         }
         let before = node.visual(now);
-        let Some(exit) = self.layer_visual(id, |d| &d.exit) else { return false };
-        let ms = self.presence_ms(id);
-        if !self.animate(id, before, exit, ms, now) {
+        if !self.exit(id, before, now) {
             return false;
         }
         let node = self.node_mut(id).unwrap();
         node.leaving = Some(Leaving::Remove);
         node.style.hidden = true;
-        let (kind, layout_node) = (node.kind, node.layout_node);
-        let style = layout::taffy_style(kind, &node.style);
-        self.taffy.set_style(layout_node, style).expect("taffy style");
-        self.layout_dirty = true;
+        self.sync_layout_style(id, now);
         if let Some(focused) = self.focused()
             && self.is_inside(focused, id)
         {
@@ -203,22 +238,16 @@ impl Ui {
 
     pub fn animating(&mut self, now: Instant) -> bool {
         let before = self.animations.len();
-        let mut removed = Vec::new();
-        let nodes = &mut self.nodes;
-        self.animations.retain(|id| match nodes.get_mut(*id as usize).and_then(Option::as_mut) {
-            Some(node) if node.animating(now) => true,
-            Some(node) => {
-                node.transition = None;
-                if node.leaving.take() == Some(Leaving::Remove) {
-                    removed.push(*id);
-                }
-                false
+        let ids = std::mem::take(&mut self.animations);
+        let mut alive = Vec::with_capacity(ids.len());
+        for id in ids {
+            if self.finish(id, now) {
+                alive.push(id);
             }
-            None => false,
-        });
-        for id in removed {
-            self.remove_now(id);
         }
+        alive.extend(std::mem::take(&mut self.animations));
+        alive.dedup();
+        self.animations = alive;
         !self.animations.is_empty() || self.animations.len() < before
     }
 }
