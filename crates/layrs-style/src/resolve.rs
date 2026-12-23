@@ -57,6 +57,7 @@ pub struct Resolved {
     pub selection: Color,
     pub caret: Color,
     pub scrollbar: ScrollbarStyle,
+    pub stroke: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -143,6 +144,7 @@ impl Resolved {
                 color: color(pick(&props.scrollbar_color, ctx), resolve_color(&t.scrollbar.color, ctx)),
                 size: pick!(scrollbar_size, t.scrollbar.size),
             },
+            stroke: pick!(stroke, 2.0),
             borders: [&props.border_t, &props.border_r, &props.border_b, &props.border_l].map(edge),
             radius,
             shadow: pick!(shadow, Shadow::None),

@@ -956,6 +956,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "layrs-icons"
+version = "0.1.0"
+dependencies = [
+ "kurbo",
+]
+
+[[package]]
 name = "layrs-platform"
 version = "0.1.0"
 dependencies = [
@@ -973,6 +980,7 @@ name = "layrs-py"
 version = "0.1.0"
 dependencies = [
  "layrs-core",
+ "layrs-icons",
  "layrs-platform",
  "layrs-style",
  "pyo3",
@@ -984,6 +992,7 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "layrs-core",
+ "layrs-icons",
  "layrs-style",
  "vello",
 ]

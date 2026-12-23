@@ -476,3 +476,22 @@ fn active_state_applies_the_active_style_layer() {
     ui.apply(Command::SetActive { id: item, active: false });
     assert_eq!(ui.node(item).unwrap().style.bg, idle);
 }
+
+#[test]
+fn icons_are_square_and_follow_text_size() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let row = create(&mut ui, ROOT, Kind::Box, decl(&[("direction", "row".into()), ("align", "start".into())]), None, false);
+    let plain = create(&mut ui, row, Kind::Icon, Decl::default(), Some("git-commit"), false);
+    let small = create(&mut ui, row, Kind::Icon, decl(&[("size", 12.0.into())]), Some("x"), false);
+    let sized = create(&mut ui, row, Kind::Icon, decl(&[("w", 32.0.into())]), Some("x"), false);
+    ui.layout();
+    let size = |id| {
+        let r = ui.node(id).unwrap().rect;
+        (r.w, r.h)
+    };
+    assert_eq!(size(plain), (20.0, 20.0));
+    assert_eq!(size(small), (15.0, 15.0));
+    assert_eq!(size(sized), (32.0, 32.0));
+    assert!(ui.node(plain).unwrap().text_layout.is_none());
+}

@@ -59,6 +59,7 @@ props! {
     scrollbar: ScrollbarShow,
     scrollbar_color: ColorRef,
     scrollbar_size: f32,
+    stroke: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -290,6 +291,7 @@ impl Props {
             "scrollbar" => self.scrollbar = r!(p::scrollbar_show),
             "scrollbar_color" => self.scrollbar_color = r!(p::color),
             "scrollbar_size" => self.scrollbar_size = r!(p::expect_num),
+            "stroke" => self.stroke = r!(p::expect_num),
             _ => return Err(format!("propiedad de estilo desconocida '{key}'")),
         }
         Ok(())

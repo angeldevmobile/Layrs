@@ -301,7 +301,7 @@ layrs/
 ## Hoja de ruta
 
 - [x] **0.1 · MVP:** ventana, `box`, `text`, flex/grid, clics, breakpoints, tema básico (además: `button`, `state` básico, `hover`/`pressed`/`disabled`, `ly.style`)
-- [x] **0.2 · Widgets base:** `button`, `input`, `scroll`, `list` virtualizada (alto variable, claves, 50 M de filas), `nav` (falta `ly.icon`)
+- [x] **0.2 · Widgets base:** `button`, `input`, `scroll`, `list` virtualizada (alto variable, claves, 50 M de filas), `nav`, `icon` (Lucide)
 - [ ] **0.3 · Reactividad y estilos completos:** `state`, estados (`hover`, `focus`…), transiciones, `ly.style`
 - [ ] **0.4 · Async y vistas:** integración con asyncio, `switch` con `keep_alive`
 - [ ] **0.5 · Dogfooding:** app tipo git completa construida con Layrs
@@ -341,5 +341,7 @@ Layrs se distribuye bajo doble licencia, a tu elección:
 
 - MIT ([LICENSE-MIT](LICENSE-MIT))
 - Apache 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+
+Los iconos incluidos son de [Lucide](https://lucide.dev) (licencia ISC; algunos derivan de Feather, licencia MIT). El aviso completo está en [crates/layrs-icons/data/LICENSE-lucide](crates/layrs-icons/data/LICENSE-lucide).
 
 Salvo que indiques lo contrario, cualquier contribución que envíes para incluirla en Layrs, según se define en la licencia Apache 2.0, se publicará bajo esta misma doble licencia, sin términos ni condiciones adicionales.

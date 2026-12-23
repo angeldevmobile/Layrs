@@ -1,4 +1,5 @@
 from .app import app, run
+from .icons import icon
 from .lists import list_view as list
 from .nav import nav
 from .state import Signal, effect, state, untracked
@@ -16,6 +17,7 @@ __all__ = [
     "column",
     "effect",
     "grid",
+    "icon",
     "input",
     "list",
     "nav",

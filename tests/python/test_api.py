@@ -248,3 +248,22 @@ def test_nav_defaults_to_first_item_and_validates():
     with pytest.raises(ValueError, match="value"):
         ly.nav([{"label": "sin valor"}])
     _layrs.flush()
+
+
+def test_icons_validate_names_and_suggest():
+    ok = ly.icon("git-commit", size=24, stroke=1.5, color="primary")
+    assert isinstance(ok, ly.Node)
+    with pytest.raises(ValueError, match="git-commit"):
+        ly.icon("git-comit")
+    name = ly.state("x")
+    ly.icon(name)
+    name.set("check")
+    assert "check" in ly.icon.names() and len(ly.icon.names()) > 2000
+    assert "ISC" in ly.icon.license()
+    _layrs.flush()
+
+
+def test_nav_uses_lucide_names_as_icons():
+    menu = ly.nav([("a", "house", "Inicio"), ("b", "●", "Punto")])
+    _layrs.flush()
+    assert len(menu._owned) == 2

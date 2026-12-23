@@ -22,6 +22,7 @@ pub enum Kind {
     Input,
     Scroll,
     List,
+    Icon,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

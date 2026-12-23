@@ -1,6 +1,8 @@
 from . import _layrs
 from .state import Effect, Signal, is_reactive, read, untracked
 from .style import style as make_style
+from .icons import icon as make_icon
+from .icons import is_icon
 from .widgets import _create, _handler
 
 ITEM = make_style(direction="row", align="center", gap=8, px=12, h=36, radius="theme", shrink=0,
@@ -54,6 +56,8 @@ class _Nav:
                         made = untracked(icon)
                         if made is not None:
                             parts.append(made)
+                    elif is_icon(icon):
+                        parts.append(make_icon(icon, style=[ICON, self.icon_style]))
                     elif icon is not None:
                         parts.append(_create("text", content=str(icon), style=[ICON, self.icon_style]))
                     extra = {"hide_below": self.labels_from} if self.labels_from else {}

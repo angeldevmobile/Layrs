@@ -1,0 +1,9 @@
+[package]
+name = "layrs-icons"
+version.workspace = true
+edition.workspace = true
+license = "ISC AND MIT"
+description = "Lucide icons for Layrs"
+
+[dependencies]
+kurbo = "0.13.2"

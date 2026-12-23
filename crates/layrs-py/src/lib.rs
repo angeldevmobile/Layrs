@@ -60,6 +60,7 @@ fn kind(name: &str) -> PyResult<Kind> {
         "input" => Ok(Kind::Input),
         "scroll" => Ok(Kind::Scroll),
         "list" => Ok(Kind::List),
+        "icon" => Ok(Kind::Icon),
         other => Err(PyValueError::new_err(format!("tipo de nodo desconocido '{other}'"))),
     }
 }
@@ -162,6 +163,16 @@ fn set_active(id: u64, active: bool) {
 }
 
 #[pyfunction]
+fn icon_names() -> Vec<&'static str> {
+    layrs_icons::names()
+}
+
+#[pyfunction]
+fn icon_license() -> &'static str {
+    layrs_icons::LICENSE
+}
+
+#[pyfunction]
 fn remove(id: u64) {
     queue(Command::Remove { id });
 }
@@ -238,6 +249,8 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(list_slot, m)?)?;
     m.add_function(wrap_pyfunction!(list_scroll_to_index, m)?)?;
     m.add_function(wrap_pyfunction!(set_active, m)?)?;
+    m.add_function(wrap_pyfunction!(icon_names, m)?)?;
+    m.add_function(wrap_pyfunction!(icon_license, m)?)?;
     m.add_function(wrap_pyfunction!(remove, m)?)?;
     m.add_function(wrap_pyfunction!(theme, m)?)?;
     m.add_function(wrap_pyfunction!(flush, m)?)?;

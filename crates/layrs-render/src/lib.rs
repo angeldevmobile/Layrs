@@ -2,7 +2,7 @@ use layrs_core::style::{Color, Edge, ScrollbarShow, Shadow};
 use std::time::Instant;
 
 use layrs_core::{Kind, Node, NodeId, ROOT, Rect, Ui};
-use vello::kurbo::{Affine, Rect as KRect, RoundedRect, RoundedRectRadii, Stroke};
+use vello::kurbo::{Affine, Cap, Join, Rect as KRect, RoundedRect, RoundedRectRadii, Stroke};
 use vello::peniko::{Fill, Mix};
 use vello::{Glyph, Scene};
 
@@ -99,7 +99,9 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Fra
         scene.push_clip_layer(Fill::NonZero, t, &shape);
     }
     let child_frame = Frame { view: if clip { intersect(frame.view, rect) } else { frame.view }, ..frame };
-    if node.kind == Kind::Input {
+    if node.kind == Kind::Icon {
+        paint_icon(node, scene, t);
+    } else if node.kind == Kind::Input {
         paint_input(ui, id, node, scene, t, caret);
     } else if let Some(layout) = &node.text_layout {
         let content = node.content;
@@ -125,6 +127,27 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Fra
     }
     if faded {
         scene.pop_layer();
+    }
+}
+
+fn paint_icon(node: &Node, scene: &mut Scene, t: Affine) {
+    let Some(icon) = node.text.as_deref().and_then(layrs_icons::get) else { return };
+    let c = node.content;
+    let size = c.w.min(c.h) as f64;
+    if size <= 0.0 || node.style.color.a <= 0.0 {
+        return;
+    }
+    let k = size / layrs_icons::VIEWBOX;
+    let at = t
+        * Affine::translate((c.x as f64 + (c.w as f64 - size) / 2.0, c.y as f64 + (c.h as f64 - size) / 2.0))
+        * Affine::scale(k);
+    let color = peniko_color(node.style.color);
+    let stroke = Stroke::new(node.style.stroke as f64).with_caps(Cap::Round).with_join(Join::Round);
+    if node.style.stroke > 0.0 {
+        scene.stroke(&stroke, at, color, None, &icon.stroke);
+    }
+    if !icon.fill.is_empty() {
+        scene.fill(Fill::NonZero, at, color, None, &icon.fill);
     }
 }
 

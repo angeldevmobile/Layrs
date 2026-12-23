@@ -66,6 +66,15 @@
 - El elemento activo usa la capa de estilo `active=` (nuevo comando `SetActive`). Ahora `active` gana sobre `hover`.
 - Sirve como barra lateral y como pestañas (ver `examples/05_nav.py`, verificado en una ventana real: clic en la barra, clic en pestañas, etiquetas ocultas por debajo de `md`).
 
+### Hecho: `ly.icon`
+
+- API: `ly.icon("git-commit", size=24, stroke=2, color=..., **estilos)`. El nombre puede ser reactivo. `ly.icon.names()` y `ly.icon.license()`.
+- Juego incluido: Lucide 1.95 (2529 nombres contando alias, licencia ISC + MIT de Feather), en el crate nuevo `layrs-icons`. Se regenera con `python tools/gen_icons.py <carpeta de lucide-static>`.
+- Iconos vectoriales dibujados con vello: nítidos a cualquier tamaño, color por estilo (con `hover`, `active`...), trazo configurable.
+- Nombres mal escritos dan un error con sugerencias.
+- `ly.nav` acepta nombres de Lucide como icono; `examples/05_nav.py` ya los usa (verificado en una ventana real).
+- Tests: 2 en `layrs-icons` (todos los iconos se leen y caben en la caja), 1 en `layrs-core` y 2 en Python.
+
 ## Fallos corregidos
 
 - En Windows la ventana no aparecía: el primer frame ahora se pinta al iniciar.
@@ -75,13 +84,12 @@
 
 ## Siguiente
 
-- `ly.icon` con un juego de iconos incluido (el README usa nombres como `"git-commit"`); hay que elegir el juego y revisar su licencia.
 - Versión 0.3 del README: reactividad y estilos completos, transiciones animadas.
 
 ## Pendientes conocidos
 
 - Ctrl+C mata el proceso de golpe en lugar de cerrar la app con normalidad.
-- `ly.nav`: falta navegar con el teclado (flechas) y `ly.icon`. Algunos símbolos Unicode no tienen glifo en la fuente del sistema y se ven como un cuadro (falta revisar el respaldo de fuentes).
+- `ly.icon`: solo Lucide; falta permitir SVG propios. `ly.nav`: falta navegar con el teclado (flechas). Algunos símbolos Unicode no tienen glifo en la fuente del sistema y se ven como un cuadro (falta revisar el respaldo de fuentes).
 - Las transiciones animadas (`transition=`) se aceptan, pero todavía no animan.
 - Faltan `ly.on_start` y `async` en callbacks (versión 0.4).
 - Faltan `ly.switch` con `keep_alive` y `ly.spinner`.

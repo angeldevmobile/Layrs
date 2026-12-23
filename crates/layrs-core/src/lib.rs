@@ -307,6 +307,11 @@ impl Ui {
             return;
         };
         let Some(text) = &node.text else { return };
+        if node.kind == Kind::Icon {
+            let _ = self.taffy.mark_dirty(node.layout_node);
+            self.paint_dirty = true;
+            return;
+        }
         if let Some(edit) = node.edit.as_mut() {
             let mut props = node.style.text.clone();
             props.truncate = true;
@@ -454,6 +459,11 @@ fn measure_text(node: &mut Node, known: Size<Option<f32>>, avail: Size<Available
             width: known.width.unwrap_or(natural),
             height: known.height.unwrap_or(edit::line_height(node).ceil()),
         };
+    }
+    if node.kind == Kind::Icon {
+        let edge = (node.style.text.size * 1.25).round();
+        let w = known.width.or(known.height).unwrap_or(edge);
+        return Size { width: w, height: known.height.unwrap_or(w) };
     }
     let Some(layout) = node.text_layout.as_mut() else {
         return Size::ZERO;
