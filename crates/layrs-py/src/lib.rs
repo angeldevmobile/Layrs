@@ -157,6 +157,11 @@ fn watch_scroll(id: u64) {
 }
 
 #[pyfunction]
+fn set_active(id: u64, active: bool) {
+    queue(Command::SetActive { id, active });
+}
+
+#[pyfunction]
 fn remove(id: u64) {
     queue(Command::Remove { id });
 }
@@ -232,6 +237,7 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(list_reset, m)?)?;
     m.add_function(wrap_pyfunction!(list_slot, m)?)?;
     m.add_function(wrap_pyfunction!(list_scroll_to_index, m)?)?;
+    m.add_function(wrap_pyfunction!(set_active, m)?)?;
     m.add_function(wrap_pyfunction!(remove, m)?)?;
     m.add_function(wrap_pyfunction!(theme, m)?)?;
     m.add_function(wrap_pyfunction!(flush, m)?)?;

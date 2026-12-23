@@ -19,7 +19,7 @@
 - Tests: 17 en Rust (`cargo test --workspace --exclude layrs-py`) y 12 en Python (`pytest tests/python`).
 - Documentación interna en `docs/arquitectura.md`.
 
-## Versión 0.2 (en curso)
+## Hecho: versión 0.2
 
 ### Hecho: `ly.input`
 
@@ -59,6 +59,13 @@
 - Tema: `scrollbar={...}`, `scroll_step`, `input_width`, `caret_blink`, `double_click`, `placeholder_color`, `selection_color`. El parpadeo y el doble clic se leen de Windows si no se configuran.
 - `ly.input(password="*")`, `ly.app(reply_wait=32)`.
 
+### Hecho: `ly.nav`
+
+- API: `ly.nav(items, bind=estado, direction="column" | "row", item_style=, label_style=, icon_style=, labels_from="md", on_change=fn(valor), **estilos)`.
+- Elementos como `(valor, etiqueta)`, `(valor, icono, etiqueta)` o dicts; `items` puede ser una señal.
+- El elemento activo usa la capa de estilo `active=` (nuevo comando `SetActive`). Ahora `active` gana sobre `hover`.
+- Sirve como barra lateral y como pestañas (ver `examples/05_nav.py`, verificado en una ventana real: clic en la barra, clic en pestañas, etiquetas ocultas por debajo de `md`).
+
 ## Fallos corregidos
 
 - En Windows la ventana no aparecía: el primer frame ahora se pinta al iniciar.
@@ -66,16 +73,15 @@
 - Una ventana muy alta cerraba el programa: el tamaño de la superficie se limita al máximo de la GPU.
 - Los colores de `ly.theme(colors=...)` no se aplicaban en modo oscuro.
 
-## Siguiente: versión 0.2
+## Siguiente
 
-1. ~~`ly.input`~~ (hecho).
-2. ~~`ly.scroll`~~ (hecho).
-3. ~~`ly.list` virtualizada~~ (hecho).
-4. `ly.nav`: lista de navegación con `bind=` a un estado.
+- `ly.icon` con un juego de iconos incluido (el README usa nombres como `"git-commit"`); hay que elegir el juego y revisar su licencia.
+- Versión 0.3 del README: reactividad y estilos completos, transiciones animadas.
 
 ## Pendientes conocidos
 
 - Ctrl+C mata el proceso de golpe en lugar de cerrar la app con normalidad.
+- `ly.nav`: falta navegar con el teclado (flechas) y `ly.icon`. Algunos símbolos Unicode no tienen glifo en la fuente del sistema y se ven como un cuadro (falta revisar el respaldo de fuentes).
 - Las transiciones animadas (`transition=`) se aceptan, pero todavía no animan.
 - Faltan `ly.on_start` y `async` en callbacks (versión 0.4).
 - Faltan `ly.switch` con `keep_alive` y `ly.spinner`.
@@ -91,5 +97,5 @@
 ```
 .venv\Scripts\activate
 maturin develop --release
-python examples\04_lista.py
+python examples\05_nav.py
 ```

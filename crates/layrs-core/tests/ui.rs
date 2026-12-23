@@ -462,3 +462,17 @@ fn list_scroll_to_end_stays_pinned_when_items_grow() {
     list.serve(&mut ui, |_| 40.0);
     assert_eq!(list.y(&ui, 59), 260.0);
 }
+
+#[test]
+fn active_state_applies_the_active_style_layer() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let active = Value::Map(vec![("bg".into(), "primary".into())]);
+    let item = create(&mut ui, ROOT, Kind::Box, decl(&[("bg", "surface".into()), ("active", active)]), None, true);
+    ui.layout();
+    let idle = ui.node(item).unwrap().style.bg;
+    ui.apply(Command::SetActive { id: item, active: true });
+    assert_ne!(ui.node(item).unwrap().style.bg, idle);
+    ui.apply(Command::SetActive { id: item, active: false });
+    assert_eq!(ui.node(item).unwrap().style.bg, idle);
+}

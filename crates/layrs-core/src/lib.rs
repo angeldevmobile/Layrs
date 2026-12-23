@@ -196,6 +196,14 @@ impl Ui {
                     }
                 }
             }
+            Command::SetActive { id, active } => {
+                if let Some(node) = self.node_mut(id).filter(|n| n.state.active != active) {
+                    node.state.active = active;
+                    if node.decl.active.is_some() {
+                        self.restyle(id);
+                    }
+                }
+            }
             Command::Remove { id } => self.remove(id),
             Command::Theme(patch) => {
                 if self.theme.apply(&patch).is_ok() {

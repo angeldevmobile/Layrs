@@ -217,3 +217,34 @@ def test_configurable_styles_and_theme():
     with pytest.raises(ValueError, match="password"):
         ly.input(password="**")
     _layrs.flush()
+
+
+def test_nav_binds_selection_and_follows_items():
+    from layrs.widgets import handlers
+
+    view = ly.state("branches")
+    changes = []
+    menu = ly.nav([("commits", "C", "Commits"), ("branches", "Ramas"), {"value": "status", "label": "Cambios"}],
+                  bind=view, on_change=changes.append, labels_from="md")
+    items = list(menu._owned.values())
+    assert len(items) == 3
+    handlers[items[0].id]["click"]()
+    assert view() == "commits" and changes == ["commits"]
+
+    options = ly.state(["a", "b"])
+    free = ly.nav(options, direction="row")
+    assert len(free._owned) == 2
+    options.set(["a", "b", "c"])
+    assert len(free._owned) == 3
+    _layrs.flush()
+
+
+def test_nav_defaults_to_first_item_and_validates():
+    current = ly.state(None)
+    ly.nav(["uno", "dos"], bind=current)
+    assert current() == "uno"
+    with pytest.raises(TypeError, match="bind"):
+        ly.nav(["a"], bind="a")
+    with pytest.raises(ValueError, match="value"):
+        ly.nav([{"label": "sin valor"}])
+    _layrs.flush()

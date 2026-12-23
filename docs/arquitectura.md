@@ -102,6 +102,18 @@ El nodo `Input` guarda su valor en `text` y su estado de edición en `edit` (`Ed
 - **Eventos agrupados.** El despachador de Python saca todos los eventos pendientes de una vez y de cada lista se queda solo con el último `range` y el último `scroll`. Después hace un único `flush`.
 - **Filas sin suscripciones cruzadas.** `row` se ejecuta con `untracked`, así leer una señal mientras se construye una fila no hace que la lista entera dependa de ella.
 
+## Navegación (`ly.nav`)
+
+`ly.nav(items, bind=estado, direction="column")` es Python puro sobre `box` y `text`. Cada elemento es `(valor, etiqueta)`, `(valor, icono, etiqueta)`, un dict con `value`, `label` e `icon`, o un valor suelto. El icono puede ser un texto (un carácter) o una función que construye un nodo; cuando exista `ly.icon` bastará con pasar `lambda: ly.icon("git-commit")`.
+
+- Un clic en un elemento hace `bind.set(valor)` y llama a `on_change(valor)`. Sin `bind`, la navegación usa un estado propio que empieza en el primer elemento.
+- El elemento elegido se marca con el estado `active` (comando `SetActive`) sobre la caja, el icono y la etiqueta, porque en Layrs los estilos no se heredan. Los estilos por defecto (`ITEM`, `LABEL`, `ICON` en `nav.py`) usan la capa `active=`; `item_style`, `label_style` e `icon_style` se combinan encima.
+- Un solo efecto sigue a `bind` y solo cambia los dos elementos afectados (el que se apaga y el que se enciende).
+- `labels_from="md"` oculta las etiquetas por debajo de ese punto de corte (`hide_below`), para barras laterales que se reducen a iconos.
+- Si `items` es una señal, la navegación se reconstruye cuando cambia.
+
+Orden de las capas de estado, de menor a mayor prioridad: `hover`, `active`, `focus`, `pressed`, `disabled`. Así el elemento activo conserva su color aunque el ratón esté encima.
+
 ## Dueños de los nodos
 
 Cada `Node` es dueño de los nodos que se crean dentro de su bloque `with` (también los que se agregan después, en un callback, con `with nodo:`). `remove()` libera los efectos y handlers del nodo y de todos sus descendientes, y se quita de la lista de su dueño. Sin esto, cada fila destruida de una lista dejaría efectos vivos.

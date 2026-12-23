@@ -100,6 +100,7 @@ pub enum Command {
     SetText { id: NodeId, text: String },
     SetDecl { id: NodeId, decl: Decl },
     SetDisabled { id: NodeId, disabled: bool },
+    SetActive { id: NodeId, active: bool },
     SetPlaceholder { id: NodeId, text: Option<String> },
     SetMask { id: NodeId, mask: Option<char> },
     SetSystemTimings { caret_blink: Option<f32>, double_click: Option<f32> },

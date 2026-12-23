@@ -133,8 +133,8 @@ impl Decl {
     pub fn effective(&self, st: Interaction) -> Props {
         let mut props = self.base.clone();
         let layers = [
-            (st.active, &self.active),
             (st.hovered && !st.disabled, &self.hover),
+            (st.active, &self.active),
             (st.focused, &self.focus),
             (st.pressed && !st.disabled, &self.pressed),
             (st.disabled, &self.disabled),
@@ -326,6 +326,15 @@ mod tests {
         assert_eq!(p.bg, Some(Responsive::One(ColorRef::Token("primary".into(), 0.85))));
         let p = d.effective(Interaction { hovered: true, disabled: true, ..Default::default() });
         assert_eq!(p.bg, Some(Responsive::One(ColorRef::Token("primary".into(), 1.0))));
+    }
+
+    #[test]
+    fn active_wins_over_hover() {
+        let hover = Value::Map(vec![("color".into(), "text".into())]);
+        let active = Value::Map(vec![("color".into(), "primary".into())]);
+        let d = Decl::parse(&entries(&[("hover", hover), ("active", active)])).unwrap();
+        let p = d.effective(Interaction { hovered: true, active: true, ..Default::default() });
+        assert_eq!(p.color, Some(Responsive::One(ColorRef::Token("primary".into(), 1.0))));
     }
 
     #[test]

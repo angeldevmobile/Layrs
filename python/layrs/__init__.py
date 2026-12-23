@@ -1,5 +1,6 @@
 from .app import app, run
 from .lists import list_view as list
+from .nav import nav
 from .state import Signal, effect, state, untracked
 from .style import Style, style, theme
 from .widgets import Node, ScrollInfo, box, button, column, grid, input, row, scroll, text
@@ -17,6 +18,7 @@ __all__ = [
     "grid",
     "input",
     "list",
+    "nav",
     "row",
     "run",
     "scroll",
