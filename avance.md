@@ -75,6 +75,17 @@
 - `ly.nav` acepta nombres de Lucide como icono; `examples/05_nav.py` ya los usa (verificado en una ventana real).
 - Tests: 2 en `layrs-icons` (todos los iconos se leen y caben en la caja), 1 en `layrs-core` y 2 en Python.
 
+## En curso: versión 0.3
+
+### Hecho: transiciones animadas
+
+- `transition=` en ms (`120`, `"120ms"`, `"0.2s"`, `"theme"`) y `easing=` (`linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`). En el tema: `ly.theme(transition=120, easing="ease")`.
+- Se animan `bg`, `color`, bordes, `radius`, `opacity`, `scale`, `shadow` y el trazo de los iconos, en cualquier cambio de estilo (estados, valores reactivos, tema claro/oscuro). Una transición interrumpida sigue desde donde estaba.
+- Botones, inputs y `ly.nav` animan por defecto con la duración del tema.
+- La ventana repinta solo mientras hay transiciones; después vuelve a dormir.
+- Verificado en una ventana real (botón que cambia de color, radio, escala y sombra; fila con borde y fondo; ida y vuelta al quitar el ratón).
+- Tests: 1 en `layrs-core/tests`, 2 unitarios en `anim.rs`, 1 del parser y 1 en Python.
+
 ## Fallos corregidos
 
 - En Windows la ventana no aparecía: el primer frame ahora se pinta al iniciar.
@@ -84,13 +95,13 @@
 
 ## Siguiente
 
-- Versión 0.3 del README: reactividad y estilos completos, transiciones animadas.
+- Resto de la versión 0.3: revisar qué falta de reactividad y estilos completos (por ejemplo `focus` en botones con teclado, animar `w`/`h` y aparición/desaparición).
 
 ## Pendientes conocidos
 
 - Ctrl+C mata el proceso de golpe en lugar de cerrar la app con normalidad.
 - `ly.icon`: solo Lucide; falta permitir SVG propios. `ly.nav`: falta navegar con el teclado (flechas). Algunos símbolos Unicode no tienen glifo en la fuente del sistema y se ven como un cuadro (falta revisar el respaldo de fuentes).
-- Las transiciones animadas (`transition=`) se aceptan, pero todavía no animan.
+- Las transiciones no animan el layout (`w`, `h`, `padding`) ni la aparición o desaparición (`hidden`, `visible=`).
 - Faltan `ly.on_start` y `async` en callbacks (versión 0.4).
 - Faltan `ly.switch` con `keep_alive` y `ly.spinner`.
 - `ly.input`: falta deshacer/rehacer (Ctrl+Z), IME (chino, japonés…), texto multilínea (`ly.textarea`) y alineación distinta de la izquierda.

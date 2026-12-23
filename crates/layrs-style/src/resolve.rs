@@ -1,6 +1,8 @@
 use crate::color::{Color, ColorRef};
 use crate::decl::Props;
-use crate::parse::{Align, Direction, Display, Justify, Length, Radius, ScrollbarShow, Shadow, TextAlign, Track};
+use crate::parse::{
+    Align, Direction, Display, Easing, Justify, Length, Radius, ScrollbarShow, Shadow, TextAlign, Timing, Track,
+};
 use crate::responsive::Responsive;
 use crate::theme::Theme;
 
@@ -52,6 +54,7 @@ pub struct Resolved {
     pub scale: f32,
     pub clip: bool,
     pub transition: f32,
+    pub easing: Easing,
     pub text: TextProps,
     pub placeholder: Color,
     pub selection: Color,
@@ -151,7 +154,11 @@ impl Resolved {
             opacity: pick!(opacity, 1.0),
             scale: pick!(scale, 1.0),
             clip: pick!(clip, false),
-            transition: pick!(transition, 0.0),
+            transition: match pick!(transition, Timing::Ms(0.0)) {
+                Timing::Ms(ms) => ms,
+                Timing::Theme => t.transition,
+            },
+            easing: pick!(easing, t.easing),
             text: TextProps {
                 size: pick!(size, 16.0),
                 weight: pick!(weight, 400.0),

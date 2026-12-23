@@ -495,3 +495,43 @@ fn icons_are_square_and_follow_text_size() {
     assert_eq!(size(sized), (32.0, 32.0));
     assert!(ui.node(plain).unwrap().text_layout.is_none());
 }
+
+#[test]
+fn state_changes_animate_with_transition() {
+    use std::time::{Duration, Instant};
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let hover = Value::Map(vec![("bg".into(), "#ffffff".into()), ("scale".into(), 2.0.into())]);
+    let slow = create(
+        &mut ui,
+        ROOT,
+        Kind::Box,
+        decl(&[("h", 50.0.into()), ("bg", "#000000".into()), ("transition", 200.0.into()), ("easing", "linear".into()), ("hover", hover.clone())]),
+        None,
+        false,
+    );
+    let instant = create(&mut ui, ROOT, Kind::Box, decl(&[("h", 50.0.into()), ("bg", "#000000".into()), ("hover", hover)]), None, false);
+    ui.layout();
+
+    let t0 = Instant::now();
+    ui.pointer_moved(10.0, 10.0);
+    let t1 = Instant::now();
+    let node = ui.node(slow).unwrap();
+    let start = node.visual(t1);
+    assert!(start.bg.r < 0.1 && start.scale < 1.1, "{start:?}");
+    let mid = node.visual(t0 + Duration::from_millis(100));
+    assert!(mid.bg.r > 0.4 && mid.bg.r < 0.6 && mid.scale > 1.4 && mid.scale < 1.6, "{mid:?}");
+    assert_eq!(node.visual(t1 + Duration::from_millis(250)).bg.r, 1.0);
+    assert!(ui.animating(t1));
+    assert!(ui.animating(t1 + Duration::from_millis(250)), "un frame más para pintar el valor final");
+    assert!(!ui.animating(t1 + Duration::from_millis(250)));
+    assert!(ui.node(slow).unwrap().transition.is_none());
+
+    ui.pointer_moved(10.0, 60.0);
+    assert_eq!(ui.node(instant).unwrap().visual(Instant::now()).bg.r, 1.0);
+    let back = ui.node(slow).unwrap().visual(Instant::now());
+    assert!(back.bg.r > 0.9, "{back:?}");
+    ui.pointer_moved(10.0, 10.0);
+    let again = ui.node(slow).unwrap().visual(Instant::now());
+    assert!(again.bg.r > 0.9, "una transición interrumpida sigue desde donde estaba: {again:?}");
+}

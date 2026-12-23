@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::color::{Color, ColorRef};
-use crate::parse::{ScrollbarShow, expect_map, expect_num, expect_str, scrollbar_show};
+use crate::parse::{Easing, ScrollbarShow, Timing, easing, expect_map, expect_num, expect_str, scrollbar_show, timing};
 use crate::value::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,6 +28,8 @@ pub struct Theme {
     pub double_click: Option<f32>,
     pub placeholder_color: ColorRef,
     pub selection_color: ColorRef,
+    pub transition: f32,
+    pub easing: Easing,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -92,6 +94,8 @@ impl Default for Theme {
             },
             scroll_step: 48.0,
             input_width: 200.0,
+            transition: 120.0,
+            easing: Easing::Ease,
             caret_blink: None,
             double_click: None,
             placeholder_color: ColorRef::Token("muted".into(), 1.0),
@@ -163,6 +167,13 @@ impl Theme {
                         }
                     }
                 }
+                "transition" => {
+                    self.transition = match timing(v, key)? {
+                        Timing::Ms(ms) => ms,
+                        Timing::Theme => return Err("transition del tema espera milisegundos".into()),
+                    }
+                }
+                "easing" => self.easing = easing(v, key)?,
                 "scroll_step" => self.scroll_step = positive(v, key)?,
                 "input_width" => self.input_width = positive(v, key)?,
                 "caret_blink" => self.caret_blink = Some(expect_num(v, key)?.max(0.0)),

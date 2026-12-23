@@ -63,6 +63,14 @@ Además, en el tema: `scrollbar={"min_thumb": 24}`, `scroll_step=48` (px por pas
 
 Siguen fijos, a propósito: el margen de 2 px entre la barra y el borde, el avance de página del 90 % y la tolerancia de 4 px del doble clic. Para descartar nodos fuera de la vista ya no se usa un margen fijo: se calcula lo que ocupa cada nodo (su caja, su texto y su sombra). Además, solo se descartan hojas y contenedores que recortan, porque los hijos de otros nodos pueden salirse de su caja.
 
+## Transiciones
+
+`transition=` (ms: `120`, `"120ms"`, `"0.2s"` o `"theme"`) y `easing=` (`linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`, curvas de CSS) animan el cambio entre dos estilos. Valen para cualquier cambio: estados (`hover`, `pressed`, `focus`, `active`, `disabled`), un estilo reactivo que cambia o el cambio de tema claro/oscuro. El tema define `transition=120` y `easing="ease"`; botones, inputs y `ly.nav` usan `transition="theme"` por defecto. El resto de nodos no anima salvo que se pida.
+
+- **Qué se anima.** `Visual` (en `layrs-core/src/anim.rs`) reúne lo que se interpola: `bg`, `color`, bordes (ancho y color), `radius`, `opacity`, `scale`, la sombra (desplazamiento, desenfoque y opacidad) y el `stroke` de los iconos. Los colores se mezclan premultiplicados por su alfa, así un borde que aparece desde transparente no pasa por negro. El layout (`w`, `h`, `padding`…) cambia de golpe, igual que `hidden`.
+- **Cómo.** `restyle` guarda el `Visual` que se veía en ese instante como origen de una `Transition` y pone el estilo nuevo como destino. Si llega otro cambio a mitad de camino, la nueva transición sale desde donde estaba la anterior, sin saltos. El render pinta `node.visual(ahora)`.
+- **Frames.** `Ui::animating(ahora)` dice si queda alguna transición (y devuelve `true` una vez más al terminar, para pintar el valor final). La plataforma pide un repintado en `about_to_wait` mientras sea así; pedirlo dentro del propio `RedrawRequested` no sirve en Windows, porque se pierde al validar la ventana. Sin transiciones la ventana vuelve a dormir.
+
 ## Campos de texto (`ly.input`)
 
 El nodo `Input` guarda su valor en `text` y su estado de edición en `edit` (`Edit`): la selección de parley, el desplazamiento horizontal, el placeholder y el modo contraseña. La lógica está en `layrs-core/src/edit.rs`.

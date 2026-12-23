@@ -42,6 +42,15 @@ impl Color {
         Color { a: self.a * factor, ..self }
     }
 
+    pub fn mix(self, to: Color, t: f32) -> Self {
+        let a = self.a + (to.a - self.a) * t;
+        if a <= 0.0 {
+            return Color { a: 0.0, ..to };
+        }
+        let channel = |x: f32, y: f32| (x * self.a + (y * to.a - x * self.a) * t) / a;
+        Color::rgba(channel(self.r, to.r), channel(self.g, to.g), channel(self.b, to.b), a)
+    }
+
     pub fn lerp(self, to: Color, t: f32) -> Self {
         let mix = |a: f32, b: f32| a + (b - a) * t;
         Color::rgba(mix(self.r, to.r), mix(self.g, to.g), mix(self.b, to.b), mix(self.a, to.a))

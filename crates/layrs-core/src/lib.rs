@@ -1,3 +1,4 @@
+mod anim;
 mod defaults;
 mod edit;
 mod events;
@@ -10,10 +11,12 @@ use layrs_style::{Ctx, Decl, Interaction, Mode, Resolved, Theme};
 use layrs_text::{TextEngine, break_lines};
 use taffy::prelude::*;
 use taffy::compute_leaf_layout;
+use std::time::Instant;
 
 pub use layrs_style as style;
 pub use layrs_text as text;
 pub use edit::{Clipboard, CursorShape, Key, Mods, line_height, text_offset};
+pub use anim::Visual;
 pub use scroll::scrollbar;
 pub use tree::{Command, Edit, Event, Kind, Node, NodeId, ROOT, Rect, Scroller, next_id};
 
@@ -34,6 +37,7 @@ pub struct Ui {
     scroll_drag: Option<scroll::Drag>,
     awaiting_reply: bool,
     system_timings: (Option<f32>, Option<f32>),
+    animations: Vec<NodeId>,
 }
 
 impl Default for Ui {
@@ -61,6 +65,7 @@ impl Ui {
             scroll_drag: None,
             awaiting_reply: false,
             system_timings: (None, None),
+            animations: Vec::new(),
         };
         ui.insert(ROOT, None, None, Kind::Box, defaults::root(), None, false);
         ui
@@ -253,6 +258,7 @@ impl Ui {
             scroller: matches!(kind, Kind::Scroll | Kind::List)
                 .then_some(Scroller { axes: [false, true], watched: kind == Kind::List, ..Default::default() }),
             list: (kind == Kind::List).then(Default::default),
+            transition: None,
             layout_node,
         });
         self.rebuild_text(id);
@@ -349,10 +355,12 @@ impl Ui {
     pub(crate) fn restyle(&mut self, id: NodeId) {
         let Some(node) = self.node(id) else { return };
         let style = Resolved::new(&node.decl.effective(node.state), self.ctx());
-        let node = self.node_mut(id).unwrap();
         if style == node.style {
             return;
         }
+        let now = Instant::now();
+        let before = node.visual(now);
+        let node = self.node_mut(id).unwrap();
         let text_changed = style.text != node.style.text;
         let kind = node.kind;
         let layout_changed = layout::taffy_style(kind, &style) != layout::taffy_style(kind, &node.style);
@@ -366,6 +374,7 @@ impl Ui {
         if text_changed {
             self.rebuild_text(id);
         }
+        self.start_transition(id, before, now);
         self.paint_dirty = true;
     }
 

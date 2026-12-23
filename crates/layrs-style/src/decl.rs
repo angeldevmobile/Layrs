@@ -1,6 +1,6 @@
 use crate::color::ColorRef;
 use crate::parse::{
-    self as p, Align, Border, Direction, Display, Justify, Length, Radius, ScrollbarShow, Shadow, TextAlign, Track,
+    self as p, Align, Border, Direction, Display, Easing, Justify, Length, Radius, ScrollbarShow, Shadow, TextAlign, Timing, Track,
 };
 use crate::responsive::Responsive;
 use crate::value::Value;
@@ -44,7 +44,8 @@ props! {
     opacity: f32,
     scale: f32,
     clip: bool,
-    transition: f32,
+    transition: Timing,
+    easing: Easing,
     size: f32,
     weight: f32,
     mono: bool,
@@ -276,7 +277,8 @@ impl Props {
             "opacity" => self.opacity = r!(p::expect_num),
             "scale" => self.scale = r!(p::expect_num),
             "clip" => self.clip = r!(p::boolean),
-            "transition" => self.transition = r!(p::expect_num),
+            "transition" => self.transition = r!(p::timing),
+            "easing" => self.easing = r!(p::easing),
             "size" => self.size = r!(p::font_size),
             "weight" => self.weight = r!(p::font_weight),
             "mono" => self.mono = r!(p::boolean),

@@ -1,7 +1,7 @@
-use layrs_core::style::{Color, Edge, ScrollbarShow, Shadow};
+use layrs_core::style::{Color, Edge, ScrollbarShow};
 use std::time::Instant;
 
-use layrs_core::{Kind, Node, NodeId, ROOT, Rect, Ui};
+use layrs_core::{Kind, Node, NodeId, ROOT, Rect, Ui, Visual};
 use vello::kurbo::{Affine, Cap, Join, Rect as KRect, RoundedRect, RoundedRectRadii, Stroke};
 use vello::peniko::{Fill, Mix};
 use vello::{Glyph, Scene};
@@ -13,9 +13,10 @@ pub fn peniko_color(c: Color) -> vello::peniko::Color {
 }
 
 pub fn paint(ui: &Ui, scene: &mut Scene, scale: f64) {
-    let caret = ui.caret_visible(Instant::now());
+    let now = Instant::now();
+    let caret = ui.caret_visible(now);
     let view = ui.node(ROOT).map(|n| n.rect).unwrap_or_default();
-    paint_node(ui, ROOT, scene, Affine::scale(scale), Frame { caret, view });
+    paint_node(ui, ROOT, scene, Affine::scale(scale), Frame { caret, view, now });
 }
 
 fn rounded(rect: Rect, radius: [f32; 4], inset: f64) -> RoundedRect {
@@ -25,20 +26,11 @@ fn rounded(rect: Rect, radius: [f32; 4], inset: f64) -> RoundedRect {
     RoundedRect::from_rect(r, RoundedRectRadii::new(tl, tr, br, bl))
 }
 
-fn shadow_params(shadow: Shadow) -> Option<(f64, f64, f32)> {
-    match shadow {
-        Shadow::None => None,
-        Shadow::Sm => Some((1.0, 2.0, 0.10)),
-        Shadow::Md => Some((3.0, 6.0, 0.14)),
-        Shadow::Lg => Some((8.0, 14.0, 0.16)),
-        Shadow::Xl => Some((16.0, 24.0, 0.20)),
-    }
-}
-
 #[derive(Clone, Copy)]
 struct Frame {
     caret: bool,
     view: Rect,
+    now: Instant,
 }
 
 fn intersect(a: Rect, b: Rect) -> Rect {
@@ -53,12 +45,13 @@ fn ink_bounds(node: &Node) -> Rect {
         r.w = r.w.max(node.content.x - r.x + layout.width());
         r.h = r.h.max(node.content.y - r.y + layout.height());
     }
-    let reach = shadow_params(node.style.shadow).map_or(0.0, |(offset, blur, _)| (offset + blur) as f32);
+    let [offset, blur, _] = node.style.shadow.params();
+    let reach = offset + blur;
     Rect { x: r.x - reach, y: r.y - reach, w: r.w + 2.0 * reach, h: r.h + 2.0 * reach }
 }
 
 fn outside(node: &Node, view: Rect) -> bool {
-    if node.style.scale != 1.0 || !node.children.is_empty() && !node.style.clip && node.scroller.is_none() {
+    if node.style.scale != 1.0 || node.transition.is_some() || !node.children.is_empty() && !node.style.clip && node.scroller.is_none() {
         return false;
     }
     let r = ink_bounds(node);
@@ -72,27 +65,30 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Fra
         return;
     }
     let caret = frame.caret;
+    let v = node.visual(frame.now);
     let rect = node.rect;
     let mut t = parent;
-    if s.scale != 1.0 {
+    if v.scale != 1.0 {
         let (cx, cy) = ((rect.x + rect.w / 2.0) as f64, (rect.y + rect.h / 2.0) as f64);
-        t = t * Affine::translate((cx, cy)) * Affine::scale(s.scale as f64) * Affine::translate((-cx, -cy));
+        t = t * Affine::translate((cx, cy)) * Affine::scale(v.scale as f64) * Affine::translate((-cx, -cy));
     }
-    let shape = rounded(rect, s.radius, 0.0);
-    let faded = s.opacity < 1.0;
+    let shape = rounded(rect, v.radius, 0.0);
+    let faded = v.opacity < 1.0;
     if faded {
-        scene.push_layer(Fill::NonZero, Mix::Normal, s.opacity, t, &shape.rect().inflate(64.0, 64.0));
+        scene.push_layer(Fill::NonZero, Mix::Normal, v.opacity, t, &shape.rect().inflate(64.0, 64.0));
     }
 
-    if let Some((offset, blur, alpha)) = shadow_params(s.shadow) {
-        let shadow_t = t * Affine::translate((0.0, offset));
-        let radius = s.radius[0].min(rect.w.min(rect.h) / 2.0) as f64;
-        scene.draw_blurred_rounded_rect(shadow_t, shape.rect(), peniko_color(Color::BLACK.with_alpha(alpha)), radius, blur / 2.0);
+    let [offset, blur, alpha] = v.shadow;
+    if alpha > 0.0 {
+        let shadow_t = t * Affine::translate((0.0, offset as f64));
+        let radius = v.radius[0].min(rect.w.min(rect.h) / 2.0) as f64;
+        let color = peniko_color(Color::BLACK.with_alpha(alpha));
+        scene.draw_blurred_rounded_rect(shadow_t, shape.rect(), color, radius, blur as f64 / 2.0);
     }
-    if s.bg.a > 0.0 {
-        scene.fill(Fill::NonZero, t, peniko_color(s.bg), None, &shape);
+    if v.bg.a > 0.0 {
+        scene.fill(Fill::NonZero, t, peniko_color(v.bg), None, &shape);
     }
-    paint_borders(scene, t, rect, s.radius, &s.borders);
+    paint_borders(scene, t, rect, v.radius, &v.borders);
 
     let clip = s.clip || node.scroller.is_some();
     if clip {
@@ -100,9 +96,9 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Fra
     }
     let child_frame = Frame { view: if clip { intersect(frame.view, rect) } else { frame.view }, ..frame };
     if node.kind == Kind::Icon {
-        paint_icon(node, scene, t);
+        paint_icon(node, &v, scene, t);
     } else if node.kind == Kind::Input {
-        paint_input(ui, id, node, scene, t, caret);
+        paint_input(ui, id, node, scene, t, caret, v.color);
     } else if let Some(layout) = &node.text_layout {
         let content = node.content;
         let dy = if node.kind == Kind::Button { ((content.h - layout.height()) / 2.0).max(0.0) } else { 0.0 };
@@ -111,7 +107,7 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Fra
         if clip_text {
             scene.push_clip_layer(Fill::NonZero, t, &rounded(content, [0.0; 4], 0.0));
         }
-        paint_text(scene, layout, origin, s.color);
+        paint_text(scene, layout, origin, v.color);
         if clip_text {
             scene.pop_layer();
         }
@@ -130,20 +126,20 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Fra
     }
 }
 
-fn paint_icon(node: &Node, scene: &mut Scene, t: Affine) {
+fn paint_icon(node: &Node, v: &Visual, scene: &mut Scene, t: Affine) {
     let Some(icon) = node.text.as_deref().and_then(layrs_icons::get) else { return };
     let c = node.content;
     let size = c.w.min(c.h) as f64;
-    if size <= 0.0 || node.style.color.a <= 0.0 {
+    if size <= 0.0 || v.color.a <= 0.0 {
         return;
     }
     let k = size / layrs_icons::VIEWBOX;
     let at = t
         * Affine::translate((c.x as f64 + (c.w as f64 - size) / 2.0, c.y as f64 + (c.h as f64 - size) / 2.0))
         * Affine::scale(k);
-    let color = peniko_color(node.style.color);
-    let stroke = Stroke::new(node.style.stroke as f64).with_caps(Cap::Round).with_join(Join::Round);
-    if node.style.stroke > 0.0 {
+    let color = peniko_color(v.color);
+    let stroke = Stroke::new(v.stroke as f64).with_caps(Cap::Round).with_join(Join::Round);
+    if v.stroke > 0.0 {
         scene.stroke(&stroke, at, color, None, &icon.stroke);
     }
     if !icon.fill.is_empty() {
@@ -169,7 +165,7 @@ fn paint_scrollbars(ui: &Ui, id: NodeId, node: &Node, scene: &mut Scene, t: Affi
     }
 }
 
-fn paint_input(ui: &Ui, id: NodeId, node: &Node, scene: &mut Scene, t: Affine, caret: bool) {
+fn paint_input(ui: &Ui, id: NodeId, node: &Node, scene: &mut Scene, t: Affine, caret: bool, color: Color) {
     let (Some(layout), Some(edit)) = (&node.text_layout, &node.edit) else { return };
     let focused = ui.focused() == Some(id);
     let s = &node.style;
@@ -188,7 +184,7 @@ fn paint_input(ui: &Ui, id: NodeId, node: &Node, scene: &mut Scene, t: Affine, c
         (Some(placeholder), true) => {
             paint_text(scene, placeholder, origin, s.placeholder);
         }
-        _ => paint_text(scene, layout, origin, s.color),
+        _ => paint_text(scene, layout, origin, color),
     }
     if focused && caret && edit.selection.is_collapsed() {
         let b = edit.selection.focus().geometry(layout, 1.5);

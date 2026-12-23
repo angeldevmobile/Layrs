@@ -311,6 +311,11 @@ impl ApplicationHandler<()> for App<'_> {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(gfx) = &self.gfx
+            && self.ui.animating(Instant::now())
+        {
+            gfx.window.request_redraw();
+        }
         let wake = match (self.ui.next_blink(Instant::now()), self.defer_until) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),

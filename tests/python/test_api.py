@@ -267,3 +267,17 @@ def test_nav_uses_lucide_names_as_icons():
     menu = ly.nav([("a", "house", "Inicio"), ("b", "●", "Punto")])
     _layrs.flush()
     assert len(menu._owned) == 2
+
+
+def test_transition_and_easing_values():
+    ly.button("Ok", transition="200ms", easing="ease-out")
+    ly.box(transition=0.2, hover={"bg": "subtle"})
+    ly.theme(transition=180, easing="ease-in-out")
+    with pytest.raises(ValueError, match="easing"):
+        ly.box(easing="rebote")
+    with pytest.raises(ValueError, match="transition"):
+        ly.box(transition="rápido")
+    with pytest.raises(ValueError, match="transition"):
+        ly.theme(transition=-5)
+    ly.theme(transition=120, easing="ease")
+    _layrs.flush()

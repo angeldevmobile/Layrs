@@ -5,11 +5,11 @@ from .icons import icon as make_icon
 from .icons import is_icon
 from .widgets import _create, _handler
 
-ITEM = make_style(direction="row", align="center", gap=8, px=12, h=36, radius="theme", shrink=0,
+ITEM = make_style(direction="row", align="center", gap=8, px=12, h=36, radius="theme", shrink=0, transition="theme",
                   hover={"bg": "subtle"}, active={"bg": "primary/12"})
-LABEL = make_style(color="muted", weight="medium", truncate=True,
+LABEL = make_style(color="muted", weight="medium", truncate=True, transition="theme",
                    hover={"color": "text"}, active={"color": "primary"})
-ICON = make_style(color="muted", shrink=0, hover={"color": "text"}, active={"color": "primary"})
+ICON = make_style(color="muted", shrink=0, transition="theme", hover={"color": "text"}, active={"color": "primary"})
 
 
 def _entry(item):

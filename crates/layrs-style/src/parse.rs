@@ -47,6 +47,73 @@ pub enum TextAlign {
     End,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Timing {
+    Ms(f32),
+    Theme,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Easing {
+    Linear,
+    Ease,
+    EaseIn,
+    EaseOut,
+    EaseInOut,
+}
+
+impl Easing {
+    pub fn apply(self, t: f32) -> f32 {
+        let t = t.clamp(0.0, 1.0);
+        let (x1, y1, x2, y2) = match self {
+            Easing::Linear => return t,
+            Easing::Ease => (0.25, 0.1, 0.25, 1.0),
+            Easing::EaseIn => (0.42, 0.0, 1.0, 1.0),
+            Easing::EaseOut => (0.0, 0.0, 0.58, 1.0),
+            Easing::EaseInOut => (0.42, 0.0, 0.58, 1.0),
+        };
+        let bezier = |s: f32, p1: f32, p2: f32| 3.0 * (1.0 - s) * (1.0 - s) * s * p1 + 3.0 * (1.0 - s) * s * s * p2 + s * s * s;
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..24 {
+            let mid = (lo + hi) / 2.0;
+            if bezier(mid, x1, x2) < t {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        bezier((lo + hi) / 2.0, y1, y2)
+    }
+}
+
+impl Shadow {
+    pub fn params(self) -> [f32; 3] {
+        match self {
+            Shadow::None => [0.0, 0.0, 0.0],
+            Shadow::Sm => [1.0, 2.0, 0.10],
+            Shadow::Md => [3.0, 6.0, 0.14],
+            Shadow::Lg => [8.0, 14.0, 0.16],
+            Shadow::Xl => [16.0, 24.0, 0.20],
+        }
+    }
+}
+
+pub fn timing(v: &Value, key: &str) -> Result<Timing, String> {
+    let ms = match v {
+        Value::Num(n) => *n as f32,
+        Value::Str(s) if s == "theme" => return Ok(Timing::Theme),
+        Value::Str(s) => {
+            let parsed = match s.strip_suffix("ms") {
+                Some(n) => n.trim().parse::<f32>().ok(),
+                None => s.strip_suffix('s').and_then(|n| n.trim().parse::<f32>().ok()).map(|n| n * 1000.0),
+            };
+            parsed.ok_or_else(|| format!("'{key}' espera milisegundos (120, \"120ms\", \"0.2s\" o \"theme\"), no '{s}'"))?
+        }
+        _ => return Err(format!("'{key}' espera un número de milisegundos, recibió {}", v.type_name())),
+    };
+    if ms.is_finite() && ms >= 0.0 { Ok(Timing::Ms(ms)) } else { Err(format!("'{key}' no puede ser negativo")) }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScrollbarShow {
     Hover,
@@ -269,12 +336,25 @@ keyword_parser!(text_align, TextAlign,
     "end" => TextAlign::End, "right" => TextAlign::End);
 keyword_parser!(scrollbar_show, ScrollbarShow,
     "hover" => ScrollbarShow::Hover, "always" => ScrollbarShow::Always, "never" => ScrollbarShow::Never);
+keyword_parser!(easing, Easing,
+    "linear" => Easing::Linear, "ease" => Easing::Ease, "ease-in" => Easing::EaseIn,
+    "ease-out" => Easing::EaseOut, "ease-in-out" => Easing::EaseInOut);
 keyword_parser!(shadow, Shadow,
     "none" => Shadow::None, "sm" => Shadow::Sm, "md" => Shadow::Md, "lg" => Shadow::Lg, "xl" => Shadow::Xl);
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_timings() {
+        assert_eq!(timing(&Value::Num(120.0), "transition"), Ok(Timing::Ms(120.0)));
+        assert_eq!(timing(&"200ms".into(), "transition"), Ok(Timing::Ms(200.0)));
+        assert_eq!(timing(&"0.5s".into(), "transition"), Ok(Timing::Ms(500.0)));
+        assert_eq!(timing(&"theme".into(), "transition"), Ok(Timing::Theme));
+        assert!(timing(&"rápido".into(), "transition").is_err());
+        assert!(timing(&Value::Num(-1.0), "transition").is_err());
+    }
 
     #[test]
     fn parses_lengths() {
