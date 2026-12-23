@@ -101,6 +101,12 @@
 - Ejemplo `examples/06_animaciones.py` actualizado (panel y notificaciones que abren y cierran su hueco, barra que cambia de ancho), verificado en una ventana real con transiciones lentas.
 - Tests: 3 en `layrs-core/tests` (ancho y padding, entrar y salir, padding y gap al cerrar) y 1 en Python.
 
+### Hecho: aviso de colores desconocidos
+
+- Un color del tema mal escrito en un estilo (`bg="brnad"`, también en capas como `hover=` y en valores responsive) da un `ValueError` al crear el nodo, con sugerencia, la lista de colores del tema y cómo agregar uno con `ly.theme(colors=...)`. Antes se pintaba de magenta sin aviso.
+- `ly.theme` revisa también sus propios colores (`selection_color`, `placeholder_color`, `scrollbar.color`).
+- Tests: 1 en `layrs-style` y 1 en Python.
+
 ## Fallos corregidos
 
 - En Windows la ventana no aparecía: el primer frame ahora se pinta al iniciar.

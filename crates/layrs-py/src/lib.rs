@@ -11,6 +11,7 @@ use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
 
 static INBOX: LazyLock<Inbox> = LazyLock::new(Inbox::default);
 static PENDING: Mutex<Vec<Command>> = Mutex::new(Vec::new());
+static KNOWN_THEME: LazyLock<Mutex<Theme>> = LazyLock::new(Default::default);
 static CHANNEL: LazyLock<(Mutex<Sender<Outgoing>>, Mutex<Receiver<Outgoing>>)> = LazyLock::new(|| {
     let (tx, rx) = mpsc::channel();
     (Mutex::new(tx), Mutex::new(rx))
@@ -49,6 +50,7 @@ fn to_decl(styles: &Bound<'_, PyList>) -> PyResult<Decl> {
         };
         decl.merge(&Decl::parse(&entries).map_err(PyValueError::new_err)?);
     }
+    KNOWN_THEME.lock().unwrap().check_colors(decl.color_tokens()).map_err(PyValueError::new_err)?;
     Ok(decl)
 }
 
@@ -180,7 +182,11 @@ fn remove(id: u64) {
 #[pyfunction]
 fn theme(patch: &Bound<'_, PyDict>) -> PyResult<()> {
     let value = to_value(patch.as_any())?;
-    Theme::default().apply(&value).map_err(PyValueError::new_err)?;
+    let mut known = KNOWN_THEME.lock().unwrap();
+    let mut next = known.clone();
+    next.apply(&value).map_err(PyValueError::new_err)?;
+    next.check_colors(next.color_tokens()).map_err(PyValueError::new_err)?;
+    *known = next;
     queue(Command::Theme(value));
     Ok(())
 }

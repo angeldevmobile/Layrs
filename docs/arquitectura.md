@@ -19,7 +19,7 @@ El paquete de Python (`python/layrs/`) es delgado: construye el árbol con bloqu
 ## Flujo de un estilo
 
 1. Python pasa una lista de dicts: primero los de `style=`, luego los argumentos directos.
-2. `layrs-py` convierte cada dict en `Value` y lo parsea con `Decl::parse`. Los errores (propiedad desconocida, color inválido…) se lanzan como `ValueError` en el momento de crear el nodo, no al pintar.
+2. `layrs-py` convierte cada dict en `Value` y lo parsea con `Decl::parse`. Los errores (propiedad desconocida, color inválido…) se lanzan como `ValueError` en el momento de crear el nodo, no al pintar. Los nombres de colores del tema (`bg="brand"`) se revisan contra una copia del tema que `layrs-py` guarda en `KNOWN_THEME` y que acumula cada `ly.theme(...)`; un nombre desconocido da `color desconocido 'brnad' (¿quisiste decir 'brand'?)` con la lista de colores y cómo agregar uno. Por eso `ly.theme(colors=...)` debe llamarse antes de crear los nodos que usan esos colores.
 3. `Decl` guarda las propiedades base y una capa por estado (`hover`, `pressed`, `focus`, `disabled`, `active`). Cada propiedad puede ser `Responsive::One` o `Responsive::By` (valores por breakpoint).
 4. Cada nodo combina sus defaults por tipo (`defaults.rs`, por ejemplo el botón) con el `Decl` del usuario.
 5. `Decl::effective(estado)` aplica las capas de estado activas y `Resolved::new` elige el valor del breakpoint actual, resuelve tokens del tema (modo claro u oscuro) y pasa `rem` a px.

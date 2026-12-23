@@ -303,3 +303,17 @@ def test_collapse_presets_combine():
     assert ly.collapse_x.props["enter"] == {"w": 0}
     ly.box(style=merged, transition=200)
     _layrs.flush()
+
+
+def test_unknown_theme_colors_raise_with_suggestion():
+    ly.theme(colors={"brand": "#ff6600"}, dark={"brand-soft": "#ffaa55"})
+    ly.box(bg="brand/50", border="1 brand-soft", hover={"color": "brand"})
+    with pytest.raises(ValueError, match="quisiste decir 'brand'"):
+        ly.box(bg="brnad")
+    with pytest.raises(ValueError, match="primary"):
+        ly.text("x", hover={"color": "primay"})
+    with pytest.raises(ValueError, match="desconocido 'nada'"):
+        ly.box(border={"base": "1 subtle", "md": "1 nada"})
+    with pytest.raises(ValueError, match="desconocido"):
+        ly.theme(selection_color="resaltado")
+    _layrs.flush()

@@ -129,6 +129,31 @@ impl Decl {
         }
     }
 
+    pub fn color_tokens(&self) -> Vec<&str> {
+        fn all<T>(r: &Option<Responsive<T>>) -> Vec<&T> {
+            match r {
+                None => Vec::new(),
+                Some(Responsive::One(v)) => vec![v],
+                Some(Responsive::By(entries)) => entries.iter().map(|(_, v)| v).collect(),
+            }
+        }
+        let mut names = Vec::new();
+        let layers = [&self.hover, &self.pressed, &self.focus, &self.disabled, &self.active, &self.enter, &self.exit];
+        for props in std::iter::once(&self.base).chain(layers.into_iter().flatten()) {
+            let colors = [&props.bg, &props.color, &props.placeholder_color, &props.selection_color, &props.caret_color, &props.scrollbar_color];
+            let borders = [&props.border_t, &props.border_r, &props.border_b, &props.border_l];
+            let refs = colors.into_iter().flat_map(all).chain(borders.into_iter().flat_map(all).map(|b| &b.color));
+            for c in refs {
+                if let ColorRef::Token(name, _) = c
+                    && !names.contains(&name.as_str())
+                {
+                    names.push(name.as_str());
+                }
+            }
+        }
+        names
+    }
+
     pub fn has_state(&self, state: &str) -> bool {
         match state {
             "hover" => self.hover.is_some(),

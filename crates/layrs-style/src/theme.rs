@@ -112,6 +112,39 @@ impl Theme {
         self.light.get(token).copied()
     }
 
+    pub fn color_tokens(&self) -> Vec<&str> {
+        [&self.scrollbar.color, &self.placeholder_color, &self.selection_color]
+            .into_iter()
+            .filter_map(|c| match c {
+                ColorRef::Token(name, _) => Some(name.as_str()),
+                ColorRef::Rgba(_) => None,
+            })
+            .collect()
+    }
+
+    pub fn has_color(&self, name: &str) -> bool {
+        self.light.contains_key(name) || self.dark.contains_key(name)
+    }
+
+    pub fn check_colors<'a>(&self, names: impl IntoIterator<Item = &'a str>) -> Result<(), String> {
+        let Some(name) = names.into_iter().find(|n| !self.has_color(n)) else { return Ok(()) };
+        let mut known: Vec<&str> = self.light.keys().chain(self.dark.keys()).map(String::as_str).collect();
+        known.sort_unstable();
+        known.dedup();
+        let limit = (name.chars().count() / 3).max(2);
+        let hint = known
+            .iter()
+            .map(|k| (distance(k, name), *k))
+            .filter(|(d, _)| *d <= limit)
+            .min()
+            .map(|(_, k)| format!(" (¿quisiste decir '{k}'?)"))
+            .unwrap_or_default();
+        Err(format!(
+            "color desconocido '{name}'{hint}. Los colores del tema son: {}. Para agregar uno: ly.theme(colors={{\"{name}\": \"#rrggbb\"}}).",
+            known.join(", ")
+        ))
+    }
+
     pub fn breakpoint(&self, name: &str) -> Option<f32> {
         if name == "base" {
             return Some(0.0);
@@ -192,6 +225,21 @@ fn positive(v: &Value, key: &str) -> Result<f32, String> {
     if n > 0.0 { Ok(n) } else { Err(format!("'{key}' debe ser mayor que 0")) }
 }
 
+fn distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut prev = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let next = (row[j + 1] + 1).min(row[j] + 1).min(prev + usize::from(ca != *cb));
+            prev = row[j + 1];
+            row[j + 1] = next;
+        }
+    }
+    row[b.len()]
+}
+
 fn colors_into(target: &mut HashMap<String, Color>, v: &Value) -> Result<(), String> {
     for (name, c) in expect_map(v, "colors")? {
         let color = match ColorRef::parse(expect_str(c, name)?)? {
@@ -203,4 +251,20 @@ fn colors_into(target: &mut HashMap<String, Color>, v: &Value) -> Result<(), Str
         target.insert(name.clone(), color);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_colors_suggest_the_closest_name() {
+        let mut theme = Theme::default();
+        theme.apply(&Value::Map(vec![("colors".into(), Value::Map(vec![("brand".into(), "#ff6600".into())]))])).unwrap();
+        assert!(theme.check_colors(["brand", "primary", "on-primary"]).is_ok());
+        let err = theme.check_colors(["brnad"]).unwrap_err();
+        assert!(err.contains("'brnad'") && err.contains("¿quisiste decir 'brand'?"), "{err}");
+        let err = theme.check_colors(["zzzzzz"]).unwrap_err();
+        assert!(!err.contains("quisiste") && err.contains("ly.theme(colors="), "{err}");
+    }
 }
