@@ -63,6 +63,8 @@ props! {
     scrollbar_color: ColorRef,
     scrollbar_size: f32,
     stroke: f32,
+    ring: Border,
+    ring_offset: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -71,6 +73,7 @@ pub struct Decl {
     pub hover: Option<Props>,
     pub pressed: Option<Props>,
     pub focus: Option<Props>,
+    pub focus_visible: Option<Props>,
     pub disabled: Option<Props>,
     pub active: Option<Props>,
     pub enter: Option<Props>,
@@ -82,11 +85,12 @@ pub struct Interaction {
     pub hovered: bool,
     pub pressed: bool,
     pub focused: bool,
+    pub focus_visible: bool,
     pub disabled: bool,
     pub active: bool,
 }
 
-const STATES: &[&str] = &["hover", "pressed", "focus", "disabled", "active", "enter", "exit"];
+const STATES: &[&str] = &["hover", "pressed", "focus", "focus_visible", "disabled", "active", "enter", "exit"];
 
 impl Decl {
     pub fn parse(entries: &[(String, Value)]) -> Result<Decl, String> {
@@ -96,6 +100,7 @@ impl Decl {
                 "hover" => &mut decl.hover,
                 "pressed" => &mut decl.pressed,
                 "focus" => &mut decl.focus,
+                "focus_visible" => &mut decl.focus_visible,
                 "disabled" => &mut decl.disabled,
                 "active" => &mut decl.active,
                 "enter" => &mut decl.enter,
@@ -118,6 +123,7 @@ impl Decl {
             (&mut self.hover, &over.hover),
             (&mut self.pressed, &over.pressed),
             (&mut self.focus, &over.focus),
+            (&mut self.focus_visible, &over.focus_visible),
             (&mut self.disabled, &over.disabled),
             (&mut self.active, &over.active),
             (&mut self.enter, &over.enter),
@@ -138,10 +144,10 @@ impl Decl {
             }
         }
         let mut names = Vec::new();
-        let layers = [&self.hover, &self.pressed, &self.focus, &self.disabled, &self.active, &self.enter, &self.exit];
+        let layers = [&self.hover, &self.pressed, &self.focus, &self.focus_visible, &self.disabled, &self.active, &self.enter, &self.exit];
         for props in std::iter::once(&self.base).chain(layers.into_iter().flatten()) {
             let colors = [&props.bg, &props.color, &props.placeholder_color, &props.selection_color, &props.caret_color, &props.scrollbar_color];
-            let borders = [&props.border_t, &props.border_r, &props.border_b, &props.border_l];
+            let borders = [&props.border_t, &props.border_r, &props.border_b, &props.border_l, &props.ring];
             let refs = colors.into_iter().flat_map(all).chain(borders.into_iter().flat_map(all).map(|b| &b.color));
             for c in refs {
                 if let ColorRef::Token(name, _) = c
@@ -159,6 +165,7 @@ impl Decl {
             "hover" => self.hover.is_some(),
             "pressed" => self.pressed.is_some(),
             "focus" => self.focus.is_some(),
+            "focus_visible" => self.focus_visible.is_some(),
             "disabled" => self.disabled.is_some(),
             "active" => self.active.is_some(),
             "enter" => self.enter.is_some(),
@@ -173,6 +180,7 @@ impl Decl {
             (st.hovered && !st.disabled, &self.hover),
             (st.active, &self.active),
             (st.focused, &self.focus),
+            (st.focus_visible, &self.focus_visible),
             (st.pressed && !st.disabled, &self.pressed),
             (st.disabled, &self.disabled),
         ];
@@ -331,6 +339,8 @@ impl Props {
             "scrollbar_color" => self.scrollbar_color = r!(p::color),
             "scrollbar_size" => self.scrollbar_size = r!(p::expect_num),
             "stroke" => self.stroke = r!(p::expect_num),
+            "ring" => self.ring = r!(p::border),
+            "ring_offset" => self.ring_offset = r!(p::expect_num),
             _ => return Err(format!("propiedad de estilo desconocida '{key}'")),
         }
         Ok(())

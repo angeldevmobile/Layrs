@@ -46,7 +46,8 @@ fn ink_bounds(node: &Node) -> Rect {
         r.h = r.h.max(node.content.y - r.y + layout.height());
     }
     let [offset, blur, _] = node.style.shadow.params();
-    let reach = offset + blur;
+    let ring = node.style.ring;
+    let reach = (offset + blur).max(if ring.width > 0.0 { ring.width + node.style.ring_offset } else { 0.0 });
     Rect { x: r.x - reach, y: r.y - reach, w: r.w + 2.0 * reach, h: r.h + 2.0 * reach }
 }
 
@@ -123,6 +124,16 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Fra
     }
     if clip {
         scene.pop_layer();
+    }
+    if v.ring.width > 0.0 && v.ring.color.a > 0.0 {
+        let w = v.ring.width as f64;
+        let mut stroke = Stroke::new(w);
+        if v.ring.dashed {
+            stroke = stroke.with_dashes(0.0, [w * 3.0, w * 2.0]);
+        }
+        let grow = v.ring_offset as f64 + w / 2.0;
+        let radius = v.radius.map(|r| if r > 0.0 { r } else { -grow as f32 });
+        scene.stroke(&stroke, t, peniko_color(v.ring.color), None, &rounded(rect, radius, -grow));
     }
     if faded {
         scene.pop_layer();
@@ -210,7 +221,7 @@ fn paint_borders(scene: &mut Scene, t: Affine, rect: Rect, radius: [f32; 4], edg
         if e.dashed {
             stroke = stroke.with_dashes(0.0, [w * 3.0, w * 2.0]);
         }
-        scene.stroke(&stroke, t, peniko_color(e.color), None, &rounded(rect, radius, -w / 2.0));
+        scene.stroke(&stroke, t, peniko_color(e.color), None, &rounded(rect, radius, w / 2.0));
         return;
     }
     let [top, right, bottom, left] = edges;

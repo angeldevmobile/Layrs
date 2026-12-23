@@ -8,7 +8,7 @@ mod scroll;
 mod tree;
 mod vlist;
 
-use layrs_style::{Ctx, Decl, Interaction, Mode, Resolved, Theme};
+use layrs_style::{Ctx, Decl, Interaction, Mode, Props, Resolved, Responsive, Theme};
 use layrs_text::{TextEngine, break_lines};
 use taffy::prelude::*;
 use taffy::compute_leaf_layout;
@@ -364,7 +364,7 @@ impl Ui {
 
     pub(crate) fn restyle(&mut self, id: NodeId) {
         let Some(node) = self.node(id).filter(|n| n.leaving != Some(Leaving::Remove)) else { return };
-        let style = Resolved::new(&node.decl.effective(node.state), self.ctx());
+        let style = Resolved::new(&self.effective(node), self.ctx());
         if style == node.style {
             return;
         }
@@ -388,6 +388,14 @@ impl Ui {
         }
         self.start_transition(id, before, (was_hidden, spacing, layout_changed), now);
         self.paint_dirty = true;
+    }
+
+    pub(crate) fn effective(&self, node: &Node) -> Props {
+        let mut props = node.decl.effective(node.state);
+        if node.state.focus_visible && node.kind != Kind::Input && node.decl.focus_visible.is_none() && props.ring.is_none() {
+            props.ring = Some(Responsive::One(self.theme.focus_ring.clone()));
+        }
+        props
     }
 
     fn restyle_all(&mut self) {

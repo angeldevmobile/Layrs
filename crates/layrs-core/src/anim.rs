@@ -17,6 +17,8 @@ pub struct Visual {
     pub translate: [f32; 2],
     pub shadow: [f32; 3],
     pub stroke: f32,
+    pub ring: Edge,
+    pub ring_offset: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +52,8 @@ impl Visual {
             translate: s.translate,
             shadow: s.shadow.params(),
             stroke: s.stroke,
+            ring: s.ring,
+            ring_offset: s.ring_offset,
         }
     }
 
@@ -65,6 +69,8 @@ impl Visual {
             translate: std::array::from_fn(|i| lerp(self.translate[i], to.translate[i], t)),
             shadow: std::array::from_fn(|i| lerp(self.shadow[i], to.shadow[i], t)),
             stroke: lerp(self.stroke, to.stroke, t),
+            ring: edge(self.ring, to.ring),
+            ring_offset: lerp(self.ring_offset, to.ring_offset, t),
         }
     }
 }
@@ -104,7 +110,7 @@ impl Node {
 impl Ui {
     fn layer(&self, id: NodeId, layer: fn(&Decl) -> &Option<Props>) -> Option<(Visual, [Option<f32>; 2])> {
         let node = self.node(id)?;
-        let mut props = node.decl.effective(node.state);
+        let mut props = self.effective(node);
         props.merge(layer(&node.decl).as_ref()?);
         props.hidden = None;
         let sizes = resize::fixed(layer(&node.decl).as_ref()?, &self.theme, self.size.0);

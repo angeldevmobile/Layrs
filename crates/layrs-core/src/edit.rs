@@ -23,6 +23,7 @@ pub enum Key {
     Enter,
     Tab,
     Escape,
+    Space,
     Char(char),
 }
 
@@ -50,6 +51,8 @@ pub(crate) struct Focus {
     pub node: Option<NodeId>,
     pub since: Option<Instant>,
     pub dragging: bool,
+    pub keyboard: bool,
+    pub pressed_key: Option<(Key, NodeId)>,
     pub last_click: Option<(Instant, NodeId, (f32, f32), u8)>,
 }
 
@@ -117,7 +120,23 @@ impl Ui {
     }
 
     fn focusable(&self, id: NodeId) -> bool {
-        self.node(id).is_some_and(|n| n.kind == Kind::Input && !n.state.disabled && !n.style.hidden)
+        self.node(id).is_some_and(|n| (n.kind == Kind::Input || n.clickable) && !n.state.disabled && !n.style.hidden)
+    }
+
+    pub(crate) fn set_keyboard_mode(&mut self, keyboard: bool) {
+        if self.focus.keyboard == keyboard {
+            return;
+        }
+        self.focus.keyboard = keyboard;
+        if let Some(id) = self.focus.node
+            && let Some(node) = self.node_mut(id)
+        {
+            let visible = keyboard || node.kind == Kind::Input;
+            if node.state.focus_visible != visible {
+                node.state.focus_visible = visible;
+                self.restyle(id);
+            }
+        }
     }
 
     pub fn focus(&mut self, id: Option<NodeId>) {
@@ -128,6 +147,7 @@ impl Ui {
         if let Some(old) = self.focus.node.take() {
             if let Some(node) = self.node_mut(old) {
                 node.state.focused = false;
+                node.state.focus_visible = false;
                 if let Some(edit) = node.edit.as_mut() {
                     edit.selection = edit.selection.collapse();
                 }
@@ -136,9 +156,12 @@ impl Ui {
             self.events.push(Event::Blur(old));
         }
         self.focus.dragging = false;
+        self.release_key();
         if let Some(new) = id {
+            let keyboard = self.focus.keyboard;
             if let Some(node) = self.node_mut(new) {
                 node.state.focused = true;
+                node.state.focus_visible = keyboard || node.kind == Kind::Input;
                 if let (Some(edit), Some(layout)) = (node.edit.as_mut(), node.text_layout.as_ref()) {
                     edit.selection = Selection::new(
                         Cursor::from_byte_index(layout, 0, Affinity::Downstream),
@@ -158,7 +181,7 @@ impl Ui {
 
     pub(crate) fn forget_focus(&mut self, id: NodeId) {
         if self.focus.node == Some(id) {
-            self.focus = Default::default();
+            self.focus = Focus { keyboard: self.focus.keyboard, ..Default::default() };
             self.paint_dirty = true;
         }
     }
@@ -344,13 +367,47 @@ impl Ui {
         }
     }
 
+    fn release_key(&mut self) {
+        if let Some((_, id)) = self.focus.pressed_key.take() {
+            self.set_pressed(id, false);
+        }
+    }
+
+    pub fn key_up(&mut self, key: Key) {
+        if let Some((pressed, id)) = self.focus.pressed_key
+            && pressed == key
+        {
+            self.release_key();
+            if self.focus.node == Some(id) {
+                self.events.push(Event::Click(id));
+            }
+        }
+    }
+
     pub fn key_down(&mut self, key: Key, mods: Mods, clipboard: &mut dyn Clipboard) -> bool {
+        self.set_keyboard_mode(true);
         if key == Key::Tab {
             self.cycle_focus(mods.shift);
             return true;
         }
         let Some(id) = self.focus.node else { return false };
         let node = self.node(id).unwrap();
+        if node.edit.is_none() {
+            return match key {
+                Key::Enter | Key::Space if !mods.command => {
+                    if self.focus.pressed_key.is_none() {
+                        self.focus.pressed_key = Some((key, id));
+                        self.set_pressed(id, true);
+                    }
+                    true
+                }
+                Key::Escape => {
+                    self.focus(None);
+                    true
+                }
+                _ => false,
+            };
+        }
         let password = node.edit.as_ref().is_some_and(|e| e.mask.is_some());
         let (sel, layout) = (node.edit.as_ref().unwrap().selection, node.text_layout.as_ref().unwrap());
         let display = layout_text(node);
@@ -404,7 +461,7 @@ impl Ui {
                 }
                 _ => return false,
             },
-            Key::Char(_) | Key::Tab => return false,
+            Key::Char(_) | Key::Tab | Key::Space => return false,
         }
         true
     }

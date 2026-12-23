@@ -107,16 +107,24 @@
 - `ly.theme` revisa también sus propios colores (`selection_color`, `placeholder_color`, `scrollbar.color`).
 - Tests: 1 en `layrs-style` y 1 en Python.
 
+### Hecho: foco con teclado en todo lo clicable
+
+- Tab y Shift+Tab recorren inputs, botones, nodos con `on_click` y elementos de `ly.nav`; se saltan los deshabilitados y los ocultos. Enter o Espacio activan (con estado `pressed` mientras la tecla está abajo), Escape quita el foco. `Node.focus()` funciona también con botones.
+- Anillo de foco solo con teclado (capa nueva `focus_visible=`, como `:focus-visible` en CSS). Estilos nuevos `ring` y `ring_offset`, que no mueven el layout. Anillo por defecto en el tema: `focus_ring`, `focus_ring_offset`.
+- Verificado en una ventana real: formulario completo con el teclado hasta «Enviar» y Espacio; navegación lateral con Tab y Enter.
+- Tests: 2 en `layrs-core/tests` y 1 en Python.
+
 ## Fallos corregidos
 
 - En Windows la ventana no aparecía: el primer frame ahora se pinta al iniciar.
 - El texto de los botones no salía centrado: la alineación se fija antes de cortar las líneas.
 - Una ventana muy alta cerraba el programa: el tamaño de la superficie se limita al máximo de la GPU.
 - Los colores de `ly.theme(colors=...)` no se aplicaban en modo oscuro.
+- Los bordes se dibujaban media línea por fuera de la caja; ahora van por dentro, donde los cuenta el layout.
 
 ## Siguiente
 
-- Resto de la versión 0.3: revisar qué falta de reactividad y estilos completos (por ejemplo `focus` en botones con teclado).
+- Resto de la versión 0.3: revisar qué falta de reactividad y estilos completos (por ejemplo flechas en `ly.nav` y `ly.list`, `focusable=False` para quitar un nodo clicable del orden de Tab).
 
 ## Pendientes conocidos
 

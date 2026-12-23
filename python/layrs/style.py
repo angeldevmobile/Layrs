@@ -1,6 +1,6 @@
 from . import _layrs
 
-STATES = ("hover", "pressed", "focus", "disabled", "active", "enter", "exit")
+STATES = ("hover", "pressed", "focus", "focus_visible", "disabled", "active", "enter", "exit")
 
 
 class Style:

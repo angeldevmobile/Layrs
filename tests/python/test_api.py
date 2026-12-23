@@ -317,3 +317,13 @@ def test_unknown_theme_colors_raise_with_suggestion():
     with pytest.raises(ValueError, match="desconocido"):
         ly.theme(selection_color="resaltado")
     _layrs.flush()
+
+
+def test_focus_ring_styles_and_theme():
+    ly.button("Ok", ring="2 dashed primary", ring_offset=4, focus_visible={"ring": "3 success"})
+    ly.theme(focus_ring="2 primary/60", focus_ring_offset=2)
+    focusable = ly.box(on_click=lambda: None)
+    focusable.focus()
+    with pytest.raises(ValueError, match="desconocido"):
+        ly.box(focus_visible={"ring": "2 primero"})
+    _layrs.flush()

@@ -62,6 +62,8 @@ pub struct Resolved {
     pub caret: Color,
     pub scrollbar: ScrollbarStyle,
     pub stroke: f32,
+    pub ring: Edge,
+    pub ring_offset: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -149,6 +151,8 @@ impl Resolved {
                 size: pick!(scrollbar_size, t.scrollbar.size),
             },
             stroke: pick!(stroke, 2.0),
+            ring: edge(&props.ring),
+            ring_offset: pick!(ring_offset, t.focus_ring_offset),
             borders: [&props.border_t, &props.border_r, &props.border_b, &props.border_l].map(edge),
             radius,
             shadow: pick!(shadow, Shadow::None),

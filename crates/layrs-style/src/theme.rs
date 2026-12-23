@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::color::{Color, ColorRef};
-use crate::parse::{Easing, ScrollbarShow, Timing, easing, expect_map, expect_num, expect_str, scrollbar_show, timing};
+use crate::parse::{Border, Easing, ScrollbarShow, Timing, border, easing, expect_map, expect_num, expect_str, scrollbar_show, timing};
 use crate::value::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +30,8 @@ pub struct Theme {
     pub selection_color: ColorRef,
     pub transition: f32,
     pub easing: Easing,
+    pub focus_ring: Border,
+    pub focus_ring_offset: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -96,6 +98,8 @@ impl Default for Theme {
             input_width: 200.0,
             transition: 120.0,
             easing: Easing::Ease,
+            focus_ring: Border { width: 2.0, dashed: false, color: ColorRef::Token("primary".into(), 0.6) },
+            focus_ring_offset: 2.0,
             caret_blink: None,
             double_click: None,
             placeholder_color: ColorRef::Token("muted".into(), 1.0),
@@ -113,7 +117,7 @@ impl Theme {
     }
 
     pub fn color_tokens(&self) -> Vec<&str> {
-        [&self.scrollbar.color, &self.placeholder_color, &self.selection_color]
+        [&self.scrollbar.color, &self.placeholder_color, &self.selection_color, &self.focus_ring.color]
             .into_iter()
             .filter_map(|c| match c {
                 ColorRef::Token(name, _) => Some(name.as_str()),
@@ -207,6 +211,8 @@ impl Theme {
                     }
                 }
                 "easing" => self.easing = easing(v, key)?,
+                "focus_ring" => self.focus_ring = border(v, key)?,
+                "focus_ring_offset" => self.focus_ring_offset = expect_num(v, key)?,
                 "scroll_step" => self.scroll_step = positive(v, key)?,
                 "input_width" => self.input_width = positive(v, key)?,
                 "caret_blink" => self.caret_blink = Some(expect_num(v, key)?.max(0.0)),

@@ -64,7 +64,7 @@ fn click_fires_on_release_over_same_button() {
     assert_ne!(ui.node(button).unwrap().style.bg, before, "hover changes background");
     ui.pointer_down(false);
     ui.pointer_up();
-    assert_eq!(ui.take_events(), vec![Event::Click(button)]);
+    assert_eq!(ui.take_events(), vec![Event::Focus(button), Event::Click(button)]);
     ui.pointer_down(false);
     ui.pointer_moved(300.0, 200.0);
     ui.pointer_up();
@@ -710,4 +710,67 @@ fn collapsing_shrinks_padding_and_absorbs_the_gap() {
     advance(&mut ui, 0);
     assert!(ui.node(card).is_none());
     assert_eq!(ui.node(below).unwrap().rect.y, 0.0);
+}
+
+#[test]
+fn keyboard_focus_reaches_buttons_and_shows_a_ring() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let mut clip = FakeClipboard::default();
+    let field = input(&mut ui, "");
+    let save = create(&mut ui, ROOT, Kind::Button, Decl::default(), Some("Guardar"), true);
+    let custom = create(&mut ui, ROOT, Kind::Box, decl(&[("h", 30.0.into()), ("focus_visible", Value::Map(vec![("bg".into(), "primary".into())]))]), None, true);
+    create(&mut ui, ROOT, Kind::Box, decl(&[("h", 30.0.into())]), None, false);
+    ui.layout();
+    let none = Mods::default();
+
+    ui.key_down(Key::Tab, none, &mut clip);
+    assert_eq!(ui.focused(), Some(field));
+    ui.key_down(Key::Tab, none, &mut clip);
+    assert_eq!(ui.focused(), Some(save));
+    assert!(ui.node(save).unwrap().style.ring.width > 0.0, "anillo del tema con teclado");
+    ui.key_down(Key::Tab, none, &mut clip);
+    assert_eq!(ui.focused(), Some(custom));
+    assert_eq!(ui.node(custom).unwrap().style.ring.width, 0.0, "con focus_visible propio no hay anillo por defecto");
+    assert_ne!(ui.node(custom).unwrap().style.bg.a, 0.0);
+    ui.key_down(Key::Tab, Mods { shift: true, ..none }, &mut clip);
+    assert_eq!(ui.focused(), Some(save));
+    ui.take_events();
+
+    assert!(ui.key_down(Key::Space, none, &mut clip));
+    assert!(ui.node(save).unwrap().state.pressed);
+    assert!(ui.take_events().iter().all(|e| !matches!(e, Event::Click(_))), "el clic llega al soltar");
+    ui.key_up(Key::Space);
+    assert!(!ui.node(save).unwrap().state.pressed);
+    assert_eq!(ui.take_events(), vec![Event::Click(save)]);
+    ui.key_down(Key::Enter, none, &mut clip);
+    ui.key_up(Key::Enter);
+    assert_eq!(ui.take_events(), vec![Event::Click(save)]);
+
+    let r = ui.node(save).unwrap().rect;
+    ui.pointer_moved(r.x + 5.0, r.y + 5.0);
+    assert!(ui.node(save).unwrap().style.ring.width > 0.0, "mover el ratón no quita el anillo");
+    ui.pointer_down(false);
+    ui.pointer_up();
+    assert_eq!(ui.focused(), Some(save));
+    assert_eq!(ui.node(save).unwrap().style.ring.width, 0.0, "un clic enfoca sin anillo");
+
+    ui.apply(Command::SetDisabled { id: save, disabled: true });
+    assert_eq!(ui.focused(), None);
+    ui.key_down(Key::Tab, none, &mut clip);
+    ui.key_down(Key::Tab, none, &mut clip);
+    assert_eq!(ui.focused(), Some(custom), "los deshabilitados se saltan");
+    ui.key_down(Key::Escape, none, &mut clip);
+    assert_eq!(ui.focused(), None);
+}
+
+#[test]
+fn space_types_in_inputs() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let mut clip = FakeClipboard::default();
+    let field = input(&mut ui, "a");
+    ui.layout();
+    ui.apply(Command::Focus { id: Some(field) });
+    assert!(!ui.key_down(Key::Space, Mods::default(), &mut clip));
 }

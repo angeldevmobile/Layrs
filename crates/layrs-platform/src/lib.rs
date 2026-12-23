@@ -120,6 +120,7 @@ fn key(event: &KeyEvent) -> Option<Key> {
             NamedKey::Enter => Key::Enter,
             NamedKey::Tab => Key::Tab,
             NamedKey::Escape => Key::Escape,
+            NamedKey::Space => Key::Space,
             _ => return None,
         },
         WinitKey::Character(text) => Key::Char(text.chars().next()?),
@@ -384,6 +385,12 @@ impl ApplicationHandler<()> for App<'_> {
                     self.ui.insert_text(text);
                 }
                 self.after_input();
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                if let Some(k) = key(&event) {
+                    self.ui.key_up(k);
+                    self.after_input();
+                }
             }
             WindowEvent::Focused(false) => self.modifiers = ModifiersState::empty(),
             WindowEvent::RedrawRequested => self.redraw(),

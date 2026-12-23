@@ -70,7 +70,7 @@ impl Ui {
         }
     }
 
-    fn set_pressed(&mut self, id: NodeId, on: bool) {
+    pub(crate) fn set_pressed(&mut self, id: NodeId, on: bool) {
         if let Some(node) = self.node_mut(id) {
             node.state.pressed = on;
             if node.decl.pressed.is_some() {
@@ -83,9 +83,13 @@ impl Ui {
         if self.scrollbar_pointer_down() {
             return;
         }
+        self.set_keyboard_mode(false);
         let input = self.hovered.iter().rev().copied().find(|id| self.node(*id).is_some_and(|n| n.kind == Kind::Input));
-        self.input_pointer_down(input, shift);
         let target = self.click_target(&self.hovered);
+        match input {
+            Some(_) => self.input_pointer_down(input, shift),
+            None => self.focus(target),
+        }
         self.press_target = target;
         if let Some(id) = target {
             self.set_pressed(id, true);
