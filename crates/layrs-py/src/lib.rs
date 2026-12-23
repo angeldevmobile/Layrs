@@ -59,6 +59,7 @@ fn kind(name: &str) -> PyResult<Kind> {
         "button" => Ok(Kind::Button),
         "input" => Ok(Kind::Input),
         "scroll" => Ok(Kind::Scroll),
+        "list" => Ok(Kind::List),
         other => Err(PyValueError::new_err(format!("tipo de nodo desconocido '{other}'"))),
     }
 }
@@ -130,6 +131,27 @@ fn scroll_to(id: u64, x: Option<f32>, y: Option<f32>) {
 }
 
 #[pyfunction]
+#[pyo3(signature = (id, count, gap=0.0, estimate=None, overscan=200.0))]
+fn list_config(id: u64, count: usize, gap: f32, estimate: Option<f32>, overscan: f32) {
+    queue(Command::ListConfig { id, count, gap, estimate, overscan });
+}
+
+#[pyfunction]
+fn list_reset(id: u64, count: usize, kept: Vec<(u64, usize)>) {
+    queue(Command::ListReset { id, count, kept });
+}
+
+#[pyfunction]
+fn list_slot(id: u64, node: u64, index: usize) {
+    queue(Command::ListSlot { id, node, index });
+}
+
+#[pyfunction]
+fn list_scroll_to_index(id: u64, index: usize) {
+    queue(Command::ListScrollToIndex { id, index });
+}
+
+#[pyfunction]
 fn watch_scroll(id: u64) {
     queue(Command::WatchScroll { id });
 }
@@ -178,6 +200,10 @@ fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<PyEvent> {
         Outgoing::Event(Event::Change(id, text)) => {
             Some(("change", Some(id), Some(PyString::new(py, &text).into_any().unbind())))
         }
+        Outgoing::Event(Event::ListRange(id, start, end)) => {
+            let range = PyTuple::new(py, [start, end]).ok()?;
+            Some(("range", Some(id), Some(range.into_any().unbind())))
+        }
         Outgoing::Event(Event::Scroll(id, [x, y, w, h])) => {
             let info = PyTuple::new(py, [x, y, w, h]).ok()?;
             Some(("scroll", Some(id), Some(info.into_any().unbind())))
@@ -202,6 +228,10 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_scroll_axes, m)?)?;
     m.add_function(wrap_pyfunction!(scroll_to, m)?)?;
     m.add_function(wrap_pyfunction!(watch_scroll, m)?)?;
+    m.add_function(wrap_pyfunction!(list_config, m)?)?;
+    m.add_function(wrap_pyfunction!(list_reset, m)?)?;
+    m.add_function(wrap_pyfunction!(list_slot, m)?)?;
+    m.add_function(wrap_pyfunction!(list_scroll_to_index, m)?)?;
     m.add_function(wrap_pyfunction!(remove, m)?)?;
     m.add_function(wrap_pyfunction!(theme, m)?)?;
     m.add_function(wrap_pyfunction!(flush, m)?)?;

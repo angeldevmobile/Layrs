@@ -4,6 +4,7 @@ mod events;
 mod layout;
 mod scroll;
 mod tree;
+mod vlist;
 
 use layrs_style::{Ctx, Decl, Interaction, Mode, Resolved, Theme};
 use layrs_text::{TextEngine, break_lines};
@@ -154,6 +155,25 @@ impl Ui {
                 }
             }
             Command::ScrollTo { id, x, y } => self.scroll_to(id, x, y),
+            Command::ListConfig { id, count, gap, estimate, overscan } => {
+                if let Some(list) = self.list_mut(id) {
+                    list.configure(count, gap, estimate, overscan);
+                    self.layout_dirty = true;
+                }
+            }
+            Command::ListReset { id, count, kept } => {
+                if let Some(list) = self.list_mut(id) {
+                    list.reset(count, &kept);
+                    self.layout_dirty = true;
+                }
+            }
+            Command::ListSlot { id, node, index } => {
+                if let Some(list) = self.list_mut(id) {
+                    list.slot(node, index);
+                    self.layout_dirty = true;
+                }
+            }
+            Command::ListScrollToIndex { id, index } => self.list_scroll_to_index(id, index),
             Command::WatchScroll { id } => {
                 if let Some(sc) = self.node_mut(id).and_then(|n| n.scroller.as_mut()) {
                     sc.watched = true;
@@ -222,7 +242,9 @@ impl Ui {
             content: Rect::default(),
             text_layout: None,
             edit: input.then(Default::default),
-            scroller: (kind == Kind::Scroll).then_some(Scroller { axes: [false, true], ..Default::default() }),
+            scroller: matches!(kind, Kind::Scroll | Kind::List)
+                .then_some(Scroller { axes: [false, true], watched: kind == Kind::List, ..Default::default() }),
+            list: (kind == Kind::List).then(Default::default),
             layout_node,
         });
         self.rebuild_text(id);
@@ -230,7 +252,9 @@ impl Ui {
             let at = index.unwrap_or(parent.children.len()).min(parent.children.len());
             parent.children.insert(at, id);
             let (parent_layout, children) = (parent.layout_node, parent.children.clone());
-            self.sync_children(parent_layout, &children);
+            if parent.list.is_none() {
+                self.sync_children(parent_layout, &children);
+            }
         }
         self.layout_dirty = true;
     }
@@ -254,7 +278,10 @@ impl Ui {
         if let Some(parent) = node.parent.and_then(|p| self.node_mut(p)) {
             parent.children.retain(|c| *c != id);
             let (parent_layout, children) = (parent.layout_node, parent.children.clone());
-            self.sync_children(parent_layout, &children);
+            match parent.list.as_mut() {
+                Some(list) => list.forget(id),
+                None => self.sync_children(parent_layout, &children),
+            }
         }
         self.hovered.retain(|h| *h != id);
         if self.press_target == Some(id) {
@@ -393,12 +420,17 @@ impl Ui {
         let truncate = node.style.text.truncate;
         let align = node.style.text.align;
         let input = node.edit.is_some();
+        let is_list = node.list.is_some();
         if let Some(layout) = node.text_layout.as_mut().filter(|_| !input) {
             break_lines(layout, if truncate { None } else { Some(content.w + 0.5) }, align);
         }
         let children = node.children.clone();
         if input {
             self.reveal_caret(id);
+        }
+        if is_list {
+            self.place_list(id, &l);
+            return;
         }
         let offset = self.measure_scroll(id, &l);
         for child in children {

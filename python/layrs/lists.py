@@ -1,10 +1,13 @@
 import inspect
+import math
 
 from . import _layrs
 from .state import Effect, is_reactive, read, untracked
-from .widgets import ScrollNode, _create, _handler, _scroll
+from .widgets import Node, ScrollInfo, _create, _handler, _offset
 
-INITIAL_VIEWPORT = 1200.0
+NO_KEY = object()
+FIRST_GUESS = 40.0
+REUSE_WINDOW = 1000
 
 
 def _takes_index(fn):
@@ -16,91 +19,131 @@ def _takes_index(fn):
     return len(positional) >= 2 or any(p.kind == p.VAR_POSITIONAL for p in params)
 
 
-class ListNode(ScrollNode):
-    __slots__ = ("row_height", "_list")
+def _same(a, b):
+    if a is b:
+        return True
+    try:
+        return bool(a == b)
+    except Exception:
+        return False
+
+
+def _default_key(item, index):
+    try:
+        hash(item)
+    except TypeError:
+        return NO_KEY
+    return item
+
+
+class ListNode(Node):
+    __slots__ = ("_rows",)
+
+    def scroll_to(self, y):
+        _layrs.scroll_to(self.id, None, _offset(y))
+        _layrs.flush()
 
     def scroll_to_index(self, index):
-        self.scroll_to(y=max(0, index) * self.row_height)
+        _layrs.list_scroll_to_index(self.id, max(0, int(index)))
+        _layrs.flush()
 
     @property
     def visible(self):
-        return sorted(self._list.rendered)
+        return sorted(self._rows.built)
 
 
-class _Window:
-    def __init__(self, area, row, row_height, overscan, with_index):
+class _Rows:
+    def __init__(self, area, row, key, with_index):
         self.area = area
         self.row = row
-        self.row_height = row_height
-        self.overscan = overscan
+        self.key = key
         self.with_index = with_index
         self.items = []
-        self.rendered = {}
-        self.view = (0.0, INITIAL_VIEWPORT)
-        self.spacers = []
-        self.heights = [None, None]
+        self.built = {}
 
-    def set_spacer(self, which, height):
-        if self.heights[which] != height:
-            self.heights[which] = height
-            _layrs.set_style(self.spacers[which].id, [{"h": height, "shrink": 0}])
+    def key_of(self, item, index):
+        return self.key(item, index)
 
-    def clear(self):
-        for node in self.rendered.values():
-            node.remove()
-        self.rendered.clear()
+    def build(self, i):
+        item = self.items[i]
+        wrapper = _create("box", direction="column")
+        _layrs.list_slot(self.area.id, wrapper.id, i)
+        self.built[i] = (wrapper, self.key_of(item, i), item)
+        with wrapper:
+            untracked(self.row, item, i) if self.with_index else untracked(self.row, item)
 
-    def refresh(self):
-        rh, n = self.row_height, len(self.items)
-        y, h = self.view
-        start = min(n, max(0, int(y // rh) - self.overscan))
-        end = max(start, min(n, int((y + h) // rh) + 1 + self.overscan))
-        for i in [i for i in self.rendered if not start <= i < end]:
-            self.rendered.pop(i).remove()
-        self.set_spacer(0, start * rh)
-        self.set_spacer(1, (n - end) * rh)
+    def show(self, start, end):
+        end = min(end, len(self.items))
+        for i in [i for i in self.built if not start <= i < end]:
+            self.built.pop(i)[0].remove()
         with self.area:
             for i in range(start, end):
-                if i in self.rendered:
-                    continue
-                at = 1 + sum(1 for j in self.rendered if j < i)
-                wrapper = _create("box", index=at, h=rh, shrink=0, direction="column")
-                self.rendered[i] = wrapper
-                with wrapper:
-                    item = self.items[i]
-                    untracked(self.row, item, i) if self.with_index else untracked(self.row, item)
+                if i not in self.built:
+                    self.build(i)
+
+    def load(self, items):
+        self.items = items
+        first = {}
+        if self.built:
+            lo = max(0, min(self.built) - REUSE_WINDOW)
+            hi = min(len(items), max(self.built) + 1 + REUSE_WINDOW)
+            for i in range(lo, hi):
+                k = self.key_of(items[i], i)
+                if k is not NO_KEY:
+                    first.setdefault(k, i)
+        built, kept = {}, []
+        for i, (node, k, item) in sorted(self.built.items()):
+            j = first.get(k) if k is not NO_KEY else None
+            reusable = (j is not None and j not in built and _same(items[j], item)
+                        and (not self.with_index or j == i))
+            if reusable:
+                built[j] = (node, k, items[j])
+                kept.append((node.id, j))
+            else:
+                node.remove()
+        self.built = built
+        _layrs.list_reset(self.area.id, len(items), kept)
 
 
-def list_view(items, row, *, row_height=40, overscan=4, on_scroll=None, style=None, **props):
+def _key_function(key):
+    if key is None:
+        return _default_key
+    if not callable(key):
+        raise TypeError("key= debe ser una función que reciba un elemento y devuelva su clave")
+    return lambda item, index: key(item)
+
+
+def list_view(items, row, *, key=None, gap=0, estimate=None, overscan=200, on_scroll=None, style=None, **props):
     if not callable(row):
         raise TypeError("row= debe ser una función que construya una fila")
-    if row_height <= 0:
-        raise ValueError("row_height debe ser mayor que 0")
-    if "gap" in props or "gap_y" in props:
-        raise ValueError("ly.list no admite gap: las filas miden row_height exacto, deja el espacio dentro de cada fila")
+    if estimate is not None and estimate <= 0:
+        raise ValueError("estimate debe ser mayor que 0")
+    if gap < 0 or overscan < 0:
+        raise ValueError("gap y overscan no pueden ser negativos")
     on_scroll = _handler("on_scroll", on_scroll)
-    window = None
+    rows = None
 
-    def moved(info):
-        window.view = (info.y, info.height)
-        window.refresh()
+    def on_range(span):
+        rows.show(*span)
+
+    def scrolled(info):
         if on_scroll is not None:
-            on_scroll(info)
+            on_scroll(ScrollInfo(*info))
 
-    area = _scroll(ListNode, "y", style, moved, props)
-    area.row_height = row_height
-    _layrs.watch_scroll(area.id)
-    window = _Window(area, row, row_height, overscan, _takes_index(row))
-    area._list = window
-    with area:
-        top = _create("box", h=0, shrink=0)
-        bottom = _create("box", h=0, shrink=0)
-    window.spacers = [top, bottom]
+    area = _create("list", style=style, cls=ListNode,
+                   events={"range": on_range, "scroll": scrolled}, **props)
+    rows = _Rows(area, row, _key_function(key), _takes_index(row))
+    area._rows = rows
+    _layrs.list_config(area.id, 0, float(gap), None if estimate is None else float(estimate), float(overscan))
+    first = [True]
 
     def load(value):
-        window.items = [] if value is None else list(value)
-        window.clear()
-        window.refresh()
+        rows.load([] if value is None else list(value))
+        if first[0]:
+            first[0] = False
+            from .app import _app
+            guess = estimate or FIRST_GUESS
+            rows.show(0, math.ceil(_app["size"][1] / guess) + 1)
 
     if is_reactive(items):
         area._effects.append(Effect(lambda: untracked(load, read(items))))

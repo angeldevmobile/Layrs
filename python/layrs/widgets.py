@@ -92,7 +92,7 @@ def _handler(name, fn):
 
 
 def _create(kind, *, node_id=None, text=None, effects=None, events=None, content=None, style=None,
-            on_click=None, disabled=None, index=None, **props):
+            on_click=None, disabled=None, index=None, cls=None, **props):
     node_id = node_id or _layrs.new_id()
     effects = effects if effects is not None else []
     base = as_dicts(style)
@@ -117,7 +117,7 @@ def _create(kind, *, node_id=None, text=None, effects=None, events=None, content
     events = {k: v for k, v in {**(events or {}), "click": _handler("on_click", on_click)}.items() if v}
     if events:
         handlers[node_id] = events
-    return Node(node_id, effects)
+    return (cls or Node)(node_id, effects)
 
 
 def box(**props):

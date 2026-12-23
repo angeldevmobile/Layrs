@@ -21,6 +21,7 @@ pub enum Kind {
     Button,
     Input,
     Scroll,
+    List,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -51,6 +52,7 @@ pub struct Node {
     pub text_layout: Option<TextLayout>,
     pub edit: Option<Box<Edit>>,
     pub scroller: Option<Scroller>,
+    pub list: Option<Box<crate::vlist::VList>>,
     pub(crate) layout_node: taffy::NodeId,
 }
 
@@ -105,6 +107,10 @@ pub enum Command {
     SetScrollAxes { id: NodeId, x: bool, y: bool },
     ScrollTo { id: NodeId, x: Option<f32>, y: Option<f32> },
     WatchScroll { id: NodeId },
+    ListConfig { id: NodeId, count: usize, gap: f32, estimate: Option<f32>, overscan: f32 },
+    ListReset { id: NodeId, count: usize, kept: Vec<(NodeId, usize)> },
+    ListSlot { id: NodeId, node: NodeId, index: usize },
+    ListScrollToIndex { id: NodeId, index: usize },
     Remove { id: NodeId },
     Theme(Value),
 }
@@ -117,4 +123,5 @@ pub enum Event {
     Focus(NodeId),
     Blur(NodeId),
     Scroll(NodeId, [f32; 4]),
+    ListRange(NodeId, usize, usize),
 }

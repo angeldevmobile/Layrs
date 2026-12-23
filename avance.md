@@ -44,14 +44,20 @@
 
 ### Hecho: `ly.list` virtualizada
 
-- API: `ly.list(items, row=fn(item) o fn(item, i), row_height=40, overscan=4, on_scroll=fn(info), **estilos)`. `items` puede ser una lista, una señal o una función. Devuelve un nodo con `scroll_to(...)`, `scroll_to_index(i)` y `visible` (índices construidos).
-- Solo se construyen las filas visibles más un margen. Con 1 000 000 de filas se crean unas 25.
-- Sin huecos al arrastrar la barra: Rust espera la respuesta de Python antes de pintar (máximo 32 ms).
-- `ly.scroll(on_scroll=fn(info))` con `info.x`, `info.y`, `info.width`, `info.height`. `ly.untracked(fn)`.
-- Arreglo general: `Node.remove()` ahora libera los efectos de todos los nodos que creó dentro (antes quedaban vivos).
-- El despachador agrupa los eventos pendientes y descarta los `scroll` repetidos.
-- Ejemplo `examples/04_lista.py` (1 000 000 de commits, saltar a una fila, seleccionar), verificado en una ventana real: 0 capturas en blanco de 23 durante un arrastre rápido.
-- Tests: 28 en Rust y 20 en Python.
+- API: `ly.list(items, row=fn(item) o fn(item, i), key=fn(item), gap=0, estimate=None, overscan=200, on_scroll=fn(info), **estilos)`. `items` puede ser una lista, una señal o una función. Devuelve un nodo con `scroll_to(y=...)`, `scroll_to_index(i)` y `visible`.
+- Filas de cualquier alto, que pueden cambiar; `gap` entre filas.
+- Al cambiar `items`, las filas se reutilizan por clave y lo que se está viendo no salta (por ejemplo, al agregar elementos arriba).
+- Sin pérdida de precisión: la posición es un ancla (fila + px) y las cuentas grandes van en `f64`. Probado con 50 millones de filas.
+- La virtualización vive en Rust (medición, posiciones, rango visible); Python solo construye las filas que Rust pide.
+- Sin huecos al arrastrar la barra: Rust espera la respuesta de Python antes de pintar.
+- `ly.scroll(on_scroll=fn(info))`, `ly.untracked(fn)` y `Node.remove()` libera los efectos de todo lo que creó dentro.
+- Ejemplo `examples/04_lista.py` (1 000 000 de commits de alto variable, saltar a una fila, agregar arriba), verificado en una ventana real.
+
+### Hecho: valores configurables
+
+- Estilos por widget: `placeholder_color`, `selection_color`, `caret_color`, `scrollbar` (`hover`, `always`, `never`), `scrollbar_color`, `scrollbar_size`.
+- Tema: `scrollbar={...}`, `scroll_step`, `input_width`, `caret_blink`, `double_click`, `placeholder_color`, `selection_color`. El parpadeo y el doble clic se leen de Windows si no se configuran.
+- `ly.input(password="*")`, `ly.app(reply_wait=32)`.
 
 ## Fallos corregidos
 
@@ -75,7 +81,8 @@
 - Faltan `ly.switch` con `keep_alive` y `ly.spinner`.
 - `ly.input`: falta deshacer/rehacer (Ctrl+Z), IME (chino, japonés…), texto multilínea (`ly.textarea`) y alineación distinta de la izquierda.
 - `ly.scroll`: falta el desplazamiento suave (animado), el evento `on_scroll`, las teclas (RePág, AvPág, flechas) y que la barra se desvanezca en lugar de desaparecer de golpe.
-- `ly.list`: solo filas de alto fijo (falta alto variable), al cambiar `items` se reconstruyen todas las filas visibles (falta reutilizar por clave), falta navegar con el teclado. Más allá de ~67 millones de px de contenido las posiciones `f32` pierden precisión.
+- `ly.list`: falta navegar con el teclado. Una fila que se mueve más de 1000 posiciones al cambiar `items` se reconstruye en vez de reutilizarse.
+- En macOS y Linux el parpadeo del cursor y el tiempo de doble clic todavía no se leen del sistema (se usan 530 y 500 ms).
 - `_layrs.pdb` (5,5 MB) quedó en el historial de git por error. Ya está ignorado, pero solo desaparece del todo si se reescribe el historial.
 - Los cambios se suben directo a `main`. Hay que decidir si se trabaja con ramas.
 

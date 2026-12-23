@@ -16,15 +16,16 @@ def app(title="Layrs", size=(800, 600), reply_wait=32):
     return register
 
 
-WITH_PAYLOAD = {"change", "scroll"}
+WITH_PAYLOAD = {"change", "scroll", "range"}
+LATEST_ONLY = {"scroll", "range"}
 
 
 def _batch(first):
     batch = [first]
     while (event := _layrs.next_event(0)) is not None:
         batch.append(event)
-    latest = {event[1]: i for i, event in enumerate(batch) if event[0] == "scroll"}
-    return [e for i, e in enumerate(batch) if e[0] != "scroll" or latest[e[1]] == i]
+    latest = {(e[0], e[1]): i for i, e in enumerate(batch) if e[0] in LATEST_ONLY}
+    return [e for i, e in enumerate(batch) if e[0] not in LATEST_ONLY or latest[(e[0], e[1])] == i]
 
 
 def _dispatch():

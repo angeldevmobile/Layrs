@@ -333,3 +333,132 @@ fn scroll_reports_offset_and_viewport_once_per_change() {
     ui.layout();
     assert!(scrolls(ui.take_events()).is_empty());
 }
+
+struct FakeList {
+    id: u64,
+    rows: std::collections::BTreeMap<usize, u64>,
+}
+
+impl FakeList {
+    fn new(ui: &mut Ui, count: usize, gap: f32, estimate: Option<f32>) -> Self {
+        Self::with_overscan(ui, count, gap, estimate, 0.0)
+    }
+
+    fn with_overscan(ui: &mut Ui, count: usize, gap: f32, estimate: Option<f32>, overscan: f32) -> Self {
+        let id = create(ui, ROOT, Kind::List, decl(&[("h", 300.0.into()), ("w", 200.0.into())]), None, false);
+        ui.apply(Command::ListConfig { id, count, gap, estimate, overscan });
+        FakeList { id, rows: Default::default() }
+    }
+
+    fn serve(&mut self, ui: &mut Ui, height: impl Fn(usize) -> f32) {
+        for _ in 0..10 {
+            ui.layout();
+            let ranges: Vec<_> = ui.take_events().into_iter().filter_map(|e| match e {
+                Event::ListRange(id, s, e) if id == self.id => Some((s, e)),
+                _ => None,
+            }).collect();
+            let Some(&(start, end)) = ranges.last() else { return };
+            let stale: Vec<_> = self.rows.keys().copied().filter(|i| *i < start || *i >= end).collect();
+            for i in stale {
+                ui.apply(Command::Remove { id: self.rows.remove(&i).unwrap() });
+            }
+            for i in start..end {
+                if !self.rows.contains_key(&i) {
+                    let row = create(ui, self.id, Kind::Box, decl(&[("h", (height(i) as f64).into())]), None, false);
+                    ui.apply(Command::ListSlot { id: self.id, node: row, index: i });
+                    self.rows.insert(i, row);
+                }
+            }
+        }
+        panic!("the list range did not settle");
+    }
+
+    fn y(&self, ui: &Ui, i: usize) -> f32 {
+        ui.node(self.rows[&i]).unwrap().rect.y
+    }
+}
+
+#[test]
+fn list_measures_variable_heights_with_gap() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 400.0);
+    let mut list = FakeList::new(&mut ui, 1000, 4.0, None);
+    let height = |i: usize| if i.is_multiple_of(2) { 30.0 } else { 70.0 };
+    list.serve(&mut ui, height);
+    assert_eq!(list.y(&ui, 0), 0.0);
+    assert_eq!(list.y(&ui, 1), 34.0);
+    assert_eq!(list.y(&ui, 2), 108.0);
+    assert_eq!(*list.rows.keys().last().unwrap(), 5, "only rows touching the 300px viewport are built");
+    ui.pointer_moved(50.0, 50.0);
+    ui.scroll_by(0.0, 108.0);
+    list.serve(&mut ui, height);
+    assert_eq!(list.y(&ui, 2), 0.0);
+    assert!(!list.rows.contains_key(&0));
+    let late = list.rows.keys().last().copied().unwrap();
+    assert_eq!(ui.node(list.rows[&late]).unwrap().rect.w, 200.0, "rows built later also fill the width");
+    let sc = ui.node(list.id).unwrap().scroller.unwrap();
+    assert!(sc.content[1] > 50_000.0 && sc.content[1] < 52_000.0, "{}", sc.content[1]);
+}
+
+#[test]
+fn list_keeps_precision_with_huge_content() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 400.0);
+    let mut list = FakeList::new(&mut ui, 50_000_000, 0.0, Some(37.0));
+    list.serve(&mut ui, |_| 37.0);
+    ui.apply(Command::ListScrollToIndex { id: list.id, index: 40_000_000 });
+    list.serve(&mut ui, |_| 37.0);
+    assert_eq!(list.y(&ui, 40_000_000), 0.0);
+    ui.pointer_moved(50.0, 50.0);
+    ui.scroll_by(0.0, 1.5);
+    list.serve(&mut ui, |_| 37.0);
+    assert_eq!(list.y(&ui, 40_000_000), -1.5);
+    assert_eq!(list.y(&ui, 40_000_001), 35.5);
+}
+
+#[test]
+fn list_anchors_when_rows_above_change_height() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 400.0);
+    let mut list = FakeList::with_overscan(&mut ui, 100, 0.0, Some(50.0), 120.0);
+    list.serve(&mut ui, |_| 50.0);
+    ui.apply(Command::ListScrollToIndex { id: list.id, index: 20 });
+    list.serve(&mut ui, |_| 50.0);
+    assert!(list.rows.contains_key(&18), "row 18 is built as overscan above the viewport");
+    assert_eq!(list.y(&ui, 20), 0.0);
+    ui.apply(Command::SetDecl { id: list.rows[&18], decl: decl(&[("h", 200.0.into())]) });
+    list.serve(&mut ui, |_| 50.0);
+    assert_eq!(list.y(&ui, 20), 0.0, "what is on screen does not jump");
+    assert_eq!(list.y(&ui, 18), -250.0);
+}
+
+#[test]
+fn list_reset_keeps_rows_and_follows_the_anchor_row() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 400.0);
+    let mut list = FakeList::new(&mut ui, 100, 0.0, Some(40.0));
+    list.serve(&mut ui, |_| 40.0);
+    ui.apply(Command::ListScrollToIndex { id: list.id, index: 10 });
+    list.serve(&mut ui, |_| 40.0);
+    let row10 = list.rows[&10];
+    let kept: Vec<(u64, usize)> = list.rows.iter().map(|(i, n)| (*n, i + 5)).collect();
+    ui.apply(Command::ListReset { id: list.id, count: 105, kept });
+    list.rows = list.rows.iter().map(|(i, n)| (i + 5, *n)).collect();
+    list.serve(&mut ui, |_| 40.0);
+    assert_eq!(list.rows[&15], row10);
+    assert_eq!(list.y(&ui, 15), 0.0, "the row that was at the top stays at the top");
+}
+
+#[test]
+fn list_scroll_to_end_stays_pinned_when_items_grow() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 400.0);
+    let mut list = FakeList::new(&mut ui, 50, 0.0, Some(40.0));
+    list.serve(&mut ui, |_| 40.0);
+    ui.apply(Command::ScrollTo { id: list.id, x: None, y: Some(f32::INFINITY) });
+    list.serve(&mut ui, |_| 40.0);
+    let kept: Vec<(u64, usize)> = list.rows.iter().map(|(i, n)| (*n, *i)).collect();
+    ui.apply(Command::ListReset { id: list.id, count: 60, kept });
+    list.serve(&mut ui, |_| 40.0);
+    assert_eq!(list.y(&ui, 59), 260.0);
+}

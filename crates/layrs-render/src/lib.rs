@@ -58,7 +58,7 @@ fn ink_bounds(node: &Node) -> Rect {
 }
 
 fn outside(node: &Node, view: Rect) -> bool {
-    if node.style.scale != 1.0 || !node.children.is_empty() && !node.style.clip && node.kind != Kind::Scroll {
+    if node.style.scale != 1.0 || !node.children.is_empty() && !node.style.clip && node.scroller.is_none() {
         return false;
     }
     let r = ink_bounds(node);
@@ -94,7 +94,7 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Fra
     }
     paint_borders(scene, t, rect, s.radius, &s.borders);
 
-    let clip = s.clip || node.kind == Kind::Scroll;
+    let clip = s.clip || node.scroller.is_some();
     if clip {
         scene.push_clip_layer(Fill::NonZero, t, &shape);
     }
@@ -117,7 +117,7 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Fra
     for child in &node.children {
         paint_node(ui, *child, scene, t, child_frame);
     }
-    if node.kind == Kind::Scroll {
+    if node.scroller.is_some() {
         paint_scrollbars(ui, id, node, scene, t);
     }
     if clip {

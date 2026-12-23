@@ -62,7 +62,7 @@ pub fn taffy_style(kind: Kind, s: &Resolved) -> Style {
     let [mt, mr, mb, ml] = s.margin;
     let [bt, br, bb, bl] = s.borders.map(|e| LengthPercentage::length(e.width));
     let overflow = match (kind, s.clip) {
-        (Kind::Scroll, _) => Overflow::Scroll,
+        (Kind::Scroll | Kind::List, _) => Overflow::Scroll,
         (_, true) => Overflow::Clip,
         (_, false) => Overflow::Visible,
     };

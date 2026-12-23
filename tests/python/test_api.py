@@ -115,30 +115,45 @@ def test_scroll_splits_props_between_viewport_and_content():
         ly.scroll(axis="z")
 
 
-def _scroll_event(node, y, height=200.0):
+def _range(node, start, end):
     from layrs.widgets import handlers
 
-    handlers[node.id]["scroll"]((0.0, y, 300.0, height))
+    handlers[node.id]["range"]((start, end))
 
 
-def test_list_renders_only_visible_rows():
+def test_list_builds_only_the_requested_range():
     built = []
-    lst = ly.list(range(100_000), row=lambda item, i: built.append(i) or ly.text(f"fila {item}"),
-                  row_height=40, overscan=2, h=200)
-    assert lst.visible == list(range(0, 33))
-    _scroll_event(lst, 0.0)
-    assert lst.visible == list(range(0, 8))
-    _scroll_event(lst, 40_000.0)
+    lst = ly.list(range(1_000_000), row=lambda item, i: built.append(i) or ly.text(f"fila {item}"), h=200)
+    first = lst.visible
+    assert first and first[0] == 0 and len(first) < 40
+    _range(lst, 998, 1008)
     assert lst.visible == list(range(998, 1008))
-    assert lst._list.heights == [998 * 40, (100_000 - 1008) * 40]
-    assert len(built) == 33 + 10
-    _scroll_event(lst, 40_040.0)
+    _range(lst, 999, 1009)
     assert lst.visible == list(range(999, 1009))
-    assert len(built) == 44
+    assert built.count(1000) == 1, "rows still in range are not rebuilt"
     _layrs.flush()
 
 
-def test_list_follows_items_signal_and_disposes_rows():
+def test_list_reuses_rows_by_key_when_items_change():
+    items = ly.state([{"id": i, "name": f"n{i}"} for i in range(5)])
+    built = []
+
+    def row(item):
+        built.append(item["id"])
+        ly.text(item["name"])
+
+    lst = ly.list(items, row=row, key=lambda it: it["id"], h=200)
+    _range(lst, 0, 5)
+    assert built == [0, 1, 2, 3, 4]
+    data = items.peek()
+    items.set([{"id": 9, "name": "nuevo"}] + data[:2] + [{"id": 2, "name": "cambiado"}] + data[3:])
+    assert lst.visible == [1, 2, 4, 5], "rows 0, 1, 3, 4 are kept and moved one place down"
+    _range(lst, 0, 6)
+    assert built == [0, 1, 2, 3, 4, 9, 2], "only the new item and the changed one are built"
+    _layrs.flush()
+
+
+def test_list_disposes_rows_that_leave():
     items = ly.state(["a", "b", "c"])
     label = ly.state("x")
     rows = []
@@ -146,10 +161,11 @@ def test_list_follows_items_signal_and_disposes_rows():
     def row(item):
         rows.append(ly.text(lambda: f"{item}{label()}"))
 
-    lst = ly.list(items, row=row, row_height=30, h=90)
+    lst = ly.list(items, row=row, h=90)
+    _range(lst, 0, 3)
     first = rows[:3]
-    assert all(len(r._effects) == 1 for r in first)
     items.set(["d", "e"])
+    _range(lst, 0, 2)
     assert lst.visible == [0, 1]
     assert all(not r._effects[0].deps for r in first), "removed rows release their effects"
     label.set("y")
@@ -158,10 +174,14 @@ def test_list_follows_items_signal_and_disposes_rows():
 
 
 def test_list_validates_arguments():
-    with pytest.raises(ValueError, match="gap"):
-        ly.list([], row=ly.text, gap=4)
+    with pytest.raises(ValueError, match="estimate"):
+        ly.list([], row=ly.text, estimate=0)
     with pytest.raises(TypeError, match="row"):
         ly.list([], row=None)
+    with pytest.raises(TypeError, match="key"):
+        ly.list([], row=ly.text, key="id")
+    ly.list(["a"], row=ly.text, gap=8, estimate=32, overscan=400)
+    _layrs.flush()
 
 
 def test_removing_a_node_disposes_nested_effects():
@@ -178,10 +198,11 @@ def test_dispatch_keeps_only_latest_scroll_per_node(monkeypatch):
     import sys
 
     app = sys.modules["layrs.app"]
-    pending = [("scroll", 1, (0, 10, 0, 0)), ("click", 2, None), ("scroll", 1, (0, 30, 0, 0)), ("scroll", 3, (0, 5, 0, 0))]
+    pending = [("scroll", 1, (0, 10, 0, 0)), ("click", 2, None), ("range", 1, (0, 9)), ("scroll", 1, (0, 30, 0, 0)),
+               ("scroll", 3, (0, 5, 0, 0)), ("range", 1, (2, 12))]
     monkeypatch.setattr(app._layrs, "next_event", lambda timeout=None: pending.pop(0) if pending else None)
     batch = app._batch(("scroll", 1, (0, 0, 0, 0)))
-    assert batch == [("click", 2, None), ("scroll", 1, (0, 30, 0, 0)), ("scroll", 3, (0, 5, 0, 0))]
+    assert batch == [("click", 2, None), ("scroll", 1, (0, 30, 0, 0)), ("scroll", 3, (0, 5, 0, 0)), ("range", 1, (2, 12))]
 
 
 def test_configurable_styles_and_theme():

@@ -106,7 +106,25 @@ impl Ui {
         true
     }
 
-    fn reposition(&mut self) {
+    fn shift(&mut self, id: NodeId, axis: usize, delta: f32) -> bool {
+        if delta == 0.0 {
+            return false;
+        }
+        if axis == 1 && self.node(id).is_some_and(|n| n.list.is_some()) {
+            return self.list_shift(id, delta);
+        }
+        let Some(sc) = self.node(id).and_then(|n| n.scroller) else { return false };
+        self.set_offset(id, axis, sc.offset[axis] + delta)
+    }
+
+    fn set_absolute(&mut self, id: NodeId, axis: usize, value: f32) -> bool {
+        if axis == 1 && self.node(id).is_some_and(|n| n.list.is_some()) {
+            return self.list_set(id, value as f64);
+        }
+        self.set_offset(id, axis, value)
+    }
+
+    pub(crate) fn reposition(&mut self) {
         self.place(ROOT, 0.0, 0.0);
         if let Some((x, y)) = self.pointer {
             self.update_hover(x, y);
@@ -124,8 +142,7 @@ impl Ui {
             self.node(*id).and_then(|n| n.scroller).is_some_and(|sc| wants(&sc, 0, dx) || wants(&sc, 1, dy))
         });
         let Some(id) = target else { return false };
-        let offset = self.node(id).unwrap().scroller.unwrap().offset;
-        let moved = self.set_offset(id, 0, offset[0] + dx) | self.set_offset(id, 1, offset[1] + dy);
+        let moved = self.shift(id, 0, dx) | self.shift(id, 1, dy);
         if moved {
             self.reposition();
         }
@@ -139,8 +156,8 @@ impl Ui {
         let mut moved = false;
         for (axis, v) in [(0, x), (1, y)] {
             if let Some(v) = v {
-                moved |= self.set_offset(id, axis, v);
-                if let Some(sc) = self.node_mut(id).and_then(|n| n.scroller.as_mut()) {
+                moved |= self.set_absolute(id, axis, v);
+                if let Some(sc) = self.node_mut(id).filter(|n| n.list.is_none()).and_then(|n| n.scroller.as_mut()) {
                     sc.pinned[axis] = v >= sc.max(axis) && sc.axes[axis];
                 }
             }
@@ -169,7 +186,7 @@ impl Ui {
                     0.0
                 };
                 if delta != 0.0 {
-                    moved |= self.set_offset(ancestor, axis, sc.offset[axis] + delta);
+                    moved |= self.shift(ancestor, axis, delta);
                 }
             }
             if moved {
@@ -194,8 +211,7 @@ impl Ui {
                 } else {
                     let sc = node.scroller.unwrap();
                     let page = along(sc.viewport, axis).1 * PAGE;
-                    let value = sc.offset[axis] + if p < t0 { -page } else { page };
-                    if self.set_offset(id, axis, value) {
+                    if self.shift(id, axis, if p < t0 { -page } else { page }) {
                         self.reposition();
                     }
                 }
@@ -216,7 +232,7 @@ impl Ui {
         let p = if axis == 0 { x } else { y };
         let max = node.scroller.unwrap().max(axis);
         let value = if room > 0.0 { (p - grab - start) / room * max } else { 0.0 };
-        if self.set_offset(id, axis, value) {
+        if self.set_absolute(id, axis, value) {
             self.reposition();
         }
         true
