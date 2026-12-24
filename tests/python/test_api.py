@@ -131,6 +131,8 @@ def test_list_builds_only_the_requested_range():
     _range(lst, 999, 1009)
     assert lst.visible == list(range(999, 1009))
     assert built.count(1000) == 1, "rows still in range are not rebuilt"
+    lst._rows.show(5000, 5010, 1000)
+    assert lst.visible == [1000] + list(range(5000, 5010)), "the focused row is kept out of range"
     _layrs.flush()
 
 

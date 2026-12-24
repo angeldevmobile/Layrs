@@ -78,7 +78,7 @@ pub struct VList {
     pub pinned_end: bool,
     pub rows: BTreeMap<usize, NodeId>,
     pub slots: HashMap<NodeId, usize>,
-    pub range: Option<(usize, usize)>,
+    pub range: Option<(usize, usize, Option<usize>)>,
     pub viewport: Rect,
     pub last_focus: Option<usize>,
 }
@@ -241,6 +241,7 @@ impl Ui {
         };
         let rows: Vec<(usize, NodeId)> = node.list.as_ref().unwrap().rows.iter().map(|(i, n)| (*i, *n)).collect();
         let input_width = self.theme.input_width;
+        let focused = self.focus.node.and_then(|f| self.list_row(f)).filter(|(l, _)| *l == id).map(|(_, i)| i);
 
         let mut measured = Vec::with_capacity(rows.len());
         for &(index, row) in &rows {
@@ -285,7 +286,8 @@ impl Ui {
                 (row, y as f32)
             })
             .collect();
-        let range = list.wanted_range();
+        let (start, end) = list.wanted_range();
+        let range = (start, end, focused.filter(|i| *i < start || *i >= end));
         let new_range = list.range != Some(range);
         list.range = Some(range);
         let total = list.total();
@@ -301,7 +303,7 @@ impl Ui {
         }
         if new_range {
             self.awaiting_reply = true;
-            self.events.push(Event::ListRange(id, range.0, range.1));
+            self.events.push(Event::ListRange(id, range.0, range.1, range.2));
         }
         for (row, y) in placements {
             self.place(row, viewport.x, y);

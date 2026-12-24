@@ -355,11 +355,11 @@ impl FakeList {
         for _ in 0..10 {
             ui.layout();
             let ranges: Vec<_> = ui.take_events().into_iter().filter_map(|e| match e {
-                Event::ListRange(id, s, e) if id == self.id => Some((s, e)),
+                Event::ListRange(id, s, e, keep) if id == self.id => Some((s, e, keep)),
                 _ => None,
             }).collect();
-            let Some(&(start, end)) = ranges.last() else { return };
-            let stale: Vec<_> = self.rows.keys().copied().filter(|i| *i < start || *i >= end).collect();
+            let Some(&(start, end, keep)) = ranges.last() else { return };
+            let stale: Vec<_> = self.rows.keys().copied().filter(|i| (*i < start || *i >= end) && Some(*i) != keep).collect();
             for i in stale {
                 ui.apply(Command::Remove { id: self.rows.remove(&i).unwrap() });
             }
@@ -889,4 +889,33 @@ fn list_focus_reveals_rows_of_variable_height() {
         let i = list.rows.iter().find(|(_, n)| **n == f).map(|(i, _)| *i);
         assert!(r.y >= 0.0 && r.y + r.h <= 300.01, "{key:?}: fila {i:?} en {r:?}");
     }
+}
+
+#[test]
+fn the_focused_row_survives_scrolling_away() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 400.0);
+    let mut clip = FakeClipboard::default();
+    let none = Mods::default();
+    let mut list = FakeList::new(&mut ui, 10_000, 0.0, Some(40.0));
+    list.clickable = Some(|_| true);
+    list.serve(&mut ui, |_| 40.0);
+    ui.key_down(Key::Tab, none, &mut clip);
+    ui.key_down(Key::Down, none, &mut clip);
+    let row = list.rows[&1];
+    assert_eq!(ui.focused(), Some(row));
+
+    ui.apply(Command::ScrollTo { id: list.id, x: None, y: Some(200_000.0) });
+    list.serve(&mut ui, |_| 40.0);
+    assert_eq!(list.rows.get(&1), Some(&row), "la fila con foco no se destruye");
+    assert_eq!(ui.focused(), Some(row));
+    assert!(list.rows.contains_key(&5000));
+
+    ui.key_down(Key::Down, none, &mut clip);
+    list.serve(&mut ui, |_| 40.0);
+    assert_eq!(ui.focused(), Some(list.rows[&2]), "la siguiente flecha vuelve a la lista desde la fila con foco");
+    assert_eq!(list.y(&ui, 2), 0.0);
+    ui.apply(Command::ScrollTo { id: list.id, x: None, y: Some(200_000.0) });
+    list.serve(&mut ui, |_| 40.0);
+    assert!(!list.rows.contains_key(&1), "la fila que perdió el foco ya se puede destruir");
 }

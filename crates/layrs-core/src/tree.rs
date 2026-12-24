@@ -130,5 +130,5 @@ pub enum Event {
     Focus(NodeId),
     Blur(NodeId),
     Scroll(NodeId, [f32; 4]),
-    ListRange(NodeId, usize, usize),
+    ListRange(NodeId, usize, usize, Option<usize>),
 }

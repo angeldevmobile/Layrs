@@ -131,9 +131,18 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Fra
         if v.ring.dashed {
             stroke = stroke.with_dashes(0.0, [w * 3.0, w * 2.0]);
         }
-        let grow = v.ring_offset as f64 + w / 2.0;
-        let radius = v.radius.map(|r| if r > 0.0 { r } else { -grow as f32 });
-        scene.stroke(&stroke, t, peniko_color(v.ring.color), None, &rounded(rect, radius, -grow));
+        let grow = v.ring_offset + v.ring.width / 2.0;
+        let half = v.ring.width / 2.0;
+        let view = frame.view;
+        let x0 = (rect.x - grow).max(view.x + half);
+        let y0 = (rect.y - grow).max(view.y + half);
+        let x1 = (rect.x + rect.w + grow).min(view.x + view.w - half);
+        let y1 = (rect.y + rect.h + grow).min(view.y + view.h - half);
+        if x1 > x0 && y1 > y0 {
+            let radius = v.radius.map(|r| if r > 0.0 { r + grow } else { 0.0 });
+            let ring = Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+            scene.stroke(&stroke, t, peniko_color(v.ring.color), None, &rounded(ring, radius, 0.0));
+        }
     }
     if faded {
         scene.pop_layer();

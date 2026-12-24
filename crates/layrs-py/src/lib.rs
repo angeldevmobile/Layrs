@@ -227,8 +227,8 @@ fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<PyEvent> {
         Outgoing::Event(Event::Change(id, text)) => {
             Some(("change", Some(id), Some(PyString::new(py, &text).into_any().unbind())))
         }
-        Outgoing::Event(Event::ListRange(id, start, end)) => {
-            let range = PyTuple::new(py, [start, end]).ok()?;
+        Outgoing::Event(Event::ListRange(id, start, end, keep)) => {
+            let range = PyTuple::new(py, [Some(start), Some(end), keep]).ok()?;
             Some(("range", Some(id), Some(range.into_any().unbind())))
         }
         Outgoing::Event(Event::Scroll(id, [x, y, w, h])) => {

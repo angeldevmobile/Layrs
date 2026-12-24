@@ -72,9 +72,9 @@ class _Rows:
         with wrapper:
             untracked(self.row, item, i) if self.with_index else untracked(self.row, item)
 
-    def show(self, start, end):
+    def show(self, start, end, keep=None):
         end = min(end, len(self.items))
-        for i in [i for i in self.built if not start <= i < end]:
+        for i in [i for i in self.built if not start <= i < end and i != keep]:
             self.built.pop(i)[0].remove()
         with self.area:
             for i in range(start, end):
