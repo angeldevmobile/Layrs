@@ -343,3 +343,12 @@ def test_any_node_takes_focus_handlers():
     with pytest.raises(TypeError, match="on_focus"):
         ly.box(on_focus="no")
     _layrs.flush()
+
+
+def test_focusable_accepts_values_and_signals():
+    ly.button("Negrita", on_click=lambda: None, focusable=False)
+    ly.box(on_click=lambda: None, focusable=True)
+    allowed = ly.state(True)
+    ly.button("Guardar", focusable=allowed)
+    allowed.set(False)
+    _layrs.flush()

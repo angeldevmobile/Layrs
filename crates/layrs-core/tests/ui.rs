@@ -919,3 +919,37 @@ fn the_focused_row_survives_scrolling_away() {
     list.serve(&mut ui, |_| 40.0);
     assert!(!list.rows.contains_key(&1), "la fila que perdió el foco ya se puede destruir");
 }
+
+#[test]
+fn unfocusable_nodes_still_click_but_never_take_focus() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let mut clip = FakeClipboard::default();
+    let none = Mods::default();
+    let field = input(&mut ui, "hola");
+    let tool = create(&mut ui, ROOT, Kind::Button, Decl::default(), Some("Negrita"), true);
+    ui.apply(Command::SetFocusable { id: tool, focusable: false });
+    let save = create(&mut ui, ROOT, Kind::Button, Decl::default(), Some("Guardar"), true);
+    ui.layout();
+
+    ui.key_down(Key::Tab, none, &mut clip);
+    ui.key_down(Key::Tab, none, &mut clip);
+    assert_eq!(ui.focused(), Some(save), "Tab se salta el nodo");
+    ui.apply(Command::Focus { id: Some(field) });
+    ui.apply(Command::Focus { id: Some(tool) });
+    assert_eq!(ui.focused(), Some(field), "enfocarlo a mano no hace nada");
+    ui.take_events();
+
+    let r = ui.node(tool).unwrap().rect;
+    ui.pointer_moved(r.x + 5.0, r.y + 5.0);
+    ui.pointer_down(false);
+    ui.pointer_up();
+    assert_eq!(ui.focused(), Some(field), "un clic no le quita el foco al input");
+    assert_eq!(ui.take_events(), vec![Event::Click(tool)]);
+
+    ui.apply(Command::SetFocusable { id: save, focusable: false });
+    ui.apply(Command::Focus { id: Some(save) });
+    assert_eq!(ui.focused(), Some(field));
+    ui.apply(Command::SetFocusable { id: field, focusable: false });
+    assert_eq!(ui.focused(), None, "quitarlo con foco lo desenfoca");
+}

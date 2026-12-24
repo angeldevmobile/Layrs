@@ -88,7 +88,8 @@ impl Ui {
         let target = self.click_target(&self.hovered);
         match input {
             Some(_) => self.input_pointer_down(input, shift),
-            None => self.focus(target),
+            None if target.is_none_or(|t| self.focusable(t)) => self.focus(target),
+            None => {}
         }
         self.press_target = target;
         if let Some(id) = target {

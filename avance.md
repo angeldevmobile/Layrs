@@ -132,6 +132,13 @@
 - Tests: 2 en `layrs-core/tests` y 1 en Python.
 - La fila con foco no se destruye al salir de la vista con la rueda (el rango lleva su índice como `keep`); la siguiente flecha sigue desde ella. Test: 1 en `layrs-core/tests` y 1 caso en Python.
 
+### Hecho: `focusable=False`
+
+- Cualquier nodo acepta `focusable=` (valor o señal). Con `False` sigue recibiendo clics, pero Tab, las flechas, `Node.focus()` y el clic no le dan el foco. Un clic sobre él no le quita el foco a un input (botones de barra de herramientas).
+- `Node.focus()` sobre un nodo que no puede tener foco ya no desenfoca el actual.
+- Verificado en una ventana real: escribir, clic en un botón `focusable=False` que añade texto y seguir escribiendo; Tab lo salta.
+- Tests: 1 en `layrs-core/tests` y 1 en Python.
+
 ## Fallos corregidos
 
 - En Windows la ventana no aparecía: el primer frame ahora se pinta al iniciar.
@@ -143,15 +150,14 @@
 
 ## Dónde nos quedamos (24-12-2026)
 
-Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes.
+Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), y `focusable=False`.
 
-Estado de los tests: 36 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 32 en Python. Todos pasan.
+Estado de los tests: 37 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 33 en Python. Todos pasan.
 
 ## Siguiente
 
 Para cerrar la versión 0.3:
 
-- `focusable=False` para sacar un nodo clicable del orden de Tab.
 - Repasar qué más falta de «reactividad y estilos completos» del README y marcar la 0.3 como hecha.
 
 Nota para probar en ventana real: la pantalla está al 125 %; el script de capturas tiene que llamar a `SetProcessDPIAware` o las capturas salen cortadas.

@@ -123,8 +123,10 @@ impl Ui {
         self.focus.node
     }
 
-    fn focusable(&self, id: NodeId) -> bool {
-        self.node(id).is_some_and(|n| (n.kind == Kind::Input || n.clickable) && !n.state.disabled && !n.style.hidden)
+    pub(crate) fn focusable(&self, id: NodeId) -> bool {
+        self.node(id).is_some_and(|n| {
+            (n.kind == Kind::Input || n.clickable) && n.focusable && !n.state.disabled && !n.style.hidden
+        })
     }
 
     pub(crate) fn set_keyboard_mode(&mut self, keyboard: bool) {
@@ -144,7 +146,9 @@ impl Ui {
     }
 
     pub fn focus(&mut self, id: Option<NodeId>) {
-        let id = id.filter(|id| self.focusable(*id));
+        if id.is_some_and(|id| !self.focusable(id)) {
+            return;
+        }
         self.list_target = None;
         if id == self.focus.node {
             return;

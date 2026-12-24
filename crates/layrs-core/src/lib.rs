@@ -217,6 +217,14 @@ impl Ui {
                     node.arrows = on;
                 }
             }
+            Command::SetFocusable { id, focusable } => {
+                if let Some(node) = self.node_mut(id) {
+                    node.focusable = focusable;
+                    if !focusable && self.focused() == Some(id) {
+                        self.focus(None);
+                    }
+                }
+            }
             Command::Remove { id } => self.remove(id),
             Command::Theme(patch) => {
                 if self.theme.apply(&patch).is_ok() {
@@ -258,6 +266,7 @@ impl Ui {
             text,
             clickable,
             arrows: false,
+            focusable: true,
             state: Interaction::default(),
             style,
             rect: Rect::default(),
