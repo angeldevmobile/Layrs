@@ -121,6 +121,8 @@ fn key(event: &KeyEvent) -> Option<Key> {
             NamedKey::Tab => Key::Tab,
             NamedKey::Escape => Key::Escape,
             NamedKey::Space => Key::Space,
+            NamedKey::PageUp => Key::PageUp,
+            NamedKey::PageDown => Key::PageDown,
             _ => return None,
         },
         WinitKey::Character(text) => Key::Char(text.chars().next()?),

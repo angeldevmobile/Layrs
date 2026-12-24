@@ -26,6 +26,8 @@ pub enum Key {
     Tab,
     Escape,
     Space,
+    PageUp,
+    PageDown,
     Char(char),
 }
 
@@ -143,6 +145,7 @@ impl Ui {
 
     pub fn focus(&mut self, id: Option<NodeId>) {
         let id = id.filter(|id| self.focusable(*id));
+        self.list_target = None;
         if id == self.focus.node {
             return;
         }
@@ -172,6 +175,7 @@ impl Ui {
                 }
             }
             self.focus.node = Some(new);
+            self.remember_list_row(new);
             self.restyle(new);
             self.reveal_caret(new);
             self.scroll_into_view(new);
@@ -361,6 +365,10 @@ impl Ui {
         if node.style.hidden {
             return;
         }
+        if node.list.is_some() {
+            out.extend(self.list_entry(id));
+            return;
+        }
         if node.arrows && id != ROOT {
             let members = self.group_members(id);
             let pick = members
@@ -379,7 +387,7 @@ impl Ui {
         }
     }
 
-    fn group_members(&self, group: NodeId) -> Vec<NodeId> {
+    pub(crate) fn group_members(&self, group: NodeId) -> Vec<NodeId> {
         let mut out = Vec::new();
         if let Some(node) = self.node(group) {
             if self.focusable(group) {
@@ -458,8 +466,10 @@ impl Ui {
                     self.focus(None);
                     true
                 }
-                Key::Up | Key::Down | Key::Left | Key::Right | Key::Home | Key::End if !mods.command => {
-                    self.move_in_group(id, key)
+                Key::Up | Key::Down | Key::Left | Key::Right | Key::Home | Key::End | Key::PageUp | Key::PageDown
+                    if !mods.command =>
+                {
+                    self.move_in_group(id, key) || self.move_in_list(id, key)
                 }
                 _ => false,
             };
@@ -517,7 +527,7 @@ impl Ui {
                 }
                 _ => return false,
             },
-            Key::Char(_) | Key::Tab | Key::Space => return false,
+            Key::Char(_) | Key::Tab | Key::Space | Key::PageUp | Key::PageDown => return false,
         }
         true
     }

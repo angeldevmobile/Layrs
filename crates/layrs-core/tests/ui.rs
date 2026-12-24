@@ -337,6 +337,7 @@ fn scroll_reports_offset_and_viewport_once_per_change() {
 struct FakeList {
     id: u64,
     rows: std::collections::BTreeMap<usize, u64>,
+    clickable: Option<fn(usize) -> bool>,
 }
 
 impl FakeList {
@@ -347,7 +348,7 @@ impl FakeList {
     fn with_overscan(ui: &mut Ui, count: usize, gap: f32, estimate: Option<f32>, overscan: f32) -> Self {
         let id = create(ui, ROOT, Kind::List, decl(&[("h", 300.0.into()), ("w", 200.0.into())]), None, false);
         ui.apply(Command::ListConfig { id, count, gap, estimate, overscan });
-        FakeList { id, rows: Default::default() }
+        FakeList { id, rows: Default::default(), clickable: None }
     }
 
     fn serve(&mut self, ui: &mut Ui, height: impl Fn(usize) -> f32) {
@@ -364,7 +365,8 @@ impl FakeList {
             }
             for i in start..end {
                 if !self.rows.contains_key(&i) {
-                    let row = create(ui, self.id, Kind::Box, decl(&[("h", (height(i) as f64).into())]), None, false);
+                    let clickable = self.clickable.as_ref().is_some_and(|f| f(i));
+                    let row = create(ui, self.id, Kind::Box, decl(&[("h", (height(i) as f64).into())]), None, clickable);
                     ui.apply(Command::ListSlot { id: self.id, node: row, index: i });
                     self.rows.insert(i, row);
                 }
@@ -822,4 +824,69 @@ fn arrows_move_focus_inside_a_group_and_tab_enters_at_the_active_item() {
     ui.key_down(Key::Right, none, &mut clip);
     assert_eq!(ui.focused(), Some(items[1]), "en fila van izquierda y derecha");
     assert!(!ui.key_down(Key::Down, none, &mut clip));
+}
+
+#[test]
+fn arrows_walk_a_virtual_list_and_wait_for_rows_that_do_not_exist_yet() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 400.0);
+    let mut clip = FakeClipboard::default();
+    let none = Mods::default();
+    let mut list = FakeList::new(&mut ui, 1000, 0.0, Some(40.0));
+    list.clickable = Some(|i| i != 5);
+    list.serve(&mut ui, |_| 40.0);
+    let after = create(&mut ui, ROOT, Kind::Button, Decl::default(), Some("Después"), true);
+    ui.layout();
+
+    ui.key_down(Key::Tab, none, &mut clip);
+    assert_eq!(ui.focused(), Some(list.rows[&0]));
+    ui.key_down(Key::Down, none, &mut clip);
+    assert_eq!(ui.focused(), Some(list.rows[&1]));
+    ui.key_down(Key::Up, none, &mut clip);
+    assert!(ui.key_down(Key::Up, none, &mut clip), "arriba del todo no da la vuelta");
+    assert_eq!(ui.focused(), Some(list.rows[&0]));
+
+    ui.key_down(Key::PageDown, none, &mut clip);
+    assert_eq!(ui.focused(), Some(list.rows[&7]), "una página son 300 px");
+    ui.key_down(Key::Up, none, &mut clip);
+    ui.key_down(Key::Up, none, &mut clip);
+    assert_eq!(ui.focused(), Some(list.rows[&4]), "se salta la fila sin nada enfocable");
+
+    ui.key_down(Key::End, none, &mut clip);
+    list.serve(&mut ui, |_| 40.0);
+    assert_eq!(ui.focused(), Some(list.rows[&999]), "la última fila se enfoca cuando existe");
+    let r = ui.node(list.rows[&999]).unwrap().rect;
+    assert_eq!(r.y + r.h, 300.0, "y queda a la vista");
+
+    ui.key_down(Key::Tab, none, &mut clip);
+    assert_eq!(ui.focused(), Some(after), "Tab sale de la lista de una vez");
+    ui.key_down(Key::Tab, Mods { shift: true, ..none }, &mut clip);
+    assert_eq!(ui.focused(), Some(list.rows[&999]), "y vuelve a la última fila enfocada");
+
+    ui.key_down(Key::Home, none, &mut clip);
+    list.serve(&mut ui, |_| 40.0);
+    assert_eq!(ui.focused(), Some(list.rows[&0]));
+    assert_eq!(list.y(&ui, 0), 0.0);
+}
+
+#[test]
+fn list_focus_reveals_rows_of_variable_height() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 400.0);
+    let mut clip = FakeClipboard::default();
+    let none = Mods::default();
+    let mut list = FakeList::new(&mut ui, 100_000, 0.0, None);
+    list.clickable = Some(|_| true);
+    let h = |i: usize| if i % 5 == 0 { 90.0 } else { 52.0 };
+    list.serve(&mut ui, h);
+    ui.key_down(Key::Tab, none, &mut clip);
+    for key in [Key::Down, Key::PageDown, Key::End] {
+        ui.key_down(key, none, &mut clip);
+        list.serve(&mut ui, h);
+        ui.layout();
+        let f = ui.focused().expect("con foco");
+        let r = ui.node(f).unwrap().rect;
+        let i = list.rows.iter().find(|(_, n)| **n == f).map(|(i, _)| *i);
+        assert!(r.y >= 0.0 && r.y + r.h <= 300.01, "{key:?}: fila {i:?} en {r:?}");
+    }
 }

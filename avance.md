@@ -122,6 +122,15 @@
 - Verificado en una ventana real con `examples/05_nav.py` (barra lateral y pestañas, con el teclado).
 - Tests: 1 en `layrs-core/tests` y 1 en Python.
 
+### Hecho: flechas en `ly.list`
+
+- Con el foco en una fila: arriba/abajo van a la anterior o siguiente, RePág/AvPág (teclas nuevas) saltan una vista, Inicio/Fin van a la primera y la última. Se saltan las filas sin nada enfocable. Sin vuelta al final.
+- Si la fila destino todavía no existe (por ejemplo, Fin en un millón de filas), Rust hace scroll, espera a que Python la construya y la enfoca. Queda a la vista aunque el alto real no coincida con el estimado.
+- Tab entra en la lista una sola vez, por la última fila enfocada o la primera visible.
+- `on_focus` y `on_blur` en cualquier nodo. En `examples/04_lista.py` la selección sigue al foco.
+- Verificado en una ventana real con `examples/04_lista.py` (flechas, AvPág, Fin hasta la fila 999.999, RePág, Inicio).
+- Tests: 2 en `layrs-core/tests` y 1 en Python.
+
 ## Fallos corregidos
 
 - En Windows la ventana no aparecía: el primer frame ahora se pinta al iniciar.
@@ -132,17 +141,18 @@
 
 ## Dónde nos quedamos (24-12-2026)
 
-Sesión de hoy: flechas en `ly.nav` (ver arriba). Todo subido a `main`.
+Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`) y flechas en `ly.list` (ver arriba).
 
-Estado de los tests: 33 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 31 en Python. Todos pasan.
+Estado de los tests: 35 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 32 en Python. Todos pasan.
 
 ## Siguiente
 
-Seguir con **navegar con las flechas** para cerrar la versión 0.3:
+Para cerrar la versión 0.3:
 
-- `ly.list`: flechas mueven una fila seleccionada y hacen scroll para mostrarla (hay que pensar cómo se enfoca una fila virtualizada que todavía no existe). Se puede apoyar en `SetArrows`, pero el grupo tiene que saber el total de filas, no solo las construidas.
 - `focusable=False` para sacar un nodo clicable del orden de Tab.
-- Después: repasar qué más falta de «reactividad y estilos completos» del README y marcar la 0.3 como hecha.
+- Repasar qué más falta de «reactividad y estilos completos» del README y marcar la 0.3 como hecha.
+
+Nota para probar en ventana real: la pantalla está al 125 %; el script de capturas tiene que llamar a `SetProcessDPIAware` o las capturas salen cortadas.
 
 ## Pendientes conocidos
 
@@ -153,8 +163,8 @@ Seguir con **navegar con las flechas** para cerrar la versión 0.3:
 - Faltan `ly.on_start` y `async` en callbacks (versión 0.4).
 - Faltan `ly.switch` con `keep_alive` y `ly.spinner`.
 - `ly.input`: falta deshacer/rehacer (Ctrl+Z), IME (chino, japonés…), texto multilínea (`ly.textarea`) y alineación distinta de la izquierda.
-- `ly.scroll`: falta el desplazamiento suave (animado), las teclas (RePág, AvPág, flechas) y que la barra se desvanezca en lugar de desaparecer de golpe.
-- `ly.list`: falta navegar con las flechas. Una fila que se mueve más de 1000 posiciones al cambiar `items` se reconstruye en vez de reutilizarse.
+- `ly.scroll`: falta el desplazamiento suave (animado), las teclas (RePág, AvPág y flechas ya existen como `Key`, falta usarlas en `ly.scroll`) y que la barra se desvanezca en lugar de desaparecer de golpe.
+- `ly.list`: si la fila con foco sale del rango (por scroll con la rueda) se destruye y se pierde el foco. El anillo de foco de una fila pegada al borde se corta con el borde de la lista. Una fila que se mueve más de 1000 posiciones al cambiar `items` se reconstruye en vez de reutilizarse.
 - En macOS y Linux el parpadeo del cursor y el tiempo de doble clic todavía no se leen del sistema (se usan 530 y 500 ms).
 - `_layrs.pdb` (5,5 MB) quedó en el historial de git por error. Ya está ignorado, pero solo desaparece del todo si se reescribe el historial.
 - Los cambios se suben directo a `main`. Hay que decidir si se trabaja con ramas.

@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use taffy::prelude::*;
 use taffy::{Layout, compute_leaf_layout};
 
+use crate::edit::Key;
 use crate::tree::{Event, NodeId, Rect};
 use crate::{Ui, measure_text};
 
@@ -79,6 +80,7 @@ pub struct VList {
     pub slots: HashMap<NodeId, usize>,
     pub range: Option<(usize, usize)>,
     pub viewport: Rect,
+    pub last_focus: Option<usize>,
 }
 
 impl Default for VList {
@@ -97,6 +99,7 @@ impl Default for VList {
             slots: HashMap::new(),
             range: None,
             viewport: Rect::default(),
+            last_focus: None,
         };
         list.rebuild();
         list
@@ -126,6 +129,7 @@ impl VList {
 
     pub fn reset(&mut self, count: usize, kept: &[(NodeId, usize)]) {
         let anchor_row = self.rows.get(&self.anchor.0).copied();
+        let focus_row = self.last_focus.and_then(|i| self.rows.get(&i).copied());
         let old_heights = std::mem::take(&mut self.heights);
         self.count = count;
         self.heights = vec![f32::NAN; count];
@@ -145,6 +149,7 @@ impl VList {
             Some(&index) => self.anchor.0 = index,
             None => self.anchor = (self.anchor.0.min(count.saturating_sub(1)), self.anchor.1),
         }
+        self.last_focus = focus_row.and_then(|node| self.slots.get(&node).copied());
         self.range = None;
         self.rebuild();
     }
@@ -331,4 +336,109 @@ impl Ui {
         list.set_position(pos);
         self.layout_dirty = true;
     }
+
+    fn list_row(&self, id: NodeId) -> Option<(NodeId, usize)> {
+        let mut at = id;
+        loop {
+            let parent = self.node(at)?.parent?;
+            if let Some(index) = self.node(parent)?.list.as_ref().and_then(|l| l.slots.get(&at)) {
+                return Some((parent, *index));
+            }
+            at = parent;
+        }
+    }
+
+    fn row_focus(&self, list: NodeId, index: usize) -> Option<Option<NodeId>> {
+        let row = *self.node(list)?.list.as_ref()?.rows.get(&index)?;
+        Some(self.group_members(row).first().copied())
+    }
+
+    pub(crate) fn remember_list_row(&mut self, id: NodeId) {
+        if let Some((list, index)) = self.list_row(id)
+            && let Some(l) = self.list_mut(list)
+        {
+            l.last_focus = Some(index);
+        }
+    }
+
+    pub(crate) fn list_entry(&self, id: NodeId) -> Option<NodeId> {
+        let node = self.node(id)?;
+        let list = node.list.as_ref()?;
+        if let Some(f) = self.focus.node.filter(|f| self.list_row(*f).is_some_and(|(l, _)| l == id)) {
+            return Some(f);
+        }
+        if let Some(Some(f)) = list.last_focus.and_then(|i| self.row_focus(id, i)) {
+            return Some(f);
+        }
+        let view = list.viewport;
+        list.rows
+            .iter()
+            .filter(|(_, row)| self.node(**row).is_some_and(|r| r.rect.y + r.rect.h > view.y && r.rect.y < view.y + view.h))
+            .find_map(|(i, _)| self.row_focus(id, *i).flatten())
+    }
+
+    pub(crate) fn move_in_list(&mut self, id: NodeId, key: Key) -> bool {
+        let Some((list_id, index)) = self.list_row(id) else { return false };
+        let list = self.node(list_id).unwrap().list.as_ref().unwrap();
+        let last = list.count.saturating_sub(1);
+        let page = |dir: f64| {
+            let y = list.top(index) + dir * list.viewport.h.max(1.0) as f64;
+            list.sums.find(y.clamp(0.0, list.total())).min(last)
+        };
+        let target = match key {
+            Key::Up => index.saturating_sub(1),
+            Key::Down => (index + 1).min(last),
+            Key::Home => 0,
+            Key::End => last,
+            Key::PageUp => page(-1.0).min(index.saturating_sub(1)),
+            Key::PageDown => page(1.0).max(index + 1).min(last),
+            _ => return false,
+        };
+        if target != index {
+            self.list_target = Some(Target { list: list_id, index: target, forward: target > index });
+            self.reach_list_target();
+        }
+        true
+    }
+
+    pub(crate) fn reach_list_target(&mut self) {
+        let Some(Target { list, mut index, forward }) = self.list_target else { return };
+        let Some(count) = self.node(list).and_then(|n| n.list.as_ref()).map(|l| l.count) else {
+            self.list_target = None;
+            return;
+        };
+        loop {
+            match self.row_focus(list, index) {
+                Some(Some(row)) => {
+                    self.list_target = None;
+                    self.focus(Some(row));
+                    return;
+                }
+                Some(None) if forward && index + 1 < count => index += 1,
+                Some(None) if !forward && index > 0 => index -= 1,
+                Some(None) => {
+                    self.list_target = None;
+                    return;
+                }
+                None => break,
+            }
+        }
+        self.list_target = Some(Target { list, index, forward });
+        let l = self.list_mut(list).unwrap();
+        let (top, bottom) = (l.top(index), l.top(index) + l.pitch(index));
+        let pos = l.position();
+        let view = l.viewport.h as f64;
+        let wanted = if top < pos { top } else if bottom > pos + view { bottom - view } else { pos };
+        l.pinned_end = false;
+        if l.set_position(wanted) {
+            self.layout_dirty = true;
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Target {
+    list: NodeId,
+    index: usize,
+    forward: bool,
 }

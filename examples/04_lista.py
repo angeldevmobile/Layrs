@@ -21,7 +21,8 @@ def commit_row(commit):
     sha, title, author, body = commit
     with ly.column(gap=4, px=16, py=10, border_b="1 subtle",
                    bg=lambda: "primary/15" if selected() == sha else "transparent",
-                   hover={"bg": "subtle"}, on_click=lambda: selected.set(sha)):
+                   hover={"bg": "subtle"}, on_click=lambda: selected.set(sha),
+                   on_focus=lambda: selected.set(sha)):
         with ly.row(gap=12, align="center"):
             ly.text(sha, mono=True, color="muted", size="sm", shrink=0)
             ly.text(title, grow=True, truncate=True)

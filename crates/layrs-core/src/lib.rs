@@ -39,6 +39,7 @@ pub struct Ui {
     awaiting_reply: bool,
     system_timings: (Option<f32>, Option<f32>),
     animations: Vec<NodeId>,
+    list_target: Option<vlist::Target>,
 }
 
 impl Default for Ui {
@@ -67,6 +68,7 @@ impl Ui {
             awaiting_reply: false,
             system_timings: (None, None),
             animations: Vec::new(),
+            list_target: None,
         };
         ui.insert(ROOT, None, None, Kind::Box, defaults::root(), None, false);
         ui
@@ -436,6 +438,7 @@ impl Ui {
         }
         self.layout_dirty = false;
         self.paint_dirty = true;
+        self.reach_list_target();
     }
 
     fn compute_layout(&mut self) {

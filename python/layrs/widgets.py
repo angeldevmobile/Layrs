@@ -92,7 +92,7 @@ def _handler(name, fn):
 
 
 def _create(kind, *, node_id=None, text=None, effects=None, events=None, content=None, style=None,
-            on_click=None, disabled=None, index=None, cls=None, **props):
+            on_click=None, on_focus=None, on_blur=None, disabled=None, index=None, cls=None, **props):
     node_id = node_id or _layrs.new_id()
     effects = effects if effects is not None else []
     base = as_dicts(style)
@@ -114,7 +114,9 @@ def _create(kind, *, node_id=None, text=None, effects=None, events=None, content
     if disabled is not None:
         if _bind(disabled, lambda v: _layrs.set_disabled(node_id, bool(v)), effects):
             _layrs.set_disabled(node_id, True)
-    events = {k: v for k, v in {**(events or {}), "click": _handler("on_click", on_click)}.items() if v}
+    own = {"click": _handler("on_click", on_click), "focus": _handler("on_focus", on_focus),
+           "blur": _handler("on_blur", on_blur)}
+    events = {k: v for k, v in {**(events or {}), **{k: v for k, v in own.items() if v}}.items() if v}
     if events:
         handlers[node_id] = events
     return (cls or Node)(node_id, effects)

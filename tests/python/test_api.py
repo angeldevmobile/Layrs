@@ -328,3 +328,16 @@ def test_focus_ring_styles_and_theme():
     with pytest.raises(ValueError, match="desconocido"):
         ly.box(focus_visible={"ring": "2 primero"})
     _layrs.flush()
+
+
+def test_any_node_takes_focus_handlers():
+    from layrs.widgets import handlers
+
+    seen = []
+    row = ly.box(on_click=lambda: None, on_focus=lambda: seen.append("in"), on_blur=lambda: seen.append("out"))
+    handlers[row.id]["focus"]()
+    handlers[row.id]["blur"]()
+    assert seen == ["in", "out"]
+    with pytest.raises(TypeError, match="on_focus"):
+        ly.box(on_focus="no")
+    _layrs.flush()
