@@ -1,0 +1,182 @@
+import asyncio
+import os
+from dataclasses import dataclass, field
+
+FS, RS = "\x1f", "\x1e"
+
+
+class GitError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Commit:
+    hash: str
+    short: str
+    author: str
+    email: str
+    time: int
+    subject: str
+    refs: tuple = ()
+
+
+@dataclass(frozen=True)
+class FileStat:
+    path: str
+    added: int | None
+    removed: int | None
+
+
+@dataclass(frozen=True)
+class Detail:
+    commit: Commit
+    body: str
+    files: tuple = field(default_factory=tuple)
+
+
+@dataclass(frozen=True)
+class Branch:
+    name: str
+    short: str
+    time: int
+    current: bool
+    remote: bool
+    upstream: str
+    track: str
+
+
+@dataclass(frozen=True)
+class Change:
+    path: str
+    code: str
+    staged: bool
+
+
+class Repo:
+    def __init__(self, root):
+        self.root = root
+
+    @classmethod
+    async def open(cls, path):
+        top = await run(path, "rev-parse", "--show-toplevel")
+        return cls(top.strip())
+
+    @property
+    def name(self):
+        return os.path.basename(self.root.rstrip("/\\"))
+
+    async def git(self, *args, check=True):
+        return await run(self.root, *args, check=check)
+
+    async def head(self):
+        out = await self.git("symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+        return out.strip() or (await self.git("rev-parse", "--short", "HEAD")).strip()
+
+    async def log(self, limit=None):
+        fmt = FS.join(["%H", "%h", "%an", "%ae", "%at", "%s", "%D"]) + RS
+        args = ["log", f"--format={fmt}", "--no-color"]
+        if limit:
+            args.append(f"-n{limit}")
+        out = await self.git(*args, check=False)
+        return [_commit(part) for part in out.split(RS) if part.strip()]
+
+    async def detail(self, commit):
+        fmt = FS.join(["%H", "%h", "%an", "%ae", "%at", "%s", "%D", "%b"]) + RS
+        out = await self.git("show", f"--format={fmt}", "--numstat", "--no-color", commit)
+        head, _, numstat = out.partition(RS)
+        parts = head.split(FS)
+        files = []
+        for line in numstat.strip().splitlines():
+            added, removed, path = line.split("\t", 2)
+            files.append(FileStat(path, _int(added), _int(removed)))
+        return Detail(_commit(FS.join(parts[:7])), parts[7].strip(), tuple(files))
+
+    async def branches(self):
+        fmt = FS.join(["%(refname)", "%(refname:short)", "%(objectname:short)", "%(committerdate:unix)", "%(HEAD)",
+                       "%(upstream:short)", "%(upstream:track)"])
+        out = await self.git("for-each-ref", f"--format={fmt}", "refs/heads", "refs/remotes")
+        result = []
+        for line in out.splitlines():
+            ref, name, short, time, head, upstream, track = line.split(FS)
+            if ref.endswith("/HEAD"):
+                continue
+            result.append(Branch(name, short, int(time or 0), head == "*", ref.startswith("refs/remotes/"),
+                                 upstream, track.strip("[]")))
+        return result
+
+    async def status(self):
+        out = await self.git("status", "--porcelain=v1", "-z", "--untracked-files=all")
+        entries = out.split("\0")
+        result = []
+        i = 0
+        while i < len(entries):
+            entry = entries[i]
+            i += 1
+            if len(entry) < 4:
+                continue
+            x, y, path = entry[0], entry[1], entry[3:]
+            if x in "RC":
+                i += 1
+            if x == "?":
+                result.append(Change(path, "?", False))
+                continue
+            if x not in " ?":
+                result.append(Change(path, x, True))
+            if y != " ":
+                result.append(Change(path, y, False))
+        return result
+
+    async def diff(self, change):
+        if change.code == "?":
+            full = os.path.join(self.root, change.path)
+            try:
+                with open(full, encoding="utf-8", errors="replace") as f:
+                    text = f.read(2_000_000)
+            except OSError as e:
+                raise GitError(str(e)) from e
+            return [f"+{line}" for line in text.splitlines()]
+        args = ["diff", "--no-color", "--no-ext-diff"]
+        if change.staged:
+            args.append("--cached")
+        out = await self.git(*args, "--", change.path)
+        return out.splitlines()
+
+    async def commit_diff(self, commit, path):
+        out = await self.git("show", "--format=", "--no-color", "--no-ext-diff", commit, "--", path)
+        return out.splitlines()
+
+    async def stage(self, path):
+        await self.git("add", "--", path)
+
+    async def unstage(self, path):
+        await self.git("restore", "--staged", "--", path)
+
+    async def commit(self, message):
+        await self.git("commit", "-m", message)
+
+    async def switch(self, branch):
+        await self.git("switch", branch)
+
+
+async def run(cwd, *args, check=True):
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "git", "-c", "core.quotepath=false", *args, cwd=cwd, env=env,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    except FileNotFoundError as e:
+        raise GitError("no se encontró el programa git") from e
+    out, err = await proc.communicate()
+    if check and proc.returncode != 0:
+        raise GitError(err.decode("utf-8", "replace").strip() or f"git {args[0]} falló")
+    return out.decode("utf-8", "replace")
+
+
+def _commit(text):
+    parts = text.strip("\n").split(FS)
+    refs = tuple(r.strip() for r in parts[6].split(",") if r.strip()) if len(parts) > 6 else ()
+    return Commit(parts[0], parts[1], parts[2], parts[3], int(parts[4]), parts[5], refs)
+
+
+def _int(value):
+    return None if value == "-" else int(value)
