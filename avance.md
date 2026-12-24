@@ -153,6 +153,14 @@
 - Ejemplo `examples/07_async.py` (carga inicial, reloj, cálculo en otro hilo sin congelar la ventana, contador que avanza desde un hilo propio con `ly.call_soon`), verificado en una ventana real.
 - Tests: 4 en Python.
 
+### Hecho: `ly.switch` y `keep_alive`
+
+- API: `with ly.switch(valor, keep_alive=False, view_style=None, **estilos):` y dentro `ly.case(valor, función, keep_alive=None)`. `valor` puede ser una señal, una función o fijo. `switch.current`.
+- Las vistas se construyen la primera vez que se muestran. Con `keep_alive` se ocultan y conservan su estado (texto, scroll, filas); sin él se destruyen y liberan sus efectos. `keep_alive` por caso sobrescribe el del switch.
+- Al ocultar un contenedor, el foco que estuviera dentro se quita (antes se quedaba en un input invisible).
+- Ejemplo `examples/08_vistas.py` (lista de 100 000 filas y notas con `keep_alive`, vista temporal sin él), verificado en una ventana real: el scroll y el texto se conservan, la temporal se crea de nuevo.
+- Tests: 1 en `layrs-core/tests` y 2 en Python.
+
 ## Fallos corregidos
 
 - En Windows la ventana no aparecía: el primer frame ahora se pinta al iniciar.
@@ -175,13 +183,12 @@ Diferencias del README que no son de la 0.3 (quedan para más adelante):
 
 ## Dónde nos quedamos (24-12-2026)
 
-Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) y `ly.call_soon` (0.4).
+Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) y `ly.switch` con `keep_alive` (0.4).
 
-Estado de los tests: 37 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 38 en Python. Todos pasan.
+Estado de los tests: 38 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 40 en Python. Todos pasan.
 
 ## Siguiente: resto de la versión 0.4
 
-- `ly.switch` / `ly.case` con `keep_alive`.
 - `ly.spinner`.
 
 Nota para probar en ventana real: la pantalla está al 125 %; el script de capturas tiene que llamar a `SetProcessDPIAware` o las capturas salen cortadas.

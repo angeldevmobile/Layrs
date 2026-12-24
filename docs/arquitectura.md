@@ -138,6 +138,17 @@ El nodo `Input` guarda su valor en `text` y su estado de edición en `edit` (`Ed
 - **Teclado.** Si el foco está en una fila (o dentro de ella), arriba/abajo van a la fila anterior o siguiente, RePág/AvPág saltan el alto de la vista e Inicio/Fin van a la primera y la última; no hay vuelta al llegar al final. Se enfoca lo primero enfocable de la fila destino, y las filas sin nada enfocable se saltan. Si la fila destino todavía no existe, `Ui.list_target` la recuerda: Rust mueve la posición lo justo para que entre en la vista, pide el rango y, al final de cada `layout`, `reach_list_target` la enfoca en cuanto Python la construyó. Cualquier otro cambio de foco cancela el destino. Tab entra en la lista una sola vez: por la última fila enfocada (`VList.last_focus`, que sigue a la fila cuando cambian los `items`) o la primera visible. La fila con foco no se destruye aunque salga del rango: `Event::ListRange` lleva un cuarto valor, `keep`, con su índice, y Python la conserva; la siguiente flecha sigue desde ella. Cuando pierde el foco, el siguiente rango ya no la incluye.
 - **Filas sin suscripciones cruzadas.** `row` se ejecuta con `untracked`, así leer una señal mientras se construye una fila no hace que la lista entera dependa de ella.
 
+## Vistas (`ly.switch`)
+
+`with ly.switch(valor, keep_alive=False, view_style=None, **estilos):` con `ly.case(valor, función, keep_alive=None)` dentro es Python puro sobre `box`. `valor` puede ser una señal, una función o un valor fijo.
+
+- Cada caso se construye la primera vez que se muestra, dentro de una caja propia (estilo `VIEW`: columna con `grow=1`, más `view_style`). La función corre con `untracked`, así el switch no depende de lo que la vista lea.
+- Un solo efecto, creado al cerrar el bloque `with`, sigue a `valor`. Al cambiar, la vista anterior se oculta (`keep_alive`, con una señal `visible` por caso) o se elimina con `Node.remove()`, que libera sus efectos; la nueva se muestra o se construye.
+- Con `keep_alive` la vista oculta conserva todo su estado: texto de inputs, posición del scroll, filas de listas. Un nodo oculto no ocupa layout ni se pinta, así que mantener vistas vivas solo cuesta memoria.
+- `keep_alive` de `ly.case` sobrescribe el del switch. Un valor sin caso no muestra nada. `switch.current` dice qué caso se ve.
+- `view_style` sirve para animar el cambio: `view_style=ly.fade` aplica `enter` y `exit` a cada vista.
+- Al ocultar un nodo, si el foco estaba dentro (en él o en un descendiente), se quita el foco (`restyle` en Rust), para que no quede en un input invisible.
+
 ## Navegación (`ly.nav`)
 
 `ly.nav(items, bind=estado, direction="column")` es Python puro sobre `box` y `text`. Cada elemento es `(valor, etiqueta)`, `(valor, icono, etiqueta)`, un dict con `value`, `label` e `icon`, o un valor suelto. El icono puede ser un nombre de Lucide (`"git-commit"`), cualquier otro texto (se muestra como carácter) o una función que construye un nodo.

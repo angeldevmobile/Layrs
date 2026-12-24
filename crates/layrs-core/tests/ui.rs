@@ -953,3 +953,20 @@ fn unfocusable_nodes_still_click_but_never_take_focus() {
     ui.apply(Command::SetFocusable { id: field, focusable: false });
     assert_eq!(ui.focused(), None, "quitarlo con foco lo desenfoca");
 }
+
+#[test]
+fn hiding_a_container_blurs_the_focus_inside_it() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let panel = create(&mut ui, ROOT, Kind::Box, Decl::default(), None, false);
+    let field = {
+        let id = next_id();
+        ui.apply(Command::Create { id, parent: Some(panel), index: None, kind: Kind::Input, decl: Decl::default(), text: None, clickable: false });
+        id
+    };
+    ui.layout();
+    ui.apply(Command::Focus { id: Some(field) });
+    assert_eq!(ui.focused(), Some(field));
+    ui.apply(Command::SetDecl { id: panel, decl: decl(&[("hidden", true.into())]) });
+    assert_eq!(ui.focused(), None);
+}

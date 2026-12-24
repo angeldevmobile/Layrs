@@ -472,3 +472,57 @@ def test_call_soon_brings_work_from_other_threads():
     with pytest.raises(TypeError, match="call_soon"):
         ly.call_soon("no")
     _layrs.flush()
+
+
+def test_switch_builds_views_lazily_and_keeps_them_alive():
+    view = ly.state("a")
+    built = []
+    label = ly.state("x")
+
+    def make(name):
+        def build():
+            built.append(name)
+            ly.text(lambda: f"{name}{label()}")
+        return build
+
+    with ly.switch(view, keep_alive=True, grow=True) as kept:
+        ly.case("a", make("a"))
+        ly.case("b", make("b"))
+    assert built == ["a"], "solo se construye la vista activa"
+    view.set("b")
+    view.set("a")
+    view.set("b")
+    assert built == ["a", "b"], "con keep_alive cada vista se construye una sola vez"
+    assert kept.current == "b"
+    first_a = [c for c in kept._cases if c.value == "a"][0]
+    assert first_a.node is not None and not first_a.visible()
+
+    other = ly.state(1)
+    with ly.switch(other) as fresh:
+        ly.case(1, make("uno"))
+        ly.case(2, make("dos"), keep_alive=True)
+    view_one = fresh._cases[0].node
+    text_effect = list(view_one._owned.values())[0]._effects[0]
+    other.set(2)
+    assert fresh._cases[0].node is None, "sin keep_alive la vista se destruye"
+    assert not text_effect.deps, "y sus efectos se liberan"
+    other.set(1)
+    other.set(3)
+    assert fresh.current is None, "un valor sin caso no muestra nada"
+    assert built == ["a", "b", "uno", "dos", "uno"]
+    _layrs.flush()
+
+
+def test_switch_validates_cases():
+    with pytest.raises(RuntimeError, match="ly.switch"):
+        ly.case("a", lambda: None)
+    with pytest.raises(ValueError, match="'a'"):
+        with ly.switch("a"):
+            ly.case("a", lambda: None)
+            ly.case("a", lambda: None)
+    with pytest.raises(TypeError, match="función"):
+        with ly.switch("a"):
+            ly.case("a", "no")
+    from layrs.switch import _open
+    assert _open == []
+    _layrs.flush()

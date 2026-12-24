@@ -403,8 +403,24 @@ impl Ui {
         if text_changed {
             self.rebuild_text(id);
         }
+        let hides = !was_hidden && self.node(id).unwrap().style.hidden;
         self.start_transition(id, before, (was_hidden, spacing, layout_changed), now);
         self.paint_dirty = true;
+        if hides && self.focused().is_some_and(|f| self.contains(id, f)) {
+            self.focus(None);
+        }
+    }
+
+    pub(crate) fn contains(&self, ancestor: NodeId, mut id: NodeId) -> bool {
+        loop {
+            if id == ancestor {
+                return true;
+            }
+            match self.node(id).and_then(|n| n.parent) {
+                Some(parent) => id = parent,
+                None => return false,
+            }
+        }
     }
 
     pub(crate) fn effective(&self, node: &Node) -> Props {
