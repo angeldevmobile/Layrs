@@ -138,6 +138,7 @@
 - `Node.focus()` sobre un nodo que no puede tener foco ya no desenfoca el actual.
 - Verificado en una ventana real: escribir, clic en un botón `focusable=False` que añade texto y seguir escribiendo; Tab lo salta.
 - Tests: 1 en `layrs-core/tests` y 1 en Python.
+- `ly.button` es clicable siempre, aunque no tenga `on_click` (cursor de mano, `pressed`, foco con Tab), como `<button>` en HTML. Para uno inactivo: `disabled=True`. Verificado en ventana real. Test: 1 en Python.
 
 ## Fallos corregidos
 
@@ -150,9 +151,9 @@
 
 ## Dónde nos quedamos (24-12-2026)
 
-Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), y `focusable=False`.
+Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`) y `ly.button` clicable siempre.
 
-Estado de los tests: 37 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 33 en Python. Todos pasan.
+Estado de los tests: 37 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 34 en Python. Todos pasan.
 
 ## Siguiente
 

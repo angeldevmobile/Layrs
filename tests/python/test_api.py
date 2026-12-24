@@ -352,3 +352,23 @@ def test_focusable_accepts_values_and_signals():
     ly.button("Guardar", focusable=allowed)
     allowed.set(False)
     _layrs.flush()
+
+
+def test_buttons_are_clickable_even_without_on_click(monkeypatch):
+    from layrs import widgets
+
+    seen = {}
+    real = widgets._layrs.create
+
+    def spy(node_id, kind, parent, styles, text, clickable, index):
+        seen[node_id] = clickable
+        return real(node_id, kind, parent, styles, text, clickable, index)
+
+    monkeypatch.setattr(widgets._layrs, "create", spy)
+    bare = ly.button("Sin acción")
+    plain_box = ly.box()
+    clickable_box = ly.box(on_click=lambda: None)
+    assert seen[bare.id] is True
+    assert seen[plain_box.id] is False
+    assert seen[clickable_box.id] is True
+    _layrs.flush()

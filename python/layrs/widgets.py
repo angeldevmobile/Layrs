@@ -109,7 +109,7 @@ def _create(kind, *, node_id=None, text=None, effects=None, events=None, content
         text = _as_text(_bind(content, lambda v: _layrs.set_text(node_id, _as_text(v)), effects))
 
     parent = _stack[-1] if _stack else None
-    _layrs.create(node_id, kind, parent, base + [current], text, on_click is not None, index)
+    _layrs.create(node_id, kind, parent, base + [current], text, on_click is not None or kind == "button", index)
 
     if disabled is not None:
         if _bind(disabled, lambda v: _layrs.set_disabled(node_id, bool(v)), effects):
