@@ -3,7 +3,7 @@ from .icons import icon
 from .lists import list_view as list
 from .nav import nav
 from .state import Signal, effect, state, untracked
-from .switch import case, switch
+from .switch import case, dynamic, switch
 from .style import Style, collapse, collapse_x, fade, pop, slide, style, theme
 from .widgets import Node, ScrollInfo, box, button, column, grid, input, row, scroll, spinner, text
 
@@ -20,6 +20,7 @@ __all__ = [
     "collapse",
     "collapse_x",
     "column",
+    "dynamic",
     "effect",
     "fade",
     "grid",

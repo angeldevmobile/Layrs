@@ -98,6 +98,13 @@ fn system_timings() -> (Option<f32>, Option<f32>) {
     (None, None)
 }
 
+fn fit_to_screen(wanted: (f64, f64), screen: (f64, f64)) -> (f64, f64) {
+    if screen.0 <= 0.0 || screen.1 <= 0.0 {
+        return wanted;
+    }
+    (wanted.0.min((screen.0 * 0.95).floor()), wanted.1.min((screen.1 * 0.88).floor()))
+}
+
 fn mods(state: ModifiersState) -> Mods {
     if cfg!(target_os = "macos") {
         Mods { shift: state.shift_key(), command: state.super_key(), word: state.alt_key() }
@@ -179,11 +186,24 @@ impl App<'_> {
     }
 
     fn init(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
+        let (width, height) = match event_loop.primary_monitor().or_else(|| event_loop.available_monitors().next()) {
+            Some(monitor) => {
+                let screen = monitor.size().to_logical::<f64>(monitor.scale_factor());
+                fit_to_screen((self.config.width, self.config.height), (screen.width, screen.height))
+            }
+            None => (self.config.width, self.config.height),
+        };
         let attrs = Window::default_attributes()
             .with_title(self.config.title.clone())
-            .with_inner_size(LogicalSize::new(self.config.width, self.config.height))
+            .with_inner_size(LogicalSize::new(width, height))
             .with_visible(false);
         let window = Arc::new(event_loop.create_window(attrs).map_err(|e| e.to_string())?);
+        if let Some(monitor) = window.current_monitor() {
+            let (screen, origin, outer) = (monitor.size(), monitor.position(), window.outer_size());
+            let x = origin.x + (screen.width as i32 - outer.width as i32) / 2;
+            let y = origin.y + ((screen.height as i32 - outer.height as i32) / 2).max(0);
+            window.set_outer_position(winit::dpi::PhysicalPosition::new(x.max(origin.x), y));
+        }
         let size = window.inner_size();
         let mut context = RenderContext::new();
         let surface = pollster::block_on(context.create_surface(
@@ -398,5 +418,18 @@ impl ApplicationHandler<()> for App<'_> {
             WindowEvent::RedrawRequested => self.redraw(),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fit_to_screen;
+
+    #[test]
+    fn initial_size_fits_the_screen() {
+        assert_eq!(fit_to_screen((1180.0, 720.0), (1536.0, 864.0)), (1180.0, 760.0_f64.min(720.0)));
+        assert_eq!(fit_to_screen((1180.0, 900.0), (1536.0, 864.0)), (1180.0, 760.0));
+        assert_eq!(fit_to_screen((2000.0, 600.0), (1536.0, 864.0)), (1459.0, 600.0));
+        assert_eq!(fit_to_screen((800.0, 600.0), (0.0, 0.0)), (800.0, 600.0));
     }
 }

@@ -154,8 +154,7 @@ def badge(label, color="primary"):
 
 def commit_row(c):
     with ly.column(gap=3, px=16, py=9, border_b="1 subtle", transition=80,
-                   bg=lambda: "primary/15" if st.selected() == c.hash else "transparent",
-                   hover={"bg": "subtle"}, on_click=lambda: select_commit(c), on_focus=lambda: select_commit(c)):
+                   selected=lambda: st.selected() == c.hash, hover={"bg": "subtle"}, on_click=lambda: select_commit(c), on_focus=lambda: select_commit(c)):
         with ly.row(gap=6, align="center"):
             ly.text(c.subject, grow=True, truncate=True)
             for ref in c.refs[:2]:
@@ -168,8 +167,7 @@ def commit_row(c):
 
 def stat_row(stat):
     with ly.row(gap=8, px=16, py=5, align="center", transition=80,
-                bg=lambda: "primary/15" if st.file() == stat.path else "transparent",
-                hover={"bg": "subtle"}, on_click=lambda: select_file(stat), on_focus=lambda: select_file(stat)):
+                selected=lambda: st.file() == stat.path, hover={"bg": "subtle"}, on_click=lambda: select_file(stat), on_focus=lambda: select_file(stat)):
         ly.text(stat.path, size="sm", truncate=True, grow=True)
         if stat.added is None:
             ly.text("binario", size="sm", color="muted")
@@ -202,6 +200,21 @@ def diff_panel(where):
         ly.list(lines, row=diff_row, grow=True)
 
 
+def commit_header():
+    detail = st.detail()
+    if detail is None:
+        ly.text("Elige un commit de la lista", color="muted")
+        return
+    c = detail.commit
+    ly.text(c.subject, size="lg", weight="bold")
+    if detail.body:
+        ly.text(detail.body, color="muted")
+    with ly.row(gap=8, align="center"):
+        ly.icon("user", size=14, color="muted")
+        ly.text(f"{c.author} · {ago(c.time)}", size="sm", color="muted", grow=True)
+        ly.text(c.hash, mono=True, size="xs", color="muted")
+
+
 def commits_view():
     with ly.row(grow=True, min_h=0):
         with ly.column(w=420, shrink=0, border_r="1 subtle"):
@@ -213,17 +226,7 @@ def commits_view():
                 ly.text("Leyendo el historial…", color="muted")
             ly.list(matching_commits, row=commit_row, key=lambda c: c.hash, grow=True)
         with ly.column(grow=True, min_w=0):
-            with ly.column(gap=6, p=16, border_b="1 subtle", shrink=0, visible=lambda: st.detail() is not None):
-                ly.text(lambda: st.detail().commit.subject if st.detail() else "", size="lg", weight="bold")
-                ly.text(lambda: st.detail().body if st.detail() else "", color="muted",
-                        visible=lambda: bool(st.detail() and st.detail().body))
-                with ly.row(gap=8, align="center"):
-                    ly.icon("user", size=14, color="muted")
-                    ly.text(lambda: f"{st.detail().commit.author} · {ago(st.detail().commit.time)}"
-                            if st.detail() else "", size="sm", color="muted", grow=True)
-                    ly.text(lambda: st.detail().commit.hash if st.detail() else "", mono=True, size="xs",
-                            color="muted")
-            ly.text("Elige un commit de la lista", color="muted", p=16, visible=lambda: st.detail() is None)
+            ly.dynamic(commit_header, gap=6, p=16, border_b="1 subtle", shrink=0)
             ly.list(lambda: st.detail().files if st.detail() else [], row=stat_row, key=lambda s: s.path,
                     h=lambda: min(200, 30 * len(st.detail().files) + 8) if st.detail() else 0, shrink=0,
                     border_b="1 subtle")
@@ -260,8 +263,7 @@ def change_row(item):
         return
     code = item.code
     with ly.row(gap=10, px=16, py=6, align="center", transition=80,
-                bg=lambda: "primary/15" if st.change() == item else "transparent",
-                hover={"bg": "subtle"}, on_click=lambda: select_change(item), on_focus=lambda: select_change(item)):
+                selected=lambda: st.change() == item, hover={"bg": "subtle"}, on_click=lambda: select_change(item), on_focus=lambda: select_change(item)):
         ly.text("U" if code == "?" else code, mono=True, size="sm", weight="bold", color=CODE_COLORS.get(code, "muted"),
                 w=14, shrink=0)
         ly.text(item.path, size="sm", truncate=True, grow=True)

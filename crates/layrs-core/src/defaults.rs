@@ -1,4 +1,4 @@
-use layrs_style::{Decl, Value};
+use layrs_style::{ColorRef, Decl, Props, Responsive, Value};
 
 use crate::tree::Kind;
 
@@ -37,6 +37,32 @@ pub fn for_kind(kind: Kind) -> Decl {
         ]),
     };
     Decl::parse(&entries).expect("default styles are valid")
+}
+
+pub fn with_defaults(kind: Kind, decl: &Decl) -> Decl {
+    let mut full = for_kind(kind);
+    full.merge(decl);
+    if kind == Kind::Button
+        && let Some(bg) = &decl.base.bg
+    {
+        for (layer, own, strength) in [(&mut full.hover, &decl.hover, 0.85), (&mut full.pressed, &decl.pressed, 0.7)] {
+            if own.as_ref().is_none_or(|p| p.bg.is_none()) {
+                layer.get_or_insert_with(Props::default).bg = Some(fade(bg, strength));
+            }
+        }
+    }
+    full
+}
+
+fn fade(bg: &Responsive<ColorRef>, strength: f32) -> Responsive<ColorRef> {
+    let one = |c: &ColorRef| match c {
+        ColorRef::Token(name, alpha) => ColorRef::Token(name.clone(), alpha * strength),
+        ColorRef::Rgba(color) => ColorRef::Rgba(color.with_alpha(color.a * strength)),
+    };
+    match bg {
+        Responsive::One(c) => Responsive::One(one(c)),
+        Responsive::By(entries) => Responsive::By(entries.iter().map(|(k, c)| (k.clone(), one(c))).collect()),
+    }
 }
 
 pub fn root() -> Decl {

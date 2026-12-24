@@ -983,3 +983,58 @@ fn visible_spinners_keep_frames_coming() {
     ui.layout();
     assert!(!ui.animating(std::time::Instant::now()), "un spinner dentro de algo oculto no pide frames");
 }
+
+#[test]
+fn truncated_text_ends_with_an_ellipsis_that_fits() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let narrow = create(&mut ui, ROOT, Kind::Text, decl(&[("w", 80.0.into()), ("truncate", true.into())]), Some("Un mensaje de commit bastante largo"), false);
+    let wide = create(&mut ui, ROOT, Kind::Text, decl(&[("w", 390.0.into()), ("truncate", true.into())]), Some("Corto"), false);
+    ui.layout();
+    let node = ui.node(narrow).unwrap();
+    let (width, short) = node.truncated.as_ref().expect("el texto largo se acorta");
+    assert_eq!(*width, 80.0);
+    assert!(short.width() <= 80.5 && short.width() > 40.0, "ocupa casi todo el ancho sin pasarse: {}", short.width());
+    assert!(ui.node(wide).unwrap().truncated.is_none(), "lo que cabe no se toca");
+
+    ui.apply(Command::SetDecl { id: narrow, decl: decl(&[("w", 390.0.into()), ("truncate", true.into())]) });
+    ui.layout();
+    assert!(ui.node(narrow).unwrap().truncated.is_none(), "si después cabe, vuelve el texto completo");
+}
+
+#[test]
+fn tabs_are_drawn_as_spaces() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let tabbed = create(&mut ui, ROOT, Kind::Text, Decl::default(), Some("a\tb"), false);
+    let spaced = create(&mut ui, ROOT, Kind::Text, Decl::default(), Some("a    b"), false);
+    let field = input(&mut ui, "x\ty");
+    ui.layout();
+    let width = |id| ui.node(id).unwrap().text_layout.as_ref().unwrap().width();
+    assert_eq!(width(tabbed), width(spaced));
+    assert_eq!(ui.node(field).unwrap().text.as_deref(), Some("x\ty"), "el valor del input no cambia");
+}
+
+#[test]
+fn buttons_with_their_own_bg_hover_in_that_color() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let plain = create(&mut ui, ROOT, Kind::Button, Decl::default(), Some("Azul"), true);
+    let custom = create(&mut ui, ROOT, Kind::Button, decl(&[("bg", "subtle".into())]), Some("Gris"), true);
+    let explicit = create(&mut ui, ROOT, Kind::Button, decl(&[("bg", "subtle".into()), ("hover", Value::Map(vec![("bg".into(), "danger".into())]))]), Some("Rojo"), true);
+    ui.layout();
+    let hovered = |ui: &mut Ui, id: u64| {
+        let r = ui.node(id).unwrap().rect;
+        ui.pointer_moved(r.x + 4.0, r.y + 4.0);
+        let n = ui.node(id).unwrap();
+        (n.style.bg, n.decl.hover.as_ref().and_then(|h| h.bg.clone()))
+    };
+    let idle = ui.node(custom).unwrap().style.bg;
+    let (bg, _) = hovered(&mut ui, custom);
+    assert_eq!((bg.r, bg.g, bg.b), (idle.r, idle.g, idle.b), "el hover usa el mismo color");
+    assert!(bg.a < idle.a, "un poco más transparente");
+    let (_, rule) = hovered(&mut ui, plain);
+    assert_eq!(format!("{rule:?}"), format!("{:?}", Some(layrs_core::style::Responsive::One(layrs_core::style::ColorRef::parse("primary/85").unwrap()))));
+    let (_, rule) = hovered(&mut ui, explicit);
+    assert_eq!(format!("{rule:?}"), format!("{:?}", Some(layrs_core::style::Responsive::One(layrs_core::style::ColorRef::parse("danger").unwrap()))));
+}

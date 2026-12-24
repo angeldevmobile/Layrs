@@ -103,6 +103,7 @@ El nodo `Input` guarda su valor en `text` y su estado de edición en `edit` (`Ed
 - **Foco.** `Ui` guarda el nodo con foco. Reciben foco los inputs y todo lo clicable (`ly.button`, que es clicable siempre, tenga `on_click` o no, como un `<button>` de HTML; cualquier nodo con `on_click`; los elementos de `ly.nav`), si no están deshabilitados ni ocultos. El clic, Tab/Shift+Tab (en orden del árbol), Escape y `Node.focus()` lo cambian. En un nodo clicable con foco, Enter o Espacio lo marcan `pressed` mientras la tecla está abajo y emiten `Click` al soltarla (`Ui::key_up`); en un input, Espacio escribe un espacio.
 - **Grupos con flechas.** Un nodo marcado con `SetArrows` es un grupo: dentro, las flechas mueven el foco entre sus nodos enfocables (arriba/abajo si el grupo es columna, izquierda/derecha si es fila, según su `direction` resuelta, también la responsive), con vuelta al llegar al final; Inicio y Fin van al primero y al último. Tab entra al grupo una sola vez, por el elemento con foco, el `active` o el primero, y la siguiente Tab sale (como el «roving tabindex» de ARIA). Las flechas solo mueven el foco; Enter o Espacio activan. Dentro de un input las flechas siguen moviendo el cursor.
 - **`focusable=False`.** Cualquier nodo acepta `focusable=` (también una señal), que llega con `SetFocusable`. Con `False` sigue recibiendo clics, pero nunca toma el foco: Tab y las flechas lo saltan, `Node.focus()` no hace nada y un clic sobre él no le quita el foco a lo que lo tenía (útil para botones de barra de herramientas junto a un input). Si se le quita la posibilidad mientras tiene el foco, lo pierde. En general, `focus()` ignora los nodos que no pueden tener foco en lugar de desenfocar el actual.
+- **Selección.** Cualquier nodo acepta `selected=` (valor, señal o función), que activa el estado `active` con `SetActive`, el mismo que usa `ly.nav`. Si el nodo no define una capa `active=`, se usa `{"bg": "primary/15"}`. Como `active` gana a `hover`, una fila seleccionada se sigue viendo seleccionada con el ratón encima.
 - **Eventos de foco.** Cualquier nodo acepta `on_focus` y `on_blur` (antes, solo `ly.input`). En una lista sirven para que la selección siga al foco.
 - **Foco visible.** `Focus.keyboard` recuerda si lo último fue teclado o ratón (como `:focus-visible` en CSS). El estado `focus` activa la capa `focus=` siempre; `focus_visible` activa la capa `focus_visible=` solo si el foco llegó con el teclado, salvo en los inputs, donde siempre está. Un clic enfoca un botón sin mostrar el anillo; mover el ratón no lo quita.
 - **Anillo.** `ring="2 primary/60"` y `ring_offset=2` dibujan un contorno por fuera de la caja que no ocupa lugar en el layout y se anima con `transition=`. El anillo se recorta hacia dentro para caber en el área visible de sus ancestros (lista, scroll, ventana): una fila pegada al borde lo muestra entero en lugar de cortado. Un nodo clicable con foco visible y sin capa `focus_visible=` ni `ring` propios usa el del tema: `ly.theme(focus_ring="2 primary/60", focus_ring_offset=2)` (`focus_ring=0` lo quita). Los bordes, en cambio, se dibujan por dentro de la caja, igual que los cuenta taffy.
@@ -143,6 +144,10 @@ El nodo `Input` guarda su valor en `text` y su estado de edición en `edit` (`Ed
 `ly.spinner(size=20, stroke=2, **estilos)` crea un nodo `Spinner` de `size`×`size` px, con color `primary` por defecto. `layrs-render` pinta un círculo tenue (el color al 20 %) y encima un arco de un 28 % de vuelta que da una vuelta cada 0,8 s. El ángulo sale de la hora del frame, medida desde un instante común, así que todos los spinners giran sincronizados.
 
 Mientras haya un spinner visible, `Ui::animating` devuelve `true` y la ventana sigue pidiendo frames. Se considera visible si tiene tamaño y ni él ni ningún ancestro está oculto, así que un spinner dentro de una vista oculta con `keep_alive` o con `visible=False` no gasta frames.
+
+## Zonas que se reconstruyen (`ly.dynamic`)
+
+`ly.dynamic(fn, **estilos)` crea una caja y ejecuta `fn` dentro de un efecto. Cuando cambia algo que `fn` leyó directamente, se eliminan los nodos que creó la vez anterior (con sus efectos) y se vuelve a ejecutar. Lo que leen los hijos en sus propios valores reactivos (`ly.text(lambda: ...)`) no reconstruye la zona. Sirve para contenido cuya forma cambia con los datos, como el detalle de un elemento elegido.
 
 ## Vistas (`ly.switch`)
 
@@ -216,3 +221,16 @@ winit + layout + render ─clic─▶ next_event, agrupa ──▶   callback o 
 La ventana se crea oculta y se muestra justo antes de presentar el primer frame, para evitar un destello blanco. En Windows una ventana oculta no recibe `RedrawRequested` y su superficie devuelve `Occluded`, por eso el primer frame se pinta directamente tras inicializar y la ventana se hace visible antes de pedir la textura.
 
 El tamaño de la superficie se limita a `max_texture_dimension_2d` del dispositivo.
+
+## Texto
+
+- **`truncate=True`.** El texto se construye en una sola línea. Al colocar el nodo, si no cabe, `truncate_text` busca con `Cursor::from_point` el último carácter que entra dejando sitio para «…», construye esa versión corta (recortando espacios finales) y la guarda en `Node.truncated` junto con el ancho. Se rehace solo si cambia el ancho o el texto; el pintado usa la versión corta. La medida del nodo sigue usando el texto completo.
+- **Tabuladores.** En textos normales cada tabulador se pinta como cuatro espacios; en inputs como un espacio (mismos bytes, así no se descuadran cursor ni selección). El valor no cambia.
+
+## Estilos por defecto de los botones
+
+Los botones traen `hover` (`primary/85`) y `pressed` (`primary/70`). Si se les da un `bg` propio y no definen el `bg` de esas capas, `defaults::with_defaults` las deriva de ese `bg` con la misma opacidad relativa (85 % y 70 %), también para valores responsive. Así `bg="subtle"` no se vuelve azul al pasar el ratón.
+
+## Tamaño y posición iniciales de la ventana
+
+El tamaño pedido se limita al 95 % del ancho y al 88 % del alto del monitor principal (winit no da el área útil sin la barra de tareas). La ventana se centra en su monitor al crearla, antes de mostrarse.

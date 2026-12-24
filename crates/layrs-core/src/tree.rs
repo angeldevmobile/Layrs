@@ -54,6 +54,7 @@ pub struct Node {
     pub rect: Rect,
     pub content: Rect,
     pub text_layout: Option<TextLayout>,
+    pub truncated: Option<(f32, TextLayout)>,
     pub edit: Option<Box<Edit>>,
     pub scroller: Option<Scroller>,
     pub list: Option<Box<crate::vlist::VList>>,

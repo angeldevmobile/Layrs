@@ -180,14 +180,16 @@
 - Usa `ly.switch` con `keep_alive`, `ly.list`, `ly.nav`, `ly.spinner`, callbacks `async` y `@ly.on_start`.
 - Verificado en una ventana real con el repositorio de Layrs (solo lectura) y con un repositorio temporal para lo que escribe: preparar, confirmar (el commit quedó en `git log`), cambiar de rama, cambio hecho fuera de la app detectado por el refresco, error de git al cambiar de rama con cambios.
 
-### Carencias del framework que destapó la app
+### Hecho: las 6 carencias que destapó la app
 
-1. `truncate=True` corta el texto a mitad de letra; falta terminar en «…».
-2. Los tabuladores se pintan como un cuadro (por ejemplo, en los mensajes de error de git). Falta convertirlos en espacio (o en tabulación real) al construir el texto.
-3. Los botones traen estilos de estado por defecto (`hover`, `pressed`) que ganan al `bg` que se les da: con `bg="subtle"` el botón se pone azul al pasar el ratón. Hay que repetir `hover=` a mano.
-4. No hay forma sencilla de una zona que se reconstruye cuando cambia un valor (por ejemplo, el detalle de un commit). La app lo resuelve con muchos `lambda` sobre `st.detail()`; un `ly.dynamic(fn)` o similar lo haría más claro.
-5. La ventana de 1180×720 no entra en una pantalla de 864 px de alto al 125 %: falta limitar el tamaño inicial a la pantalla.
-6. El `bg` de una fila seleccionada se tapa con el `hover` (por la prioridad de capas). Es lo esperable en CSS, pero en listas con selección convendría un estado `selected` (o usar `active`).
+1. `truncate=True` termina en «…» en lugar de cortar a mitad de letra.
+2. Los tabuladores se pintan como espacios (cuatro en textos, uno en inputs para no descuadrar el cursor).
+3. Un botón con `bg` propio deriva de él su `hover` y `pressed` (antes se volvía azul).
+4. `ly.dynamic(fn)`: zona que se reconstruye cuando cambia lo que `fn` leyó. El detalle del commit de la app ya lo usa.
+5. La ventana se centra en el monitor y su tamaño inicial se limita a la pantalla. (El problema en la app era la posición: Windows la ponía en cascada y quedaba bajo la barra de tareas.)
+6. `selected=` en cualquier nodo activa el estado `active` (gana a `hover`), con `primary/15` por defecto. Las filas de la app lo usan.
+- Verificado en la app tipo git en una ventana real: «…» en mensajes largos, fila seleccionada que se mantiene con el ratón encima, detalle con `ly.dynamic`, ventana centrada (213 px a cada lado, borde inferior sobre la barra de tareas), botón «Cambiar» gris con el ratón encima y el mensaje de error de git sin cuadros.
+- Tests: 4 en `layrs-core/tests`, 1 en `layrs-platform` y 2 en Python.
 
 ## Fallos corregidos
 
@@ -211,13 +213,13 @@ Diferencias del README que no son de la 0.3 (quedan para más adelante):
 
 ## Dónde nos quedamos (24-12-2026)
 
-Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) y la primera versión de la app tipo git (0.5).
+Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) y las 6 carencias que destapó (0.5).
 
-Estado de los tests: 39 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 41 en Python. Todos pasan.
+Estado de los tests: 42 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 1 en `layrs-platform`, 1 en `layrs-text` y 43 en Python. Todos pasan.
 
 ## Siguiente
 
-Arreglar las carencias que destapó la app tipo git (lista de arriba), empezando por las de más impacto: «…» en `truncate`, tabuladores y estilos de estado de los botones. Después, seguir con la app: ver el diff con scroll horizontal, `stash`, `pull`/`push`, crear ramas.
+Seguir con la app tipo git: diff con scroll horizontal para líneas largas, `stash`, `pull`/`push`, crear ramas. Cada cosa que falte en el framework se anota y se arregla como estas 6.
 
 Nota para probar en ventana real: la pantalla está al 125 %; el script de capturas tiene que llamar a `SetProcessDPIAware` o las capturas salen cortadas.
 

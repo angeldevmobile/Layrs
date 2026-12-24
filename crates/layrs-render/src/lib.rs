@@ -114,6 +114,7 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Fra
         if clip_text {
             scene.push_clip_layer(Fill::NonZero, t, &rounded(content, [0.0; 4], 0.0));
         }
+        let layout = node.truncated.as_ref().map_or(layout, |(_, short)| short);
         paint_text(scene, layout, origin, v.color);
         if clip_text {
             scene.pop_layer();

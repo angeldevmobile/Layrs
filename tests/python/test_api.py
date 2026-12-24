@@ -536,3 +536,49 @@ def test_spinner_takes_size_color_and_visibility():
     with pytest.raises(ValueError):
         ly.spinner(color="rojoo")
     _layrs.flush()
+
+
+def test_dynamic_rebuilds_when_what_it_read_changes():
+    detail = ly.state(None)
+    other = ly.state(0)
+    runs = []
+
+    def build():
+        d = detail()
+        runs.append(d)
+        if d is None:
+            ly.text("vacío")
+        else:
+            for line in d:
+                ly.text(lambda line=line: f"{line} {other()}")
+
+    area = ly.dynamic(build, p=8)
+    assert runs == [None] and len(area._owned) == 1
+    detail.set(["a", "b"])
+    assert len(area._owned) == 2
+    first = list(area._owned.values())[0]
+    other.set(1)
+    assert runs == [None, ["a", "b"]], "lo que leen los hijos no reconstruye la zona"
+    detail.set(None)
+    assert len(area._owned) == 1
+    assert not first._effects[0].deps, "los nodos anteriores liberan sus efectos"
+    with pytest.raises(TypeError, match="dynamic"):
+        ly.dynamic("no")
+    _layrs.flush()
+
+
+def test_selected_drives_the_active_state(monkeypatch):
+    from layrs import widgets
+
+    calls = []
+    real = widgets._layrs.set_active
+    monkeypatch.setattr(widgets._layrs, "set_active", lambda i, on: calls.append((i, on)) or real(i, on))
+    current = ly.state("a")
+    row_a = ly.box(selected=lambda: current() == "a", hover={"bg": "subtle"})
+    row_b = ly.box(selected=lambda: current() == "b", active={"bg": "danger/20"})
+    plain = ly.box(selected=False)
+    assert calls == [(row_a.id, True)], "solo se avisa a Rust de la fila seleccionada al crearla"
+    current.set("b")
+    assert sorted(calls[1:]) == sorted([(row_a.id, False), (row_b.id, True)])
+    assert plain.id not in [i for i, _ in calls]
+    _layrs.flush()

@@ -94,3 +94,22 @@ def case(value, view, *, keep_alive=None):
     if owner._find(value) is not None:
         raise ValueError(f"ly.switch ya tiene un ly.case para {value!r}")
     owner._cases.append(_Case(value, view, owner._keep_alive if keep_alive is None else bool(keep_alive)))
+
+
+def dynamic(build, *, style=None, **props):
+    if not callable(build):
+        raise TypeError("ly.dynamic espera una función que construya el contenido")
+    props.setdefault("direction", "column")
+    node = _create("box", style=style, **props)
+
+    def run():
+        for child in list(node._owned.values()):
+            child.remove()
+        Node.__enter__(node)
+        try:
+            build()
+        finally:
+            Node.__exit__(node, None, None, None)
+
+    node._effects.append(Effect(run))
+    return node

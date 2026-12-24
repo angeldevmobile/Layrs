@@ -91,11 +91,16 @@ def _handler(name, fn):
     return fn
 
 
+SELECTED = {"active": {"bg": "primary/15"}}
+
+
 def _create(kind, *, node_id=None, text=None, effects=None, events=None, content=None, style=None,
-            on_click=None, on_focus=None, on_blur=None, disabled=None, focusable=None, index=None, cls=None, **props):
+            on_click=None, on_focus=None, on_blur=None, disabled=None, focusable=None, selected=None, index=None, cls=None, **props):
     node_id = node_id or _layrs.new_id()
     effects = effects if effects is not None else []
     base = as_dicts(style)
+    if selected is not None:
+        base = [SELECTED] + base
     current = {}
 
     def restyle(key, value):
@@ -114,6 +119,9 @@ def _create(kind, *, node_id=None, text=None, effects=None, events=None, content
     if disabled is not None:
         if _bind(disabled, lambda v: _layrs.set_disabled(node_id, bool(v)), effects):
             _layrs.set_disabled(node_id, True)
+    if selected is not None:
+        if _bind(selected, lambda v: _layrs.set_active(node_id, bool(v)), effects):
+            _layrs.set_active(node_id, True)
     if focusable is not None:
         if not _bind(focusable, lambda v: _layrs.set_focusable(node_id, bool(v)), effects):
             _layrs.set_focusable(node_id, False)

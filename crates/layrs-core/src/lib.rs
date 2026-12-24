@@ -120,8 +120,7 @@ impl Ui {
     pub fn apply(&mut self, command: Command) {
         match command {
             Command::Create { id, parent, index, kind, decl, text, clickable } => {
-                let mut full = defaults::for_kind(kind);
-                full.merge(&decl);
+                let full = defaults::with_defaults(kind, &decl);
                 self.insert(id, Some(parent.unwrap_or(ROOT)), index, kind, full, text, clickable);
             }
             Command::SetText { id, text } => {
@@ -189,9 +188,7 @@ impl Ui {
             }
             Command::SetDecl { id, decl } => {
                 if let Some(node) = self.node_mut(id) {
-                    let mut full = defaults::for_kind(node.kind);
-                    full.merge(&decl);
-                    node.decl = full;
+                    node.decl = defaults::with_defaults(node.kind, &decl);
                     self.restyle(id);
                 }
             }
@@ -272,6 +269,7 @@ impl Ui {
             rect: Rect::default(),
             content: Rect::default(),
             text_layout: None,
+            truncated: None,
             edit: input.then(Default::default),
             scroller: matches!(kind, Kind::Scroll | Kind::List)
                 .then_some(Scroller { axes: [false, true], watched: kind == Kind::List, ..Default::default() }),
@@ -358,11 +356,39 @@ impl Ui {
             });
             node.text_layout = Some(layout);
         } else {
-            node.text_layout = Some(self.text.build(text, &node.style.text));
+            node.text_layout = Some(self.text.build(&shown_text(text), &node.style.text));
         }
+        node.truncated = None;
         let _ = self.taffy.mark_dirty(node.layout_node);
         self.layout_dirty = true;
         self.paint_dirty = true;
+    }
+
+    fn truncate_text(&mut self, id: NodeId) {
+        let node = self.node(id).unwrap();
+        let (Some(text), props, width) = (node.text.as_deref().map(shown_text), node.style.text.clone(), node.content.w)
+        else {
+            return;
+        };
+        let mut dots = self.text.build("…", &props);
+        dots.break_all_lines(None);
+        let room = (width - dots.width()).max(0.0);
+        let mut cut = {
+            let layout = self.node(id).unwrap().text_layout.as_ref().unwrap();
+            layrs_text::parley::Cursor::from_point(layout, room, 0.0).index().min(text.len())
+        };
+        let layout = loop {
+            while !text.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            let mut layout = self.text.build(&format!("{}…", text[..cut].trim_end()), &props);
+            layout.break_all_lines(None);
+            if layout.width() <= width + 0.5 || cut == 0 {
+                break layout;
+            }
+            cut -= 1;
+        };
+        self.node_mut(id).unwrap().truncated = Some((width, layout));
     }
 
     fn collapse_at(&mut self, id: NodeId, value_index: usize) {
@@ -509,6 +535,13 @@ impl Ui {
         if let Some(layout) = node.text_layout.as_mut().filter(|_| !input) {
             break_lines(layout, if truncate { None } else { Some(content.w + 0.5) }, align);
         }
+        let overflows = truncate && !input && node.text_layout.as_ref().is_some_and(|l| l.width() > content.w + 0.5);
+        if !overflows {
+            node.truncated = None;
+        } else if node.truncated.as_ref().is_none_or(|(w, _)| *w != content.w) {
+            self.truncate_text(id);
+        }
+        let node = self.node(id).unwrap();
         let children = node.children.clone();
         if input {
             self.reveal_caret(id);
@@ -522,6 +555,10 @@ impl Ui {
             self.place(child, rect.x - offset[0], rect.y - offset[1]);
         }
     }
+}
+
+fn shown_text(text: &str) -> String {
+    text.replace('\t', "    ")
 }
 
 fn measure_text(node: &mut Node, known: Size<Option<f32>>, avail: Size<AvailableSpace>, input_width: f32) -> Size<f32> {

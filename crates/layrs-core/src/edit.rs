@@ -63,7 +63,7 @@ pub(crate) struct Focus {
 pub(crate) fn display_text(value: &str, mask: Option<char>) -> String {
     match mask {
         Some(m) => std::iter::repeat_n(m, value.chars().count()).collect(),
-        None => value.to_string(),
+        None => value.replace('\t', " "),
     }
 }
 
