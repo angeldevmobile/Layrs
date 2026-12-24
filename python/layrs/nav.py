@@ -74,12 +74,14 @@ class _Nav:
 
 
 def nav(items, *, bind=None, direction="column", item_style=None, label_style=None, icon_style=None,
-        labels_from=None, on_change=None, style=None, **props):
+        labels_from=None, on_change=None, arrows=True, style=None, **props):
     if bind is not None and not isinstance(bind, Signal):
         raise TypeError("bind= espera un ly.state(...)")
     on_change = _handler("on_change", on_change)
     props.setdefault("gap", 2)
     container = _create("box", direction=direction, style=style, **props)
+    if arrows:
+        _layrs.set_arrows(container.id, True)
     current = bind if bind is not None else Signal(None)
     nav_state = _Nav(container, current, (item_style, label_style, icon_style), labels_from, on_change)
 

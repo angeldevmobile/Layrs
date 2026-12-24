@@ -210,6 +210,11 @@ impl Ui {
                     }
                 }
             }
+            Command::SetArrows { id, on } => {
+                if let Some(node) = self.node_mut(id) {
+                    node.arrows = on;
+                }
+            }
             Command::Remove { id } => self.remove(id),
             Command::Theme(patch) => {
                 if self.theme.apply(&patch).is_ok() {
@@ -250,6 +255,7 @@ impl Ui {
             decl,
             text,
             clickable,
+            arrows: false,
             state: Interaction::default(),
             style,
             rect: Rect::default(),

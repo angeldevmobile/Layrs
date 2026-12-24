@@ -4,6 +4,8 @@ use std::time::{Duration, Instant};
 use layrs_text::parley::{Affinity, Cursor, Selection};
 use layrs_text::TextLayout;
 
+use layrs_style::Direction;
+
 use crate::tree::{Edit, Event, Kind, Node, NodeId, ROOT};
 use crate::Ui;
 
@@ -359,12 +361,63 @@ impl Ui {
         if node.style.hidden {
             return;
         }
+        if node.arrows && id != ROOT {
+            let members = self.group_members(id);
+            let pick = members
+                .iter()
+                .find(|m| self.focus.node == Some(**m))
+                .or_else(|| members.iter().find(|m| self.node(**m).is_some_and(|n| n.state.active)))
+                .or(members.first());
+            out.extend(pick);
+            return;
+        }
         if self.focusable(id) {
             out.push(id);
         }
         for child in &node.children {
             self.collect_focusable(*child, out);
         }
+    }
+
+    fn group_members(&self, group: NodeId) -> Vec<NodeId> {
+        let mut out = Vec::new();
+        if let Some(node) = self.node(group) {
+            if self.focusable(group) {
+                out.push(group);
+            }
+            for child in &node.children {
+                self.collect_focusable(*child, &mut out);
+            }
+        }
+        out
+    }
+
+    fn arrow_group(&self, id: NodeId) -> Option<NodeId> {
+        let mut at = self.node(id)?.parent?;
+        loop {
+            let node = self.node(at)?;
+            if node.arrows {
+                return Some(at);
+            }
+            at = node.parent?;
+        }
+    }
+
+    fn move_in_group(&mut self, id: NodeId, key: Key) -> bool {
+        let Some(group) = self.arrow_group(id) else { return false };
+        let row = self.node(group).unwrap().style.direction == Direction::Row;
+        let members = self.group_members(group);
+        let Some(at) = members.iter().position(|m| *m == id) else { return false };
+        let n = members.len();
+        let next = match (key, row) {
+            (Key::Home, _) => 0,
+            (Key::End, _) => n - 1,
+            (Key::Down, false) | (Key::Right, true) => (at + 1) % n,
+            (Key::Up, false) | (Key::Left, true) => (at + n - 1) % n,
+            _ => return false,
+        };
+        self.focus(Some(members[next]));
+        true
     }
 
     fn release_key(&mut self) {
@@ -404,6 +457,9 @@ impl Ui {
                 Key::Escape => {
                     self.focus(None);
                     true
+                }
+                Key::Up | Key::Down | Key::Left | Key::Right | Key::Home | Key::End if !mods.command => {
+                    self.move_in_group(id, key)
                 }
                 _ => false,
             };

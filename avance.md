@@ -1,6 +1,6 @@
 # Avance de Layrs
 
-Última actualización: 22-12-2026
+Última actualización: 24-12-2026
 
 ## Hecho: versión 0.1 (MVP)
 
@@ -114,6 +114,14 @@
 - Verificado en una ventana real: formulario completo con el teclado hasta «Enviar» y Espacio; navegación lateral con Tab y Enter.
 - Tests: 2 en `layrs-core/tests` y 1 en Python.
 
+### Hecho: flechas en `ly.nav`
+
+- Flechas arriba/abajo (o izquierda/derecha con `direction="row"`) mueven el foco entre elementos, con vuelta al final; Inicio y Fin van al primero y al último. Enter o Espacio seleccionan.
+- Tab entra en la navegación una sola vez, por el elemento activo, y la siguiente Tab sale (como `roving tabindex` en ARIA). `ly.nav(arrows=False)` vuelve a una parada de Tab por elemento.
+- En Rust es genérico: comando nuevo `SetArrows` marca un contenedor como grupo; la dirección se lee del estilo resuelto (también responsive). Servirá para `ly.list`.
+- Verificado en una ventana real con `examples/05_nav.py` (barra lateral y pestañas, con el teclado).
+- Tests: 1 en `layrs-core/tests` y 1 en Python.
+
 ## Fallos corregidos
 
 - En Windows la ventana no aparecía: el primer frame ahora se pinta al iniciar.
@@ -122,32 +130,24 @@
 - Los colores de `ly.theme(colors=...)` no se aplicaban en modo oscuro.
 - Los bordes se dibujaban media línea por fuera de la caja; ahora van por dentro, donde los cuenta el layout.
 
-## Dónde nos quedamos (22-12-2026)
+## Dónde nos quedamos (24-12-2026)
 
-Sesión de hoy, todo subido a `main`:
+Sesión de hoy: flechas en `ly.nav` (ver arriba). Todo subido a `main`.
 
-1. `ly.icon` con Lucide (`8c568ce`).
-2. Transiciones animadas de colores, bordes, radio, opacidad, escala y sombra (`d2d0991`).
-3. Aparecer y desaparecer con `enter=`/`exit=`, `ly.fade`, `ly.pop`, `ly.slide` (`061786e`).
-4. Animación del tamaño y `ly.collapse` (`0d26b22`).
-5. Aviso de colores del tema desconocidos (`0f97e88`).
-6. Foco con teclado en todo lo clicable y anillo de foco (`674e3b0`).
-
-Estado de los tests: 32 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 31 en Python. Todos pasan.
+Estado de los tests: 33 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 31 en Python. Todos pasan.
 
 ## Siguiente
 
-Lo próximo acordado: **navegar con las flechas** para cerrar la versión 0.3.
+Seguir con **navegar con las flechas** para cerrar la versión 0.3:
 
-- `ly.nav`: flechas arriba/abajo (o izquierda/derecha si es `direction="row"`) mueven el foco entre elementos; Inicio/Fin al primero y al último.
-- `ly.list`: flechas mueven una fila seleccionada y hacen scroll para mostrarla (hay que pensar cómo se enfoca una fila virtualizada que todavía no existe).
+- `ly.list`: flechas mueven una fila seleccionada y hacen scroll para mostrarla (hay que pensar cómo se enfoca una fila virtualizada que todavía no existe). Se puede apoyar en `SetArrows`, pero el grupo tiene que saber el total de filas, no solo las construidas.
 - `focusable=False` para sacar un nodo clicable del orden de Tab.
 - Después: repasar qué más falta de «reactividad y estilos completos» del README y marcar la 0.3 como hecha.
 
 ## Pendientes conocidos
 
 - Ctrl+C mata el proceso de golpe en lugar de cerrar la app con normalidad.
-- `ly.icon`: solo Lucide; falta permitir SVG propios. `ly.nav`: falta navegar con las flechas. Algunos símbolos Unicode no tienen glifo en la fuente del sistema y se ven como un cuadro (falta revisar el respaldo de fuentes).
+- `ly.icon`: solo Lucide; falta permitir SVG propios. Algunos símbolos Unicode no tienen glifo en la fuente del sistema y se ven como un cuadro (falta revisar el respaldo de fuentes).
 - Animación del tamaño: el tamaño final se mide una vez al empezar; si el contenido cambia mientras tanto, el ajuste llega al final. No se anima el cambio de tamaño que viene de los hijos (por ejemplo, un texto más largo), igual que en CSS.
 - Si el ratón se mueve y hace clic en el mismo instante (lo hacen los scripts de prueba, no las personas), el clic puede llegar antes que el movimiento y aplicarse en la posición anterior.
 - Faltan `ly.on_start` y `async` en callbacks (versión 0.4).

@@ -265,6 +265,7 @@ def test_icons_validate_names_and_suggest():
 
 def test_nav_uses_lucide_names_as_icons():
     menu = ly.nav([("a", "house", "Inicio"), ("b", "●", "Punto")])
+    ly.nav(["x", "y"], arrows=False)
     _layrs.flush()
     assert len(menu._owned) == 2
 

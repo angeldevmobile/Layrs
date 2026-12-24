@@ -774,3 +774,52 @@ fn space_types_in_inputs() {
     ui.apply(Command::Focus { id: Some(field) });
     assert!(!ui.key_down(Key::Space, Mods::default(), &mut clip));
 }
+
+#[test]
+fn arrows_move_focus_inside_a_group_and_tab_enters_at_the_active_item() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let mut clip = FakeClipboard::default();
+    let none = Mods::default();
+    let before = create(&mut ui, ROOT, Kind::Button, Decl::default(), Some("Antes"), true);
+    let group = create(&mut ui, ROOT, Kind::Box, Decl::default(), None, false);
+    ui.apply(Command::SetArrows { id: group, on: true });
+    let items: Vec<u64> = (0..3).map(|_| create(&mut ui, group, Kind::Box, decl(&[("h", 30.0.into())]), None, true)).collect();
+    let after = create(&mut ui, ROOT, Kind::Button, Decl::default(), Some("Después"), true);
+    ui.apply(Command::SetActive { id: items[1], active: true });
+    ui.layout();
+
+    ui.key_down(Key::Tab, none, &mut clip);
+    assert_eq!(ui.focused(), Some(before));
+    ui.key_down(Key::Tab, none, &mut clip);
+    assert_eq!(ui.focused(), Some(items[1]), "Tab entra por el elemento activo");
+    assert!(ui.key_down(Key::Down, none, &mut clip));
+    assert_eq!(ui.focused(), Some(items[2]));
+    ui.key_down(Key::Down, none, &mut clip);
+    assert_eq!(ui.focused(), Some(items[0]), "da la vuelta");
+    ui.key_down(Key::Up, none, &mut clip);
+    assert_eq!(ui.focused(), Some(items[2]));
+    ui.key_down(Key::Home, none, &mut clip);
+    assert_eq!(ui.focused(), Some(items[0]));
+    ui.key_down(Key::End, none, &mut clip);
+    assert_eq!(ui.focused(), Some(items[2]));
+    assert!(!ui.key_down(Key::Right, none, &mut clip), "en columna, izquierda y derecha no hacen nada");
+    ui.key_down(Key::Tab, none, &mut clip);
+    assert_eq!(ui.focused(), Some(after), "Tab sale del grupo de una vez");
+    ui.key_down(Key::Tab, Mods { shift: true, ..none }, &mut clip);
+    assert_eq!(ui.focused(), Some(items[1]));
+
+    ui.apply(Command::SetDisabled { id: items[2], disabled: true });
+    ui.key_down(Key::Down, none, &mut clip);
+    assert_eq!(ui.focused(), Some(items[0]), "los deshabilitados se saltan");
+    ui.take_events();
+    ui.key_down(Key::Enter, none, &mut clip);
+    ui.key_up(Key::Enter);
+    assert_eq!(ui.take_events(), vec![Event::Click(items[0])]);
+
+    ui.apply(Command::SetDecl { id: group, decl: decl(&[("direction", "row".into())]) });
+    ui.layout();
+    ui.key_down(Key::Right, none, &mut clip);
+    assert_eq!(ui.focused(), Some(items[1]), "en fila van izquierda y derecha");
+    assert!(!ui.key_down(Key::Down, none, &mut clip));
+}

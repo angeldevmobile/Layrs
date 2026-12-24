@@ -165,6 +165,11 @@ fn set_active(id: u64, active: bool) {
 }
 
 #[pyfunction]
+fn set_arrows(id: u64, on: bool) {
+    queue(Command::SetArrows { id, on });
+}
+
+#[pyfunction]
 fn icon_names() -> Vec<&'static str> {
     layrs_icons::names()
 }
@@ -255,6 +260,7 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(list_slot, m)?)?;
     m.add_function(wrap_pyfunction!(list_scroll_to_index, m)?)?;
     m.add_function(wrap_pyfunction!(set_active, m)?)?;
+    m.add_function(wrap_pyfunction!(set_arrows, m)?)?;
     m.add_function(wrap_pyfunction!(icon_names, m)?)?;
     m.add_function(wrap_pyfunction!(icon_license, m)?)?;
     m.add_function(wrap_pyfunction!(remove, m)?)?;
