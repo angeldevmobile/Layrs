@@ -582,3 +582,10 @@ def test_selected_drives_the_active_state(monkeypatch):
     assert sorted(calls[1:]) == sorted([(row_a.id, False), (row_b.id, True)])
     assert plain.id not in [i for i, _ in calls]
     _layrs.flush()
+
+
+def test_list_axis_accepts_y_and_both():
+    ly.list(["a"], row=lambda s: ly.text(s), axis="both", h=100)
+    with pytest.raises(ValueError, match="axis"):
+        ly.list(["a"], row=lambda s: ly.text(s), axis="x")
+    _layrs.flush()

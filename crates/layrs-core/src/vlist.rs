@@ -81,6 +81,7 @@ pub struct VList {
     pub range: Option<(usize, usize, Option<usize>)>,
     pub viewport: Rect,
     pub last_focus: Option<usize>,
+    pub content_w: f32,
 }
 
 impl Default for VList {
@@ -100,6 +101,7 @@ impl Default for VList {
             range: None,
             viewport: Rect::default(),
             last_focus: None,
+            content_w: 0.0,
         };
         list.rebuild();
         list
@@ -150,6 +152,7 @@ impl VList {
             None => self.anchor = (self.anchor.0.min(count.saturating_sub(1)), self.anchor.1),
         }
         self.last_focus = focus_row.and_then(|node| self.slots.get(&node).copied());
+        self.content_w = 0.0;
         self.range = None;
         self.rebuild();
     }
@@ -240,38 +243,30 @@ impl Ui {
             h: (rect.h - l.border.top - l.border.bottom - l.padding.top - l.padding.bottom).max(0.0),
         };
         let rows: Vec<(usize, NodeId)> = node.list.as_ref().unwrap().rows.iter().map(|(i, n)| (*i, *n)).collect();
-        let input_width = self.theme.input_width;
         let focused = self.focus.node.and_then(|f| self.list_row(f)).filter(|(l, _)| *l == id).map(|(_, i)| i);
 
-        let mut measured = Vec::with_capacity(rows.len());
-        for &(index, row) in &rows {
-            let Some(row_node) = self.node(row) else { continue };
-            let layout_node = row_node.layout_node;
-            let width = Dimension::length(viewport.w);
-            if self.taffy.style(layout_node).expect("taffy style").size.width != width {
-                let mut style = self.taffy.style(layout_node).expect("taffy style").clone();
-                style.size.width = width;
-                self.taffy.set_style(layout_node, style).expect("taffy style");
+        let horizontal = node.scroller.is_some_and(|sc| sc.axes[0]);
+        let mut wide = if horizontal { node.list.as_ref().unwrap().content_w.max(viewport.w) } else { viewport.w };
+        let mut measured = self.measure_rows(&rows, viewport.w, horizontal.then_some(wide));
+        if horizontal {
+            let widest = measured.iter().map(|m| m.4).fold(wide, f32::max);
+            if widest > wide + 0.5 {
+                wide = widest;
+                measured = self.measure_rows(&rows, viewport.w, Some(wide));
             }
-            let nodes = &mut self.nodes;
-            let available = Size { width: AvailableSpace::Definite(viewport.w), height: AvailableSpace::MaxContent };
-            self.taffy
-                .compute_layout_with_measure(layout_node, available, |inputs, _, nid, style| {
-                    let n = nid.and_then(|nid| nodes.get_mut(*nid as usize)).and_then(Option::as_mut);
-                    compute_leaf_layout(inputs, style, |_, _| 0.0, |known, avail| match n {
-                        Some(n) => measure_text(n, known, avail, input_width),
-                        None => Size::ZERO,
-                    })
-                })
-                .expect("taffy layout");
-            let rl = self.taffy.layout(layout_node).expect("layout");
-            measured.push((index, row, rl.size.height + rl.margin.top + rl.margin.bottom, rl.margin.top));
         }
 
         let node = self.node_mut(id).unwrap();
+        let ox = match node.scroller {
+            Some(sc) if horizontal => sc.offset[0].clamp(0.0, (wide - viewport.w).max(0.0)),
+            _ => 0.0,
+        };
         let list = node.list.as_mut().unwrap();
         list.viewport = viewport;
-        for &(index, _, height, _) in &measured {
+        if horizontal {
+            list.content_w = wide;
+        }
+        for &(index, _, height, _, _) in &measured {
             list.measure(index, height);
         }
         list.adapt_estimate();
@@ -281,7 +276,7 @@ impl Ui {
         let anchor_top = list.top(list.anchor.0);
         let placements: Vec<(NodeId, f32)> = measured
             .iter()
-            .map(|&(index, row, _, margin_top)| {
+            .map(|&(index, row, _, margin_top, _)| {
                 let y = viewport.y as f64 + (list.top(index) - anchor_top) - list.anchor.1 + margin_top as f64;
                 (row, y as f32)
             })
@@ -291,11 +286,11 @@ impl Ui {
         let new_range = list.range != Some(range);
         list.range = Some(range);
         let total = list.total();
-        let info = [0.0, pos as f32, viewport.w, viewport.h];
+        let info = [ox, pos as f32, viewport.w, viewport.h];
         if let Some(sc) = node.scroller.as_mut() {
             sc.viewport = viewport;
-            sc.content = [viewport.w, (total as f32).max(viewport.h)];
-            sc.offset = [0.0, pos as f32];
+            sc.content = [if horizontal { wide } else { viewport.w }, (total as f32).max(viewport.h)];
+            sc.offset = [ox, pos as f32];
             if sc.reported != Some(info) {
                 sc.reported = Some(info);
                 self.events.push(Event::Scroll(id, info));
@@ -306,8 +301,42 @@ impl Ui {
             self.events.push(Event::ListRange(id, range.0, range.1, range.2));
         }
         for (row, y) in placements {
-            self.place(row, viewport.x, y);
+            self.place(row, viewport.x - ox, y);
         }
+    }
+
+    fn measure_rows(&mut self, rows: &[(usize, NodeId)], view_w: f32, wide: Option<f32>) -> Vec<(usize, NodeId, f32, f32, f32)> {
+        let input_width = self.theme.input_width;
+        let mut measured = Vec::with_capacity(rows.len());
+        for &(index, row) in rows {
+            let Some(row_node) = self.node(row) else { continue };
+            let layout_node = row_node.layout_node;
+            let (width, min_width, available) = match wide {
+                Some(w) => (Dimension::auto(), LengthPercentageAuto::length(w), AvailableSpace::MaxContent),
+                None => (Dimension::length(view_w), LengthPercentageAuto::auto(), AvailableSpace::Definite(view_w)),
+            };
+            let current = self.taffy.style(layout_node).expect("taffy style");
+            if current.size.width != width || current.min_size.width != min_width {
+                let mut style = current.clone();
+                style.size.width = width;
+                style.min_size.width = min_width;
+                self.taffy.set_style(layout_node, style).expect("taffy style");
+            }
+            let nodes = &mut self.nodes;
+            let available = Size { width: available, height: AvailableSpace::MaxContent };
+            self.taffy
+                .compute_layout_with_measure(layout_node, available, |inputs, _, nid, style| {
+                    let n = nid.and_then(|nid| nodes.get_mut(*nid as usize)).and_then(Option::as_mut);
+                    compute_leaf_layout(inputs, style, |_, _| 0.0, |known, avail| match n {
+                        Some(n) => measure_text(n, known, avail, input_width),
+                        None => Size::ZERO,
+                    })
+                })
+                .expect("taffy layout");
+            let rl = self.taffy.layout(layout_node).expect("layout");
+            measured.push((index, row, rl.size.height + rl.margin.top + rl.margin.bottom, rl.margin.top, rl.size.width));
+        }
+        measured
     }
 
     pub(crate) fn list_mut(&mut self, id: NodeId) -> Option<&mut VList> {

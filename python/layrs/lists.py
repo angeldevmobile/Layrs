@@ -113,13 +113,16 @@ def _key_function(key):
     return lambda item, index: key(item)
 
 
-def list_view(items, row, *, key=None, gap=0, estimate=None, overscan=200, on_scroll=None, style=None, **props):
+def list_view(items, row, *, key=None, gap=0, estimate=None, overscan=200, axis="y", on_scroll=None, style=None,
+              **props):
     if not callable(row):
         raise TypeError("row= debe ser una función que construya una fila")
     if estimate is not None and estimate <= 0:
         raise ValueError("estimate debe ser mayor que 0")
     if gap < 0 or overscan < 0:
         raise ValueError("gap y overscan no pueden ser negativos")
+    if axis not in ("y", "both"):
+        raise ValueError(f"axis de ly.list debe ser 'y' o 'both', no {axis!r}")
     on_scroll = _handler("on_scroll", on_scroll)
     rows = None
 
@@ -134,6 +137,8 @@ def list_view(items, row, *, key=None, gap=0, estimate=None, overscan=200, on_sc
                    events={"range": on_range, "scroll": scrolled}, **props)
     rows = _Rows(area, row, _key_function(key), _takes_index(row))
     area._rows = rows
+    if axis == "both":
+        _layrs.set_scroll_axes(area.id, True, True)
     _layrs.list_config(area.id, 0, float(gap), None if estimate is None else float(estimate), float(overscan))
     first = [True]
 

@@ -1038,3 +1038,39 @@ fn buttons_with_their_own_bg_hover_in_that_color() {
     let (_, rule) = hovered(&mut ui, explicit);
     assert_eq!(format!("{rule:?}"), format!("{:?}", Some(layrs_core::style::Responsive::One(layrs_core::style::ColorRef::parse("danger").unwrap()))));
 }
+
+#[test]
+fn lists_can_scroll_sideways_to_their_widest_row() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 400.0);
+    let id = create(&mut ui, ROOT, Kind::List, decl(&[("h", 300.0.into()), ("w", 200.0.into())]), None, false);
+    ui.apply(Command::SetScrollAxes { id, x: true, y: true });
+    ui.apply(Command::ListConfig { id, count: 3, gap: 0.0, estimate: Some(30.0), overscan: 0.0 });
+    ui.layout();
+    ui.take_events();
+    let widths = [100.0, 500.0, 50.0];
+    let rows: Vec<u64> = widths.iter().enumerate().map(|(i, w)| {
+        let wrapper = create(&mut ui, id, Kind::Box, Decl::default(), None, false);
+        create(&mut ui, wrapper, Kind::Box, decl(&[("w", (*w as f64).into()), ("h", 30.0.into())]), None, false);
+        ui.apply(Command::ListSlot { id, node: wrapper, index: i });
+        wrapper
+    }).collect();
+    ui.layout();
+    let sc = ui.node(id).unwrap().scroller.unwrap();
+    assert_eq!(sc.content[0], 500.0, "el ancho del contenido es el de la fila más ancha");
+    for row in &rows {
+        assert_eq!(ui.node(*row).unwrap().rect.w, 500.0, "todas las filas ocupan ese ancho");
+    }
+    ui.pointer_moved(50.0, 50.0);
+    ui.scroll_by(120.0, 0.0);
+    ui.layout();
+    assert_eq!(ui.node(rows[0]).unwrap().rect.x, -120.0);
+    ui.scroll_by(10_000.0, 0.0);
+    ui.layout();
+    assert_eq!(ui.node(rows[0]).unwrap().rect.x, -300.0, "no pasa del final");
+
+    ui.apply(Command::ListReset { id, count: 1, kept: vec![(rows[0], 0)] });
+    ui.layout();
+    assert_eq!(ui.node(id).unwrap().scroller.unwrap().content[0], 200.0, "al cambiar los elementos se vuelve a medir");
+    assert_eq!(ui.node(rows[0]).unwrap().rect.x, 0.0);
+}

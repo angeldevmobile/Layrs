@@ -197,7 +197,7 @@ def diff_panel(where):
             ly.icon("file-diff", size=16, color="muted")
             ly.text(lambda: title() or "Elige un archivo para ver sus cambios", color="muted", size="sm",
                     truncate=True)
-        ly.list(lines, row=diff_row, grow=True)
+        ly.list(lines, row=diff_row, axis="both", grow=True)
 
 
 def commit_header():

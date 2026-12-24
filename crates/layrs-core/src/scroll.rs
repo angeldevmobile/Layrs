@@ -173,9 +173,10 @@ impl Ui {
             let Some(node) = self.node(ancestor) else { break };
             current = node.parent;
             let Some(sc) = node.scroller else { continue };
+            let first_axis = if node.list.is_some() { 1 } else { 0 };
             let target = self.node(id).unwrap().rect;
             let mut moved = false;
-            for axis in 0..2 {
+            for axis in first_axis..2 {
                 let (t0, tl) = along(target, axis);
                 let (v0, vl) = along(sc.viewport, axis);
                 let delta = if t0 < v0 || tl > vl {

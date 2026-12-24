@@ -211,15 +211,22 @@ Diferencias del README que no son de la 0.3 (quedan para más adelante):
 - «Más ejemplos» promete un formulario con validación, un dashboard responsive y la app git completa (esta última es la 0.5).
 - Accesibilidad con `accesskit`, listas desde buffers Arrow/numpy y benchmarks públicos: sin empezar.
 
+## Scroll horizontal en listas virtuales (24-12-2026)
+
+- `ly.list(..., axis="both")`: la lista se desplaza también en horizontal hasta la fila más ancha. Las filas se miden con su ancho propio (mínimo el de la vista) y todas toman el de la más ancha, así los fondos de color llegan hasta el final.
+- Las flechas arriba/abajo no mueven el desplazamiento lateral.
+- La app git usa `axis="both"` en el diff: las líneas largas ya no se cortan. Verificado en ventana real con la rueda horizontal.
+- Tests: 1 en `layrs-core/tests` y 1 en Python.
+
 ## Dónde nos quedamos (24-12-2026)
 
-Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) y las 6 carencias que destapó (0.5).
+Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5) y el scroll horizontal en listas virtuales.
 
-Estado de los tests: 42 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 1 en `layrs-platform`, 1 en `layrs-text` y 43 en Python. Todos pasan.
+Estado de los tests: 43 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 1 en `layrs-platform`, 1 en `layrs-text` y 44 en Python. Todos pasan.
 
 ## Siguiente
 
-Seguir con la app tipo git: diff con scroll horizontal para líneas largas, `stash`, `pull`/`push`, crear ramas. Cada cosa que falte en el framework se anota y se arregla como estas 6.
+Seguir con la app tipo git: `stash`, `pull`/`push`, crear ramas. Cada cosa que falte en el framework se anota y se arregla como estas 6.
 
 Nota para probar en ventana real: la pantalla está al 125 %; el script de capturas tiene que llamar a `SetProcessDPIAware` o las capturas salen cortadas.
 
