@@ -138,6 +138,12 @@ El nodo `Input` guarda su valor en `text` y su estado de edición en `edit` (`Ed
 - **Teclado.** Si el foco está en una fila (o dentro de ella), arriba/abajo van a la fila anterior o siguiente, RePág/AvPág saltan el alto de la vista e Inicio/Fin van a la primera y la última; no hay vuelta al llegar al final. Se enfoca lo primero enfocable de la fila destino, y las filas sin nada enfocable se saltan. Si la fila destino todavía no existe, `Ui.list_target` la recuerda: Rust mueve la posición lo justo para que entre en la vista, pide el rango y, al final de cada `layout`, `reach_list_target` la enfoca en cuanto Python la construyó. Cualquier otro cambio de foco cancela el destino. Tab entra en la lista una sola vez: por la última fila enfocada (`VList.last_focus`, que sigue a la fila cuando cambian los `items`) o la primera visible. La fila con foco no se destruye aunque salga del rango: `Event::ListRange` lleva un cuarto valor, `keep`, con su índice, y Python la conserva; la siguiente flecha sigue desde ella. Cuando pierde el foco, el siguiente rango ya no la incluye.
 - **Filas sin suscripciones cruzadas.** `row` se ejecuta con `untracked`, así leer una señal mientras se construye una fila no hace que la lista entera dependa de ella.
 
+## Spinner (`ly.spinner`)
+
+`ly.spinner(size=20, stroke=2, **estilos)` crea un nodo `Spinner` de `size`×`size` px, con color `primary` por defecto. `layrs-render` pinta un círculo tenue (el color al 20 %) y encima un arco de un 28 % de vuelta que da una vuelta cada 0,8 s. El ángulo sale de la hora del frame, medida desde un instante común, así que todos los spinners giran sincronizados.
+
+Mientras haya un spinner visible, `Ui::animating` devuelve `true` y la ventana sigue pidiendo frames. Se considera visible si tiene tamaño y ni él ni ningún ancestro está oculto, así que un spinner dentro de una vista oculta con `keep_alive` o con `visible=False` no gasta frames.
+
 ## Vistas (`ly.switch`)
 
 `with ly.switch(valor, keep_alive=False, view_style=None, **estilos):` con `ly.case(valor, función, keep_alive=None)` dentro es Python puro sobre `box`. `valor` puede ser una señal, una función o un valor fijo.

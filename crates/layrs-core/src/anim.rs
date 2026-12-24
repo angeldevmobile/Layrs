@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use layrs_style::{Color, Decl, Easing, Edge, Props, Resolved};
 
 use crate::resize::{self, Spacing};
-use crate::tree::{Node, NodeId};
+use crate::tree::{Kind, Node, NodeId};
 use crate::Ui;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -254,7 +254,22 @@ impl Ui {
         alive.extend(std::mem::take(&mut self.animations));
         alive.dedup();
         self.animations = alive;
-        !self.animations.is_empty() || self.animations.len() < before
+        !self.animations.is_empty() || self.animations.len() < before || self.spinning()
+    }
+
+    pub fn spinning(&self) -> bool {
+        self.nodes.iter().flatten().any(|n| n.kind == Kind::Spinner && n.rect.w > 0.0 && self.shown(n))
+    }
+
+    fn shown(&self, node: &Node) -> bool {
+        let mut at = Some(node);
+        while let Some(n) = at {
+            if !n.painted() {
+                return false;
+            }
+            at = n.parent.and_then(|p| self.node(p));
+        }
+        true
     }
 }
 

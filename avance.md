@@ -140,7 +140,7 @@
 - Tests: 1 en `layrs-core/tests` y 1 en Python.
 - `ly.button` es clicable siempre, aunque no tenga `on_click` (cursor de mano, `pressed`, foco con Tab), como `<button>` en HTML. Para uno inactivo: `disabled=True`. Verificado en ventana real. Test: 1 en Python.
 
-## En curso: versión 0.4
+## Hecho: versión 0.4
 
 ### Hecho: asyncio
 
@@ -160,6 +160,13 @@
 - Al ocultar un contenedor, el foco que estuviera dentro se quita (antes se quedaba en un input invisible).
 - Ejemplo `examples/08_vistas.py` (lista de 100 000 filas y notas con `keep_alive`, vista temporal sin él), verificado en una ventana real: el scroll y el texto se conservan, la temporal se crea de nuevo.
 - Tests: 1 en `layrs-core/tests` y 2 en Python.
+
+### Hecho: `ly.spinner`
+
+- API: `ly.spinner(size=20, stroke=2, color="primary", **estilos)`; acepta `visible=` y el resto de estilos.
+- Nodo nuevo `Spinner` en Rust: arco que gira (una vuelta cada 0,8 s) sobre un círculo tenue. La ventana repinta solo mientras haya un spinner visible; si él o un ancestro está oculto, no pide frames.
+- `examples/07_async.py` muestra spinners durante la carga inicial y el cálculo. Verificado en una ventana real (dos capturas seguidas con el arco en otra posición; desaparece al terminar).
+- Tests: 1 en `layrs-core/tests` y 1 en Python.
 
 ## Fallos corregidos
 
@@ -183,13 +190,13 @@ Diferencias del README que no son de la 0.3 (quedan para más adelante):
 
 ## Dónde nos quedamos (24-12-2026)
 
-Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) y `ly.switch` con `keep_alive` (0.4).
+Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) y `ly.spinner` (0.4 completa).
 
-Estado de los tests: 38 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 40 en Python. Todos pasan.
+Estado de los tests: 39 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 41 en Python. Todos pasan.
 
-## Siguiente: resto de la versión 0.4
+## Siguiente
 
-- `ly.spinner`.
+La versión 0.4 está completa (asyncio, `ly.call_soon`, `ly.switch` con `keep_alive`, `ly.spinner`) y marcada como hecha en el README. Lo próximo es la 0.5: la app tipo git completa construida con Layrs (dogfooding).
 
 Nota para probar en ventana real: la pantalla está al 125 %; el script de capturas tiene que llamar a `SetProcessDPIAware` o las capturas salen cortadas.
 

@@ -23,6 +23,7 @@ pub enum Kind {
     Scroll,
     List,
     Icon,
+    Spinner,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

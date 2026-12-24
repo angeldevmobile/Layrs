@@ -49,12 +49,15 @@ def main():
         with ly.row(align="center"):
             ly.text("Async con Layrs", size="xl", weight="bold", grow=True)
             ly.text(state.clock, mono=True, color="muted")
-        ly.text("Cargando commits…", color="muted", visible=state.loading)
+        with ly.row(gap=8, align="center", visible=state.loading):
+            ly.spinner(size=16)
+            ly.text("Cargando commits…", color="muted")
         with ly.column(gap=4):
             ly.list(state.commits, row=lambda c: ly.text(c), h=130)
         with ly.row(gap=12, align="center"):
             ly.button(lambda: "Calculando…" if state.working() else "Calcular", on_click=compute,
                       disabled=state.working)
+            ly.spinner(visible=state.working)
             ly.text(state.result)
         ly.text(lambda: f"Avisos de un hilo propio: {state.pings()}", color="muted")
 

@@ -5,7 +5,7 @@ from .nav import nav
 from .state import Signal, effect, state, untracked
 from .switch import case, switch
 from .style import Style, collapse, collapse_x, fade, pop, slide, style, theme
-from .widgets import Node, ScrollInfo, box, button, column, grid, input, row, scroll, text
+from .widgets import Node, ScrollInfo, box, button, column, grid, input, row, scroll, spinner, text
 
 __all__ = [
     "Node",
@@ -33,6 +33,7 @@ __all__ = [
     "run",
     "scroll",
     "slide",
+    "spinner",
     "state",
     "style",
     "switch",

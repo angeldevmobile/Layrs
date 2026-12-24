@@ -147,6 +147,14 @@ def text(content="", **props):
     return _create("text", content=content, **props)
 
 
+def spinner(*, size=20, stroke=2, **props):
+    props.setdefault("w", size)
+    props.setdefault("h", size)
+    props.setdefault("color", "primary")
+    props.setdefault("shrink", 0)
+    return _create("spinner", stroke=stroke, **props)
+
+
 def button(label="", on_click=None, **props):
     return _create("button", content=label, on_click=on_click, **props)
 

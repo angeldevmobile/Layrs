@@ -63,6 +63,7 @@ fn kind(name: &str) -> PyResult<Kind> {
         "scroll" => Ok(Kind::Scroll),
         "list" => Ok(Kind::List),
         "icon" => Ok(Kind::Icon),
+        "spinner" => Ok(Kind::Spinner),
         other => Err(PyValueError::new_err(format!("tipo de nodo desconocido '{other}'"))),
     }
 }

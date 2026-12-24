@@ -303,7 +303,7 @@ layrs/
 - [x] **0.1 · MVP:** ventana, `box`, `text`, flex/grid, clics, breakpoints, tema básico (además: `button`, `state` básico, `hover`/`pressed`/`disabled`, `ly.style`)
 - [x] **0.2 · Widgets base:** `button`, `input`, `scroll`, `list` virtualizada (alto variable, claves, 50 M de filas), `nav`, `icon` (Lucide)
 - [x] **0.3 · Reactividad y estilos completos:** `state`, estados (`hover`, `pressed`, `focus`, `focus_visible`, `active`, `disabled`), transiciones, animaciones al aparecer, desaparecer y cambiar de tamaño, `ly.style`, foco y navegación con teclado (Tab, flechas en `nav` y `list`)
-- [ ] **0.4 · Async y vistas:** integración con asyncio, `switch` con `keep_alive`
+- [x] **0.4 · Async y vistas:** integración con asyncio (callbacks `async`, `@ly.on_start`, `ly.call_soon` para otros hilos), `switch` con `keep_alive`, `spinner`
 - [ ] **0.5 · Dogfooding:** app tipo git completa construida con Layrs
 - [ ] **1.0 · Publicación:** wheels para Windows, macOS y Linux, documentación, benchmarks públicos
 

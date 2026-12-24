@@ -970,3 +970,16 @@ fn hiding_a_container_blurs_the_focus_inside_it() {
     ui.apply(Command::SetDecl { id: panel, decl: decl(&[("hidden", true.into())]) });
     assert_eq!(ui.focused(), None);
 }
+
+#[test]
+fn visible_spinners_keep_frames_coming() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let view = create(&mut ui, ROOT, Kind::Box, Decl::default(), None, false);
+    create(&mut ui, view, Kind::Spinner, decl(&[("w", 20.0.into()), ("h", 20.0.into())]), None, false);
+    ui.layout();
+    assert!(ui.animating(std::time::Instant::now()));
+    ui.apply(Command::SetDecl { id: view, decl: decl(&[("hidden", true.into())]) });
+    ui.layout();
+    assert!(!ui.animating(std::time::Instant::now()), "un spinner dentro de algo oculto no pide frames");
+}

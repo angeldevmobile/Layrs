@@ -1,8 +1,9 @@
 use layrs_core::style::{Color, Edge, ScrollbarShow};
+use std::sync::OnceLock;
 use std::time::Instant;
 
 use layrs_core::{Kind, Node, NodeId, ROOT, Rect, Ui, Visual};
-use vello::kurbo::{Affine, Cap, Join, Rect as KRect, RoundedRect, RoundedRectRadii, Stroke};
+use vello::kurbo::{Affine, Arc, Cap, Circle, Join, Rect as KRect, RoundedRect, RoundedRectRadii, Stroke};
 use vello::peniko::{Fill, Mix};
 use vello::{Glyph, Scene};
 
@@ -101,6 +102,8 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut Scene, parent: Affine, frame: Fra
     let child_frame = Frame { view: if clip { intersect(frame.view, rect) } else { frame.view }, ..frame };
     if node.kind == Kind::Icon {
         paint_icon(node, &v, scene, t);
+    } else if node.kind == Kind::Spinner {
+        paint_spinner(node, &v, scene, t, frame.now);
     } else if node.kind == Kind::Input {
         paint_input(ui, id, node, scene, t, caret, v.color);
     } else if let Some(layout) = &node.text_layout {
@@ -168,6 +171,26 @@ fn paint_icon(node: &Node, v: &Visual, scene: &mut Scene, t: Affine) {
     if !icon.fill.is_empty() {
         scene.fill(Fill::NonZero, at, color, None, &icon.fill);
     }
+}
+
+const SPIN_PERIOD: f64 = 0.8;
+
+fn paint_spinner(node: &Node, v: &Visual, scene: &mut Scene, t: Affine, now: Instant) {
+    static START: OnceLock<Instant> = OnceLock::new();
+    let c = node.content;
+    let width = (v.stroke as f64).max(1.0);
+    let radius = (c.w.min(c.h) as f64 - width) / 2.0;
+    if radius <= 0.0 || v.color.a <= 0.0 {
+        return;
+    }
+    let center = (c.x as f64 + c.w as f64 / 2.0, c.y as f64 + c.h as f64 / 2.0);
+    let stroke = Stroke::new(width).with_caps(Cap::Round);
+    let track = v.color.with_alpha(v.color.a * 0.2);
+    scene.stroke(&stroke, t, peniko_color(track), None, &Circle::new(center, radius));
+    let turns = now.duration_since(*START.get_or_init(|| now)).as_secs_f64() / SPIN_PERIOD;
+    let start = turns.fract() * std::f64::consts::TAU;
+    let arc = Arc::new(center, (radius, radius), start, std::f64::consts::TAU * 0.28, 0.0);
+    scene.stroke(&stroke, t, peniko_color(v.color), None, &arc);
 }
 
 fn paint_scrollbars(ui: &Ui, id: NodeId, node: &Node, scene: &mut Scene, t: Affine) {

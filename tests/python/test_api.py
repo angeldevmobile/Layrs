@@ -526,3 +526,13 @@ def test_switch_validates_cases():
     from layrs.switch import _open
     assert _open == []
     _layrs.flush()
+
+
+def test_spinner_takes_size_color_and_visibility():
+    loading = ly.state(True)
+    ly.spinner()
+    ly.spinner(size=32, stroke=3, color="danger", visible=loading, m=24)
+    loading.set(False)
+    with pytest.raises(ValueError):
+        ly.spinner(color="rojoo")
+    _layrs.flush()
