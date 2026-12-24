@@ -1,6 +1,6 @@
 # Avance de Layrs
 
-Última actualización: 24-12-2026
+Última actualización: 24-12-2026 (0.3 cerrada)
 
 ## Hecho: versión 0.1 (MVP)
 
@@ -75,7 +75,7 @@
 - `ly.nav` acepta nombres de Lucide como icono; `examples/05_nav.py` ya los usa (verificado en una ventana real).
 - Tests: 2 en `layrs-icons` (todos los iconos se leen y caben en la caja), 1 en `layrs-core` y 2 en Python.
 
-## En curso: versión 0.3
+## Hecho: versión 0.3
 
 ### Hecho: transiciones animadas
 
@@ -149,17 +149,28 @@
 - Los bordes se dibujaban media línea por fuera de la caja; ahora van por dentro, donde los cuenta el layout.
 - El anillo de foco se cortaba en el borde de una lista o un scroll; ahora se mete hacia dentro para caber en el área visible.
 
+## Repaso del README para cerrar la 0.3 (24-12-2026)
+
+Se ejecutó cada fragmento de las secciones «Estilos» y del estado del README contra la librería: colores (token, hex, paleta, opacidad), bordes (`dashed`, un lado), radios (`full`, por esquina), espaciado y tamaños (`%`, `fill`, `auto`, `rem`, `max_w`), sombras, texto, estados (`hover`, `pressed`, `focus`, `disabled`, `transition`), responsive, `hide_below`, `ly.style` con `|`, `ly.theme` (colores, `dark`, `radius`, `font`, `mode`, breakpoints), `ly.state(...)` con atributos, asignación y lectura. Todo funciona; se revisó en el código que `dashed`, `font`, `rem` y `mode` no se ignoran. La 0.3 quedó marcada como hecha en el README.
+
+Diferencias del README que no son de la 0.3 (quedan para más adelante):
+
+- El ejemplo completo usa `ly.switch`, `ly.case`, `ly.spinner` y `@ly.on_start` con `async`: son de la 0.4.
+- «Estructura del proyecto» describe la meta, no lo que hay: no existen `reactive.rs`, `frame.rs`, `states.rs` ni el crate `layrs-widgets`, y las señales viven en Python, no en Rust. Tampoco hay `docs/` de guía ni de referencia, ni `.github/workflows`.
+- «Más ejemplos» promete un formulario con validación, un dashboard responsive y la app git completa (esta última es la 0.5).
+- Accesibilidad con `accesskit`, listas desde buffers Arrow/numpy y benchmarks públicos: sin empezar.
+
 ## Dónde nos quedamos (24-12-2026)
 
-Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`) y `ly.button` clicable siempre.
+Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) y el cierre de la 0.3.
 
 Estado de los tests: 37 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 34 en Python. Todos pasan.
 
-## Siguiente
+## Siguiente: versión 0.4 (async y vistas)
 
-Para cerrar la versión 0.3:
-
-- Repasar qué más falta de «reactividad y estilos completos» del README y marcar la 0.3 como hecha.
+- Integración con asyncio: `@ly.on_start` y callbacks `async`.
+- `ly.switch` / `ly.case` con `keep_alive`.
+- `ly.spinner`.
 
 Nota para probar en ventana real: la pantalla está al 125 %; el script de capturas tiene que llamar a `SetProcessDPIAware` o las capturas salen cortadas.
 
@@ -169,8 +180,6 @@ Nota para probar en ventana real: la pantalla está al 125 %; el script de captu
 - `ly.icon`: solo Lucide; falta permitir SVG propios. Algunos símbolos Unicode no tienen glifo en la fuente del sistema y se ven como un cuadro (falta revisar el respaldo de fuentes).
 - Animación del tamaño: el tamaño final se mide una vez al empezar; si el contenido cambia mientras tanto, el ajuste llega al final. No se anima el cambio de tamaño que viene de los hijos (por ejemplo, un texto más largo), igual que en CSS.
 - Si el ratón se mueve y hace clic en el mismo instante (lo hacen los scripts de prueba, no las personas), el clic puede llegar antes que el movimiento y aplicarse en la posición anterior.
-- Faltan `ly.on_start` y `async` en callbacks (versión 0.4).
-- Faltan `ly.switch` con `keep_alive` y `ly.spinner`.
 - `ly.input`: falta deshacer/rehacer (Ctrl+Z), IME (chino, japonés…), texto multilínea (`ly.textarea`) y alineación distinta de la izquierda.
 - `ly.scroll`: falta el desplazamiento suave (animado), las teclas (RePág, AvPág y flechas ya existen como `Key`, falta usarlas en `ly.scroll`) y que la barra se desvanezca en lugar de desaparecer de golpe.
 - `ly.list`: Una fila que se mueve más de 1000 posiciones al cambiar `items` se reconstruye en vez de reutilizarse.
