@@ -218,15 +218,26 @@ Diferencias del README que no son de la 0.3 (quedan para más adelante):
 - La app git usa `axis="both"` en el diff: las líneas largas ya no se cortan. Verificado en ventana real con la rueda horizontal.
 - Tests: 1 en `layrs-core/tests` y 1 en Python.
 
+## Stash en la app git (24-12-2026)
+
+- Vista nueva «Stash»: lista de stashes (mensaje, `stash@{n}`, rama, hora). Al elegir uno se ven sus archivos y el diff de cada uno, incluidos los archivos sin seguimiento.
+- Botones «Aplicar y borrar» (`pop`), «Aplicar» y «Borrar…»; borrar pide confirmación en la misma cabecera.
+- En «Cambios», «Guardar en stash» guarda todo (también lo no seguido) con el texto del mensaje del commit, si hay.
+- `git stash show` no acepta una ruta: se pide el parche completo una vez y se parte por archivo. Las acciones buscan la referencia actual por hash, porque `stash@{n}` cambia al borrar otros.
+- Sin mensaje, git guarda «WIP on rama: hash asunto»; se muestra «Sin mensaje · sobre «asunto»» en vez de confundir el asunto del commit con un mensaje.
+- Cada acción limpia el aviso de error anterior.
+- Verificado en ventana real sobre un repositorio de prueba: guardar con y sin mensaje, aplicar, `pop` con conflicto (sale el error de git y el stash se queda), `pop` normal y borrar.
+- Carencia del framework anotada: no hay diálogos ni capas por encima (posición absoluta, overlays), por eso la confirmación va en línea.
+
 ## Dónde nos quedamos (24-12-2026)
 
-Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5) y el scroll horizontal en listas virtuales.
+Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales y el stash en la app git.
 
 Estado de los tests: 43 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 1 en `layrs-platform`, 1 en `layrs-text` y 44 en Python. Todos pasan.
 
 ## Siguiente
 
-Seguir con la app tipo git: `stash`, `pull`/`push`, crear ramas. Cada cosa que falte en el framework se anota y se arregla como estas 6.
+Seguir con la app tipo git: `pull`/`push`, crear ramas. Cada cosa que falte en el framework se anota y se arregla como estas 6.
 
 Nota para probar en ventana real: la pantalla está al 125 %; el script de capturas tiene que llamar a `SetProcessDPIAware` o las capturas salen cortadas.
 

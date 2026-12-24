@@ -46,6 +46,16 @@ class Branch:
 
 
 @dataclass(frozen=True)
+class Stash:
+    ref: str
+    hash: str
+    time: int
+    branch: str
+    message: str
+    base: str = ""
+
+
+@dataclass(frozen=True)
 class Change:
     path: str
     code: str
@@ -157,6 +167,47 @@ class Repo:
     async def switch(self, branch):
         await self.git("switch", branch)
 
+    async def stashes(self):
+        out = await self.git("stash", "list", f"--format=%gd{FS}%H{FS}%ct{FS}%gs")
+        result = []
+        for line in out.splitlines():
+            ref, hash, time, subject = line.split(FS, 3)
+            result.append(Stash(ref, hash, int(time), *_stash_subject(subject)))
+        return result
+
+    async def stash_patch(self, stash):
+        out = await self.git("stash", "show", "-p", "--include-untracked", "--no-color", "--no-ext-diff",
+                             await self._stash_ref(stash))
+        files, current = {}, None
+        for line in out.splitlines():
+            if line.startswith("diff --git "):
+                current = line.rsplit(" b/", 1)[-1]
+                files[current] = []
+            if current is not None:
+                files[current].append(line)
+        return files
+
+    async def stash_push(self, message=""):
+        args = ["stash", "push", "--include-untracked"]
+        if message:
+            args += ["-m", message]
+        await self.git(*args)
+
+    async def stash_apply(self, stash):
+        await self.git("stash", "apply", await self._stash_ref(stash))
+
+    async def stash_pop(self, stash):
+        await self.git("stash", "pop", await self._stash_ref(stash))
+
+    async def stash_drop(self, stash):
+        await self.git("stash", "drop", await self._stash_ref(stash))
+
+    async def _stash_ref(self, stash):
+        for current in await self.stashes():
+            if current.hash == stash.hash:
+                return current.ref
+        raise GitError("ese stash ya no existe")
+
 
 async def run(cwd, *args, check=True):
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
@@ -176,6 +227,14 @@ def _commit(text):
     parts = text.strip("\n").split(FS)
     refs = tuple(r.strip() for r in parts[6].split(",") if r.strip()) if len(parts) > 6 else ()
     return Commit(parts[0], parts[1], parts[2], parts[3], int(parts[4]), parts[5], refs)
+
+
+def _stash_subject(subject):
+    head, _, rest = subject.partition(": ")
+    branch = head.removeprefix("WIP on ").removeprefix("On ")
+    if head.startswith("WIP on "):
+        return branch, "", rest.split(" ", 1)[-1]
+    return branch, rest, ""
 
 
 def _int(value):

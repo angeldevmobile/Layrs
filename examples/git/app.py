@@ -4,7 +4,7 @@ import sys
 import time
 
 import layrs as ly
-from repo import Change, GitError, Repo
+from repo import FileStat, GitError, Repo
 
 POLL_SECONDS = 2.5
 
@@ -13,7 +13,9 @@ st = ly.state(
     commits=[], query="", selected=None, detail=None, file=None,
     changes=[], change=None, message="", busy=False,
     branches=[], log_diff=[], log_title="", work_diff=[], work_title="",
+    stashes=[], stash=None, stash_files=[], stash_file=None, stash_diff=[], stash_title="", dropping=None,
 )
+stash_patch = {}
 repo = [None]
 
 
@@ -45,12 +47,20 @@ async def refresh_log():
 
 async def refresh_status():
     r = repo[0]
-    head, changes, branches = await asyncio.gather(r.head(), r.status(), r.branches())
+    head, changes, branches, stashes = await asyncio.gather(r.head(), r.status(), r.branches(), r.stashes())
     if head != st.head.peek():
         st.head = head
         await refresh_log()
     st.changes = changes
     st.branches = branches
+    st.stashes = stashes
+    chosen = st.stash.peek()
+    if chosen is not None:
+        match = next((s for s in stashes if s.hash == chosen.hash), None)
+        if match is None:
+            clear_stash()
+        elif match != chosen:
+            st.stash = match
     current = st.change.peek()
     if current is not None and current not in changes:
         st.change = None
@@ -123,6 +133,7 @@ async def commit():
     if not message:
         return
     st.busy = True
+    st.error = ""
     try:
         if await attempt(repo[0].commit(message)) is None and not st.error.peek():
             st.message = ""
@@ -133,11 +144,75 @@ async def commit():
 
 async def switch_branch(name):
     st.busy = True
+    st.error = ""
     try:
         await attempt(repo[0].switch(name))
         await attempt(refresh_status())
     finally:
         st.busy = False
+
+
+async def stash_changes():
+    st.busy = True
+    st.error = ""
+    try:
+        if await attempt(repo[0].stash_push(st.message.peek().strip())) is None and not st.error.peek():
+            st.message = ""
+        await attempt(refresh_status())
+    finally:
+        st.busy = False
+
+
+def clear_stash():
+    st.stash = None
+    st.stash_files = []
+    st.stash_file = None
+    st.dropping = None
+    show_diff("stash", [], "")
+
+
+async def select_stash(stash):
+    if st.stash.peek() is not None and st.stash.peek().hash == stash.hash:
+        return
+    st.stash = stash
+    st.dropping = None
+    st.stash_file = None
+    files = await attempt(repo[0].stash_patch(stash))
+    if files is None or st.stash.peek() is None or st.stash.peek().hash != stash.hash:
+        return
+    stash_patch.clear()
+    stash_patch.update(files)
+    st.stash_files = [FileStat(path, *count_lines(lines)) for path, lines in files.items()]
+    if files:
+        select_stash_file(next(iter(files)))
+    else:
+        show_diff("stash", [], "")
+
+
+def select_stash_file(path):
+    st.stash_file = path
+    show_diff("stash", stash_patch.get(path, []), path)
+
+
+def count_lines(lines):
+    if any(line.startswith("Binary files") for line in lines):
+        return None, None
+    body = [line for line in lines if not line.startswith(("+++", "---"))]
+    return sum(line.startswith("+") for line in body), sum(line.startswith("-") for line in body)
+
+
+async def stash_action(action):
+    stash = st.stash.peek()
+    if stash is None:
+        return
+    st.busy = True
+    st.error = ""
+    try:
+        await attempt(getattr(repo[0], f"stash_{action}")(stash))
+        await attempt(refresh_status())
+    finally:
+        st.busy = False
+        st.dropping = None
 
 
 def matching_commits():
@@ -165,9 +240,11 @@ def commit_row(c):
             ly.text(ago(c.time), color="muted", size="sm", shrink=0)
 
 
-def stat_row(stat):
+def stat_row(stat, current=None, choose=None):
+    current = current or st.file
+    choose = choose or select_file
     with ly.row(gap=8, px=16, py=5, align="center", transition=80,
-                selected=lambda: st.file() == stat.path, hover={"bg": "subtle"}, on_click=lambda: select_file(stat), on_focus=lambda: select_file(stat)):
+                selected=lambda: current() == stat.path, hover={"bg": "subtle"}, on_click=lambda: choose(stat), on_focus=lambda: choose(stat)):
         ly.text(stat.path, size="sm", truncate=True, grow=True)
         if stat.added is None:
             ly.text("binario", size="sm", color="muted")
@@ -278,11 +355,14 @@ def changes_view():
             ly.list(change_items, row=change_row, key=change_key, grow=True)
             with ly.column(gap=8, p=12, border_t="1 subtle", shrink=0):
                 ly.input(bind=st.message, placeholder="Mensaje del commit", w="100%", on_submit=commit)
-                ly.button(lambda: "Confirmando…" if st.busy() else
-                          f"Confirmar {sum(c.staged for c in st.changes())} archivo(s)",
-                          on_click=commit, w="100%",
-                          disabled=lambda: st.busy() or not st.message().strip()
-                          or not any(c.staged for c in st.changes()))
+                with ly.row(gap=8):
+                    ly.button(lambda: "Confirmando…" if st.busy() else
+                              f"Confirmar {sum(c.staged for c in st.changes())} archivo(s)",
+                              on_click=commit, grow=True,
+                              disabled=lambda: st.busy() or not st.message().strip()
+                              or not any(c.staged for c in st.changes()))
+                    ly.button("Guardar en stash", on_click=stash_changes, bg="subtle", color="text", shrink=0,
+                              disabled=lambda: st.busy() or not st.changes())
         diff_panel("work")
 
 
@@ -319,6 +399,55 @@ def branch_row(item):
                       bg="subtle", color="text", h=30, px=12, size="sm")
 
 
+def stash_title(stash):
+    return stash.message or f"Sin mensaje · sobre «{stash.base}»"
+
+
+def stash_row(stash):
+    with ly.column(gap=3, px=16, py=9, border_b="1 subtle", transition=80,
+                   selected=lambda: st.stash() is not None and st.stash().hash == stash.hash, hover={"bg": "subtle"},
+                   on_click=lambda: select_stash(stash), on_focus=lambda: select_stash(stash)):
+        ly.text(stash_title(stash), truncate=True)
+        with ly.row(gap=8, align="center"):
+            ly.text(stash.ref, mono=True, color="primary", size="sm", shrink=0)
+            ly.text(f"en {stash.branch}", color="muted", size="sm", truncate=True, grow=True)
+            ly.text(ago(stash.time), color="muted", size="sm", shrink=0)
+
+
+def stash_header():
+    stash = st.stash()
+    if stash is None:
+        ly.text("Elige un stash de la lista", color="muted")
+        return
+    ly.text(stash_title(stash), size="lg", weight="bold", truncate=True)
+    ly.text(f"{stash.ref} · guardado en {stash.branch} · {ago(stash.time)}", size="sm", color="muted")
+    small = {"h": 30, "px": 12, "size": "sm"}
+    with ly.row(gap=8, align="center", pt=4, visible=lambda: st.dropping() != stash.hash):
+        ly.button("Aplicar y borrar", on_click=lambda: stash_action("pop"), disabled=st.busy, **small)
+        ly.button("Aplicar", on_click=lambda: stash_action("apply"), disabled=st.busy, bg="subtle", color="text",
+                  **small)
+        ly.button("Borrar…", on_click=lambda: st.dropping.set(stash.hash), disabled=st.busy, bg="transparent",
+                  color="danger", **small)
+    with ly.row(gap=8, align="center", pt=4, visible=lambda: st.dropping() == stash.hash):
+        ly.text("¿Borrar este stash? No se puede deshacer.", size="sm", color="danger", grow=True)
+        ly.button("Borrar", on_click=lambda: stash_action("drop"), disabled=st.busy, bg="danger", **small)
+        ly.button("Cancelar", on_click=lambda: st.dropping.set(None), bg="subtle", color="text", **small)
+
+
+def stashes_view():
+    with ly.row(grow=True, min_h=0):
+        with ly.column(w=420, shrink=0, border_r="1 subtle"):
+            ly.text("No hay nada guardado en stash", color="muted", p=16, visible=lambda: not st.stashes())
+            ly.list(st.stashes, row=stash_row, key=lambda s: s.hash, grow=True)
+        with ly.column(grow=True, min_w=0):
+            ly.dynamic(stash_header, gap=6, p=16, border_b="1 subtle", shrink=0)
+            ly.list(st.stash_files,
+                    row=lambda stat: stat_row(stat, st.stash_file, lambda s: select_stash_file(s.path)),
+                    key=lambda s: s.path, h=lambda: min(200, 30 * len(st.stash_files()) + 8) if st.stash_files() else 0,
+                    shrink=0, border_b="1 subtle")
+            diff_panel("stash")
+
+
 def branches_view():
     ly.list(branch_items, row=branch_row, key=lambda b: b if isinstance(b, tuple) else b.name, grow=True)
 
@@ -333,7 +462,7 @@ def main():
                     ly.icon("git-branch", size=14, color="muted")
                     ly.text(st.head, size="sm", color="muted", truncate=True)
             ly.nav([("commits", "git-commit", "Historial"), ("changes", "file-diff", "Cambios"),
-                    ("branches", "git-branch", "Ramas")], bind=st.view, labels_from="md")
+                    ("branches", "git-branch", "Ramas"), ("stashes", "archive", "Stash")], bind=st.view, labels_from="md")
             ly.text(lambda: f"{len(st.changes())} cambio(s) sin confirmar" if st.changes() else "",
                     size="sm", color="warning", px=8, hide_below="md")
         with ly.column(grow=True, min_w=0):
@@ -347,6 +476,7 @@ def main():
                 ly.case("commits", commits_view)
                 ly.case("changes", changes_view)
                 ly.case("branches", branches_view)
+                ly.case("stashes", stashes_view)
 
 
 ly.run()
