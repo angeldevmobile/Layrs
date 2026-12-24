@@ -5,11 +5,15 @@ import threading
 import traceback
 
 from . import _layrs
+from . import state as _state
 from .widgets import handlers
 
 _app = {"main": None, "title": "Layrs", "size": (800, 600), "reply_wait": 32}
 _on_start = []
 _loop = [None]
+_early = []
+_finished = [False]
+_attach_lock = threading.Lock()
 
 
 def app(title="Layrs", size=(800, 600), reply_wait=32):
@@ -25,6 +29,42 @@ def on_start(fn):
         raise TypeError("@ly.on_start decora una función")
     _on_start.append(fn)
     return fn
+
+
+def call_soon(fn, *args):
+    if not callable(fn):
+        raise TypeError("ly.call_soon espera una función y sus argumentos")
+    with _attach_lock:
+        loop = _loop[0]
+        if loop is None:
+            if not _finished[0]:
+                _early.append((fn, args))
+            return
+    try:
+        loop.call_soon_threadsafe(_call_and_flush, fn, args)
+    except RuntimeError:
+        pass
+
+
+def _call_and_flush(fn, args):
+    _call(fn, *args)
+    _flush_pending()
+
+
+def _attach(loop):
+    with _attach_lock:
+        _loop[0] = loop
+        _state._ui_thread[0] = threading.get_ident()
+        early = _early[:]
+        _early.clear()
+    for fn, args in early:
+        _call(fn, *args)
+
+
+def _detach():
+    with _attach_lock:
+        _loop[0] = None
+        _state._ui_thread[0] = None
 
 
 WITH_PAYLOAD = {"change", "scroll", "range"}
@@ -120,8 +160,8 @@ def _read_events(loop, closed):
 async def _serve():
     loop = asyncio.get_running_loop()
     loop.set_task_factory(_task_factory)
-    _loop[0] = loop
     closed = asyncio.Event()
+    _attach(loop)
     for fn in _on_start:
         _call(fn)
     _layrs.flush()
@@ -140,7 +180,8 @@ def _dispatch():
     try:
         asyncio.run(_serve())
     finally:
-        _loop[0] = None
+        _detach()
+        _finished[0] = True
 
 
 def run(main=None, *, title=None, size=None):

@@ -1,9 +1,10 @@
 import asyncio
+import threading
 import time
 
 import layrs as ly
 
-state = ly.state(loading=True, commits=[], clock="", working=False, result="")
+state = ly.state(loading=True, commits=[], clock="", working=False, result="", pings=0)
 
 
 def slow_sum(n):
@@ -17,6 +18,15 @@ async def compute():
     total = await asyncio.to_thread(slow_sum, 10_000_000)
     state.result = f"Suma: {total:,}".replace(",", ".")
     state.working = False
+
+
+def watcher():
+    while True:
+        time.sleep(1)
+        ly.call_soon(state.pings.update, lambda n: n + 1)
+
+
+threading.Thread(target=watcher, daemon=True).start()
 
 
 @ly.on_start
@@ -46,6 +56,7 @@ def main():
             ly.button(lambda: "Calculando…" if state.working() else "Calcular", on_click=compute,
                       disabled=state.working)
             ly.text(state.result)
+        ly.text(lambda: f"Avisos de un hilo propio: {state.pings()}", color="muted")
 
 
 ly.run()

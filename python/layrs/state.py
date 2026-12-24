@@ -1,6 +1,11 @@
 import threading
 
 _local = threading.local()
+_ui_thread = [None]
+
+WRONG_THREAD = ("el estado se cambió desde otro hilo mientras la app está abierta. Los cambios van en el hilo "
+                "de la interfaz: usa ly.call_soon(estado.set, valor), o en código async "
+                "'resultado = await asyncio.to_thread(...)' y asigna el resultado después")
 
 
 def _current():
@@ -28,6 +33,9 @@ class Signal:
         return self._value
 
     def set(self, value):
+        owner = _ui_thread[0]
+        if owner is not None and threading.get_ident() != owner:
+            raise RuntimeError(WRONG_THREAD)
         try:
             if value is self._value or value == self._value:
                 return

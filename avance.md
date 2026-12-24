@@ -149,8 +149,9 @@
 - Los cambios de estado se envían solos después de cada `await` (fábrica de tareas propia), también en tareas creadas con `asyncio.create_task`. Los errores de las tareas se imprimen.
 - Trabajo que bloquea: `await asyncio.to_thread(...)`.
 - Al cerrar la ventana se cancelan las tareas vivas y el proceso termina limpio.
-- Ejemplo `examples/07_async.py` (carga inicial, reloj, cálculo en otro hilo sin congelar la ventana), verificado en una ventana real.
-- Tests: 3 en Python.
+- `ly.call_soon(fn, *args)`: desde cualquier hilo, ejecuta `fn` en el bucle y envía los cambios. Antes de arrancar se guarda; después de cerrar no hace nada. Cambiar el estado desde otro hilo con la app abierta da un error claro que lo explica.
+- Ejemplo `examples/07_async.py` (carga inicial, reloj, cálculo en otro hilo sin congelar la ventana, contador que avanza desde un hilo propio con `ly.call_soon`), verificado en una ventana real.
+- Tests: 4 en Python.
 
 ## Fallos corregidos
 
@@ -174,9 +175,9 @@ Diferencias del README que no son de la 0.3 (quedan para más adelante):
 
 ## Dónde nos quedamos (24-12-2026)
 
-Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3 y asyncio (0.4).
+Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) y `ly.call_soon` (0.4).
 
-Estado de los tests: 37 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 37 en Python. Todos pasan.
+Estado de los tests: 37 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 38 en Python. Todos pasan.
 
 ## Siguiente: resto de la versión 0.4
 

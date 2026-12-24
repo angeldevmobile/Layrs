@@ -433,3 +433,42 @@ def test_on_start_registers_functions():
     app._on_start[:] = before
     with pytest.raises(TypeError, match="on_start"):
         ly.on_start("no")
+
+
+def test_call_soon_brings_work_from_other_threads():
+    import asyncio
+    import threading
+
+    app = importlib.import_module("layrs.app")
+    count = ly.state(0)
+    early = ly.state("")
+    ly.call_soon(early.set, "antes")
+    errors = []
+
+    def worker():
+        try:
+            count.set(99)
+        except RuntimeError as e:
+            errors.append(str(e))
+        for _ in range(3):
+            ly.call_soon(count.update, lambda n: n + 1)
+
+    async def main():
+        app._attach(asyncio.get_running_loop())
+        try:
+            assert early() == "antes", "lo pedido antes de arrancar se ejecuta al arrancar"
+            thread = threading.Thread(target=worker)
+            thread.start()
+            await asyncio.to_thread(thread.join)
+            await asyncio.sleep(0.05)
+        finally:
+            app._detach()
+
+    asyncio.run(main())
+    assert count() == 3
+    assert errors and "ly.call_soon" in errors[0], "cambiar el estado desde otro hilo da un error claro"
+    count.set(4)
+    assert count() == 4, "sin app abierta, cualquier hilo puede cambiarlo"
+    with pytest.raises(TypeError, match="call_soon"):
+        ly.call_soon("no")
+    _layrs.flush()

@@ -1,4 +1,4 @@
-from .app import app, on_start, run
+from .app import app, call_soon, on_start, run
 from .icons import icon
 from .lists import list_view as list
 from .nav import nav
@@ -14,6 +14,7 @@ __all__ = [
     "app",
     "box",
     "button",
+    "call_soon",
     "collapse",
     "collapse_x",
     "column",
