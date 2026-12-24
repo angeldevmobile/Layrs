@@ -140,6 +140,18 @@
 - Tests: 1 en `layrs-core/tests` y 1 en Python.
 - `ly.button` es clicable siempre, aunque no tenga `on_click` (cursor de mano, `pressed`, foco con Tab), como `<button>` en HTML. Para uno inactivo: `disabled=True`. Verificado en ventana real. Test: 1 en Python.
 
+## En curso: versión 0.4
+
+### Hecho: asyncio
+
+- Los callbacks pueden ser `async def`; `@ly.on_start` registra funciones (normales o `async`) que se ejecutan al abrir la ventana.
+- Todo el código de Python corre en un bucle de asyncio en el hilo `layrs-dispatch`; un hilo `layrs-events` le pasa los eventos de Rust.
+- Los cambios de estado se envían solos después de cada `await` (fábrica de tareas propia), también en tareas creadas con `asyncio.create_task`. Los errores de las tareas se imprimen.
+- Trabajo que bloquea: `await asyncio.to_thread(...)`.
+- Al cerrar la ventana se cancelan las tareas vivas y el proceso termina limpio.
+- Ejemplo `examples/07_async.py` (carga inicial, reloj, cálculo en otro hilo sin congelar la ventana), verificado en una ventana real.
+- Tests: 3 en Python.
+
 ## Fallos corregidos
 
 - En Windows la ventana no aparecía: el primer frame ahora se pinta al iniciar.
@@ -162,13 +174,12 @@ Diferencias del README que no son de la 0.3 (quedan para más adelante):
 
 ## Dónde nos quedamos (24-12-2026)
 
-Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) y el cierre de la 0.3.
+Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3 y asyncio (0.4).
 
-Estado de los tests: 37 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 34 en Python. Todos pasan.
+Estado de los tests: 37 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core` y 37 en Python. Todos pasan.
 
-## Siguiente: versión 0.4 (async y vistas)
+## Siguiente: resto de la versión 0.4
 
-- Integración con asyncio: `@ly.on_start` y callbacks `async`.
 - `ly.switch` / `ly.case` con `keep_alive`.
 - `ly.spinner`.
 

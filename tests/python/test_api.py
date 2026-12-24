@@ -1,3 +1,4 @@
+import importlib
 import pytest
 
 import layrs as ly
@@ -372,3 +373,63 @@ def test_buttons_are_clickable_even_without_on_click(monkeypatch):
     assert seen[plain_box.id] is False
     assert seen[clickable_box.id] is True
     _layrs.flush()
+
+
+def _serve_briefly(fn):
+    import asyncio
+    app = importlib.import_module("layrs.app")
+
+    async def main():
+        asyncio.get_running_loop().set_task_factory(app._task_factory)
+        fn()
+        await asyncio.sleep(0.05)
+
+    asyncio.run(main())
+
+
+def test_async_callbacks_send_changes_after_every_await():
+    import asyncio
+    app = importlib.import_module("layrs.app")
+    from layrs.widgets import handlers
+
+    label = ly.state("a")
+    ly.text(label)
+    _layrs.flush()
+    seen = []
+
+    async def work():
+        await asyncio.sleep(0)
+        label.set("b")
+        await asyncio.sleep(0)
+        seen.append(_layrs.has_pending())
+        label.set("c")
+
+    button = ly.button("Ir", on_click=work)
+    _serve_briefly(lambda: app._handle([("click", button.id, None)], asyncio.Event()))
+    assert seen == [False], "lo cambiado antes de un await ya se envió"
+    assert not _layrs.has_pending(), "y lo del final también"
+    assert handlers[button.id]["click"] is work
+
+
+def test_errors_in_async_callbacks_are_reported(capsys):
+    app = importlib.import_module("layrs.app")
+
+    async def broken():
+        raise RuntimeError("falló la carga")
+
+    _serve_briefly(lambda: app._call(broken))
+    assert "falló la carga" in capsys.readouterr().err
+
+
+def test_on_start_registers_functions():
+    app = importlib.import_module("layrs.app")
+
+    async def load():
+        pass
+
+    before = list(app._on_start)
+    assert ly.on_start(load) is load
+    assert app._on_start[-1] is load
+    app._on_start[:] = before
+    with pytest.raises(TypeError, match="on_start"):
+        ly.on_start("no")

@@ -1,3 +1,5 @@
+import asyncio
+import inspect
 import signal
 import threading
 import traceback
@@ -6,6 +8,8 @@ from . import _layrs
 from .widgets import handlers
 
 _app = {"main": None, "title": "Layrs", "size": (800, 600), "reply_wait": 32}
+_on_start = []
+_loop = [None]
 
 
 def app(title="Layrs", size=(800, 600), reply_wait=32):
@@ -16,8 +20,69 @@ def app(title="Layrs", size=(800, 600), reply_wait=32):
     return register
 
 
+def on_start(fn):
+    if not callable(fn):
+        raise TypeError("@ly.on_start decora una función")
+    _on_start.append(fn)
+    return fn
+
+
 WITH_PAYLOAD = {"change", "scroll", "range"}
 LATEST_ONLY = {"scroll", "range"}
+
+
+def _flush_pending():
+    if _layrs.has_pending():
+        _layrs.flush()
+
+
+class _Flushing:
+    __slots__ = ("coro",)
+
+    def __init__(self, coro):
+        self.coro = coro
+
+    def __await__(self):
+        value, error = None, None
+        while True:
+            try:
+                step = self.coro.throw(error) if error is not None else self.coro.send(value)
+            except StopIteration as done:
+                _flush_pending()
+                return done.value
+            except BaseException:
+                _flush_pending()
+                raise
+            _flush_pending()
+            try:
+                value, error = (yield step), None
+            except BaseException as e:
+                value, error = None, e
+
+
+async def _flushing(coro):
+    return await _Flushing(coro)
+
+
+def _task_factory(loop, coro, **kwargs):
+    task = asyncio.Task(_flushing(coro), loop=loop, **kwargs)
+    task.add_done_callback(_report)
+    return task
+
+
+def _report(task):
+    if not task.cancelled() and task.exception() is not None:
+        traceback.print_exception(task.exception())
+
+
+def _call(fn, *args):
+    try:
+        result = fn(*args)
+    except Exception:
+        traceback.print_exc()
+        return
+    if inspect.isawaitable(result):
+        asyncio.ensure_future(result)
 
 
 def _batch(first):
@@ -28,23 +93,54 @@ def _batch(first):
     return [e for i, e in enumerate(batch) if e[0] not in LATEST_ONLY or latest[(e[0], e[1])] == i]
 
 
-def _dispatch():
+def _handle(batch, closed):
+    for kind, node_id, payload in batch:
+        if kind == "closed":
+            closed.set()
+            break
+        handler = handlers.get(node_id, {}).get(kind)
+        if handler is not None:
+            _call(handler, payload) if kind in WITH_PAYLOAD else _call(handler)
+    _layrs.flush()
+
+
+def _read_events(loop, closed):
     while True:
         first = _layrs.next_event(0.5)
+        if loop.is_closed():
+            return
         if first is None:
             continue
-        for kind, node_id, payload in _batch(first):
-            if kind == "closed":
-                _layrs.flush()
-                return
-            handler = handlers.get(node_id, {}).get(kind)
-            if handler is None:
-                continue
-            try:
-                handler(payload) if kind in WITH_PAYLOAD else handler()
-            except Exception:
-                traceback.print_exc()
-        _layrs.flush()
+        batch = _batch(first)
+        loop.call_soon_threadsafe(_handle, batch, closed)
+        if any(kind == "closed" for kind, _, _ in batch):
+            return
+
+
+async def _serve():
+    loop = asyncio.get_running_loop()
+    loop.set_task_factory(_task_factory)
+    _loop[0] = loop
+    closed = asyncio.Event()
+    for fn in _on_start:
+        _call(fn)
+    _layrs.flush()
+    reader = threading.Thread(target=_read_events, args=(loop, closed), name="layrs-events", daemon=True)
+    reader.start()
+    await closed.wait()
+    tasks = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+    for task in tasks:
+        task.cancel()
+    if tasks:
+        await asyncio.wait(tasks, timeout=1)
+    _layrs.flush()
+
+
+def _dispatch():
+    try:
+        asyncio.run(_serve())
+    finally:
+        _loop[0] = None
 
 
 def run(main=None, *, title=None, size=None):

@@ -202,6 +202,11 @@ fn theme(patch: &Bound<'_, PyDict>) -> PyResult<()> {
 }
 
 #[pyfunction]
+fn has_pending() -> bool {
+    !PENDING.lock().unwrap().is_empty()
+}
+
+#[pyfunction]
 fn flush() {
     let batch = std::mem::take(&mut *PENDING.lock().unwrap());
     INBOX.push(batch);
@@ -267,6 +272,7 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_active, m)?)?;
     m.add_function(wrap_pyfunction!(set_arrows, m)?)?;
     m.add_function(wrap_pyfunction!(set_focusable, m)?)?;
+    m.add_function(wrap_pyfunction!(has_pending, m)?)?;
     m.add_function(wrap_pyfunction!(icon_names, m)?)?;
     m.add_function(wrap_pyfunction!(icon_license, m)?)?;
     m.add_function(wrap_pyfunction!(remove, m)?)?;

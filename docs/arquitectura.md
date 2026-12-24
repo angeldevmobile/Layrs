@@ -166,22 +166,26 @@ Cada `Node` es dueño de los nodos que se crean dentro de su bloque `with` (tamb
 
 ## Eventos
 
-`Ui` acumula los eventos (`Click`, `Change`, `Submit`, `Focus`, `Blur`, `Scroll`) y la plataforma los saca con `take_events()` después de cada entrada y de cada lote de comandos. En Python, `next_event` devuelve `(tipo, id, dato)` y `_dispatch` busca el handler en `handlers[id][tipo]`.
+`Ui` acumula los eventos (`Click`, `Change`, `Submit`, `Focus`, `Blur`, `Scroll`) y la plataforma los saca con `take_events()` después de cada entrada y de cada lote de comandos. En Python, `next_event` devuelve `(tipo, id, dato)` y `_handle` busca el handler en `handlers[id][tipo]`.
 
 Con `bind=`, el input y la señal se sincronizan en los dos sentidos sin bucles: el último valor que llegó de la UI se guarda en `synced`, y el efecto que manda `set_text` solo actúa si el valor de la señal es distinto. `SetText` sobre un input no emite `Change`.
 
 ## Hilos
 
 ```
-hilo principal (sin GIL)                hilo layrs-dispatch (Python)
-────────────────────────                ────────────────────────────
-winit + layout + render  ── clic ──▶    callback del usuario
-         ▲                                     │ efectos → comandos
-         └──────── flush (lote) ◀──────────────┘
+hilo principal (sin GIL)        hilo layrs-events        hilo layrs-dispatch (asyncio)
+────────────────────────        ─────────────────        ─────────────────────────────
+winit + layout + render ─clic─▶ next_event, agrupa ──▶   callback o tarea del usuario
+         ▲                                                     │ efectos → comandos
+         └──────────────── flush (lote) ◀──────────────────────┘
 ```
 
 - `ly.run()` libera el GIL y entra en el bucle de winit en el hilo principal (macOS lo exige).
-- Los eventos (clics) viajan por un canal a un hilo de Python que ejecuta los callbacks.
+- El hilo `layrs-dispatch` ejecuta un bucle de asyncio (`asyncio.run`). Todo el código del usuario corre ahí: `main()` antes, y después los callbacks, las tareas y las funciones de `@ly.on_start`. Un solo hilo, así que no hacen falta locks.
+- El hilo `layrs-events` espera en `next_event`, agrupa los eventos y los pasa al bucle con `call_soon_threadsafe`.
+- Un callback que devuelve algo esperable (`async def`) se lanza como tarea. El bucle usa una fábrica de tareas propia (`_task_factory`) que envuelve cada corrutina: después de cada paso, es decir, en cada `await`, si hay comandos pendientes (`has_pending`) los envía con `flush`. Así `await asyncio.sleep(1); estado.set(x)` se ve en pantalla sin llamar a nada, también en tareas creadas a mano con `asyncio.create_task`. Los errores de una tarea se imprimen con su traza.
+- El trabajo que bloquea va a otro hilo con `await asyncio.to_thread(...)`; el resultado vuelve al bucle y se asigna al estado allí. No se debe tocar el estado desde otros hilos.
+- Al cerrar la ventana se cancelan las tareas que sigan vivas (hasta 1 s para que terminen) y el bucle se cierra.
 - Los cambios que produce un callback se acumulan en `PENDING` y se envían juntos con `flush()` al terminar. El hilo de UI los aplica todos antes del siguiente frame, así que nunca se pinta un estado a medias.
 - Durante `ly.run()` se restaura el manejo por defecto de Ctrl+C, porque el hilo principal no ejecuta código Python y no podría atender la señal.
 

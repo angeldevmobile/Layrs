@@ -1,4 +1,4 @@
-from .app import app, run
+from .app import app, on_start, run
 from .icons import icon
 from .lists import list_view as list
 from .nav import nav
@@ -24,6 +24,7 @@ __all__ = [
     "input",
     "list",
     "nav",
+    "on_start",
     "pop",
     "row",
     "run",
