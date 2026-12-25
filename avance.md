@@ -209,7 +209,7 @@ Diferencias del README que no son de la 0.3 (quedan para más adelante):
 - El ejemplo completo usa `ly.switch`, `ly.case`, `ly.spinner` y `@ly.on_start` con `async`: son de la 0.4.
 - «Estructura del proyecto» describe la meta, no lo que hay: no existen `reactive.rs`, `frame.rs`, `states.rs` ni el crate `layrs-widgets`, y las señales viven en Python, no en Rust. Tampoco hay `docs/` de guía ni de referencia, ni `.github/workflows`.
 - «Más ejemplos» promete un formulario con validación, un dashboard responsive y la app git completa (esta última es la 0.5).
-- Accesibilidad con `accesskit`, listas desde buffers Arrow/numpy y benchmarks públicos: sin empezar.
+- Listas desde buffers Arrow/numpy y benchmarks públicos: sin empezar. (Accesibilidad: hecha, ver «Camino nativa».)
 
 ## Scroll horizontal en listas virtuales (24-12-2026)
 
@@ -285,11 +285,19 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - Scroll por CPU: huellas en coordenadas del contenido; se desplazan los píxeles de la zona visible y se pinta solo la franja nueva, bordes, lo cambiado y lo que queda encima. Paso de rueda: 1,2 / 1,9 / 5 / 8,4 ms en 1180×720 / 1080p / 1440p / 4K (un 6–11 % de la ventana). Test `tests/damage.rs` con scroll abajo, arriba, fraccionario y con hover.
 - El límite del modo automático sigue en 1440p: en 4K el scroll ya cabe en 60 Hz, pero el frame completo (abrir, redimensionar, cambiar de tema) cuesta 23 ms.
 
+### Accesibilidad (AccessKit)
+
+- `accesskit_winit` 0.34 en `layrs-platform`; el bucle de eventos pasa a `Wake::{Inbox, Access}`. Árbol en `layrs-platform/src/access.rs`; acciones nuevas en `layrs-core/src/access.rs` (`activate`, `can_focus`, `focus_from_keyboard`, `set_value`, `reveal`, `scroll_node`).
+- Roles: ventana, etiquetas, botones (nombre = textos de dentro o nombre del icono), campos (placeholder como nombre, contraseña enmascarada), scroll, lista con «elemento N de M» en listas virtuales, grupos con elemento activo como lista seleccionable (`ly.nav`, `selected=`), spinner ocupado, diálogo modal con su título.
+- Solo se construye si hay un lector activo y tras frames con cambios. Crear el adaptador: 3–5 ms; memoria igual (contador 18 MB, app git 36 MB).
+- Probado con UI Automation (PowerShell) en el contador y la app git: pulsar, escribir y filtrar, navegar entre vistas, diálogo. 3 tests en `layrs-platform`.
+- Pendiente: una prop para dar nombre accesible a mano (botones solo con icono usan el nombre del icono, en inglés); probar con Narrador y NVDA de verdad; texto seleccionable para lectores (posición del cursor dentro de un input); anunciar cambios en vivo (por ejemplo, «4 resultados»).
+
 ## Dónde nos quedamos (24-12-2026)
 
 Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales, el stash en la app git, `ly.dialog`, pull/push, crear y borrar ramas, y las mejoras de rendimiento con las métricas del README.
 
-Estado de los tests: 47 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 2 en `layrs-platform`, 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 46 en Python. Todos pasan.
+Estado de los tests: 47 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 5 en `layrs-platform`, 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 46 en Python. Todos pasan.
 
 ## Siguiente
 

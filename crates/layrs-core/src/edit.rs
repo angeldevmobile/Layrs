@@ -313,7 +313,7 @@ impl Ui {
         Some((r.clone(), value[r].to_string()))
     }
 
-    fn replace(&mut self, id: NodeId, display: Range<usize>, insert: &str) {
+    pub(crate) fn replace(&mut self, id: NodeId, display: Range<usize>, insert: &str) {
         let Some(node) = self.node_mut(id) else { return };
         let (Some(edit), Some(value)) = (node.edit.as_ref(), node.text.as_mut()) else { return };
         if display.is_empty() && insert.is_empty() {
@@ -556,7 +556,7 @@ impl Ui {
     }
 }
 
-fn layout_text(node: &Node) -> String {
+pub(crate) fn layout_text(node: &Node) -> String {
     let value = node.text.as_deref().unwrap_or("");
     display_text(value, node.edit.as_ref().and_then(|e| e.mask))
 }

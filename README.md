@@ -199,6 +199,7 @@ Más ejemplos en [`examples/`](examples/): estilos, formulario con validación, 
 - **Un layout y un render por frame.** Los cambios de un callback se agrupan.
 - **El hilo de render no toma el GIL.** Compatible con Python free-threaded (3.13t+).
 - **Datos grandes sin cruzar ítem por ítem.** Las listas leen de modelos en Rust o de buffers Arrow/numpy.
+- **Accesible.** Lectores de pantalla como Narrador, NVDA o VoiceOver ven la interfaz a través de AccessKit: botones, textos, campos, listas (con «elemento 4 de 50» también en listas virtuales), elementos seleccionados y diálogos modales, sin escribir nada extra. Pueden pulsar, enfocar, escribir y desplazar. Si no hay ningún lector activo, no cuesta nada.
 - **Dibujo por CPU o por GPU.** `ly.app(render="auto")` (por defecto) dibuja con la CPU en pantallas de hasta 2560×1440 y con la GPU en pantallas más grandes; si la GPU no arranca, usa la CPU. `render="cpu"` o `render="gpu"` fuerzan uno. Se ven igual: el mismo código de pintado escribe en los dos.
 
 ### Stack

@@ -183,7 +183,7 @@ impl VList {
         (self.sums.prefix(self.count) - if self.count > 0 { self.gap as f64 } else { 0.0 }).max(0.0)
     }
 
-    fn max_scroll(&self) -> f64 {
+    pub fn max_scroll(&self) -> f64 {
         (self.total() - self.viewport.h as f64).max(0.0)
     }
 

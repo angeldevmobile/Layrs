@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+accesskit = "0.25.2"
+accesskit_winit = "0.34"
 arboard = { version = "3.7.0", default-features = false }
 layrs-core = { version = "0.1.0", path = "../layrs-core" }
 layrs-render = { version = "0.1.0", path = "../layrs-render" }

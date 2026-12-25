@@ -1,3 +1,5 @@
+mod access;
+
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -60,17 +62,28 @@ impl Render {
     }
 }
 
+pub enum Wake {
+    Inbox,
+    Access(accesskit_winit::Event),
+}
+
+impl From<accesskit_winit::Event> for Wake {
+    fn from(event: accesskit_winit::Event) -> Self {
+        Wake::Access(event)
+    }
+}
+
 #[derive(Default)]
 pub struct Inbox {
     queue: Mutex<Vec<Command>>,
-    proxy: Mutex<Option<EventLoopProxy<()>>>,
+    proxy: Mutex<Option<EventLoopProxy<Wake>>>,
 }
 
 impl Inbox {
     pub fn push(&self, batch: Vec<Command>) {
         self.queue.lock().unwrap().extend(batch);
         if let Some(proxy) = self.proxy.lock().unwrap().as_ref() {
-            let _ = proxy.send_event(());
+            let _ = proxy.send_event(Wake::Inbox);
         }
     }
 
@@ -81,6 +94,7 @@ impl Inbox {
 
 struct Gfx {
     window: Arc<Window>,
+    access: accesskit_winit::Adapter,
     backend: Backend,
     shown: bool,
 }
@@ -226,11 +240,13 @@ struct App<'a> {
     gfx: Option<Gfx>,
     error: Option<String>,
     defer_until: Option<Instant>,
+    proxy: EventLoopProxy<Wake>,
 }
 
 pub fn run(config: WindowConfig, inbox: &Inbox, out: Sender<Outgoing>) -> Result<(), String> {
-    let event_loop = EventLoop::<()>::with_user_event().build().map_err(|e| e.to_string())?;
+    let event_loop = EventLoop::<Wake>::with_user_event().build().map_err(|e| e.to_string())?;
     *inbox.proxy.lock().unwrap() = Some(event_loop.create_proxy());
+    let proxy = event_loop.create_proxy();
     let mut app = App {
         config,
         ui: Ui::new(),
@@ -241,6 +257,7 @@ pub fn run(config: WindowConfig, inbox: &Inbox, out: Sender<Outgoing>) -> Result
         gfx: None,
         error: None,
         defer_until: None,
+        proxy,
     };
     let result = event_loop.run_app(&mut app).map_err(|e| e.to_string());
     *inbox.proxy.lock().unwrap() = None;
@@ -301,14 +318,19 @@ impl App<'_> {
         let logical = size.to_logical::<f32>(window.scale_factor());
         self.ui.resize(logical.width, logical.height);
         window.request_redraw();
-        self.gfx = Some(Gfx { window, backend, shown: false });
+        let access = accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &window, self.proxy.clone());
+        self.gfx = Some(Gfx { window, access, backend, shown: false });
         Ok(())
     }
 
     fn redraw(&mut self) {
         self.sync();
+        let changed = self.ui.needs_paint();
         self.ui.layout();
         self.send_events();
+        if changed {
+            self.update_access();
+        }
         if self.ui.awaiting_reply() && self.gfx.as_ref().is_some_and(|g| g.shown) {
             let wait = self.config.reply_wait;
             let until = *self.defer_until.get_or_insert_with(|| Instant::now() + wait);
@@ -386,6 +408,12 @@ impl App<'_> {
         self.ui.mark_painted();
     }
 
+    fn update_access(&mut self) {
+        let Some(gfx) = self.gfx.as_mut() else { return };
+        let (ui, title, scale) = (&self.ui, &self.config.title, gfx.window.scale_factor());
+        gfx.access.update_if_active(|| access::tree(ui, title, scale));
+    }
+
     fn send_events(&mut self) {
         for event in self.ui.take_events() {
             let _ = self.out.send(Outgoing::Event(event));
@@ -408,7 +436,7 @@ impl App<'_> {
     }
 }
 
-impl ApplicationHandler<()> for App<'_> {
+impl ApplicationHandler<Wake> for App<'_> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.gfx.is_some() {
             return;
@@ -423,9 +451,24 @@ impl ApplicationHandler<()> for App<'_> {
         }
     }
 
-    fn user_event(&mut self, _: &ActiveEventLoop, _: ()) {
-        self.ui.reply_received();
-        self.sync();
+    fn user_event(&mut self, _: &ActiveEventLoop, wake: Wake) {
+        match wake {
+            Wake::Inbox => {
+                self.ui.reply_received();
+                self.sync();
+            }
+            Wake::Access(event) => match event.window_event {
+                accesskit_winit::WindowEvent::InitialTreeRequested => {
+                    self.ui.layout();
+                    self.update_access();
+                }
+                accesskit_winit::WindowEvent::ActionRequested(request) => {
+                    access::act(&mut self.ui, request);
+                    self.after_input();
+                }
+                accesskit_winit::WindowEvent::AccessibilityDeactivated => {}
+            },
+        }
     }
 
     fn new_events(&mut self, _: &ActiveEventLoop, cause: StartCause) {
@@ -450,8 +493,11 @@ impl ApplicationHandler<()> for App<'_> {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        let scale = match &self.gfx {
-            Some(gfx) => gfx.window.scale_factor(),
+        let scale = match &mut self.gfx {
+            Some(gfx) => {
+                gfx.access.process_event(&gfx.window, &event);
+                gfx.window.scale_factor()
+            }
             None => return,
         };
         match event {

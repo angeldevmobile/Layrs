@@ -106,7 +106,7 @@ impl Ui {
         true
     }
 
-    fn shift(&mut self, id: NodeId, axis: usize, delta: f32) -> bool {
+    pub(crate) fn shift(&mut self, id: NodeId, axis: usize, delta: f32) -> bool {
         if delta == 0.0 {
             return false;
         }

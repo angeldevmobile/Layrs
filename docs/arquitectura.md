@@ -242,6 +242,15 @@ El tamaño de la superficie se limita a `max_texture_dimension_2d` del dispositi
 - **Ritmo.** softbuffer no espera al vsync, así que la plataforma limita los frames de animación a la frecuencia del monitor (`ControlFlow::WaitUntil`). Sin ese límite, un spinner pedía cientos de frames por segundo y gastaba un núcleo entero.
 - **Sombras.** La sombra exterior solo se dibuja fuera de la caja, como en CSS. En CPU se usa `fill_blurred_rounded_rect_in` con ese contorno; difuminar también el interior tapado costaba 10 veces más.
 
+## Accesibilidad
+
+- **AccessKit.** `layrs-platform` crea un `accesskit_winit::Adapter` antes de mostrar la ventana. El sistema pide el árbol solo cuando hay un lector de pantalla u otra herramienta de UI Automation activa; sin ellos, `update_if_active` no construye nada.
+- **Del árbol de Layrs al de AccessKit** (`access.rs`). Se recorre desde la raíz como el pintado, saltando nodos ocultos o saliendo. Las cajas sin significado no aparecen: sus hijos suben al ancestro más cercano que sí lo tiene. Raíz → `Window` (con el título); `Text` → `Label`; `Button` y cajas clicables → `Button`, con el texto de sus descendientes como nombre (o el nombre del icono si no tienen texto), y esos textos no se repiten como hijos; `Input` → `TextInput`/`PasswordInput` (valor con la máscara; el placeholder como nombre); `Scroll` → `ScrollView` con su posición; `List` → `List`; `Spinner` → `ProgressIndicator` ocupado; la capa modal → `Dialog` modal, nombrada por su primer texto.
+- **Listas y selección.** Cada fila de una lista virtual es un `ListItem` con su posición y el total (`position_in_set`, `size_of_set`), aunque solo existan las filas visibles. Si la fila es un hueco no clicable con una caja clicable que lo ocupa entero, esa caja es el elemento. Una caja con un hijo clicable activo (`selected=`, `ly.nav`) es una `List` de elementos seleccionables.
+- **Cuándo se actualiza.** Tras cada frame en el que cambió algo (`needs_paint`), no en los frames que solo animan.
+- **Acciones.** Pulsar (`Ui::activate`, el mismo evento que un clic), enfocar (`focus_from_keyboard`, muestra el anillo y desplaza hasta el nodo), poner valor o reemplazar texto en un input (`set_value`, emite `Change`), mostrar un nodo (`reveal`) y desplazar un scroll una página.
+- **Comprobado** con UI Automation (la interfaz que usa Narrador): árbol del contador y de la app git, pulsar un botón, escribir en el buscador y filtrar la lista, cambiar de vista desde la navegación y abrir un diálogo. Crear el adaptador cuesta 3–5 ms.
+
 ## Texto
 
 - **`truncate=True`.** El texto se construye en una sola línea. Al colocar el nodo, si no cabe, `truncate_text` busca con `Cursor::from_point` el último carácter que entra dejando sitio para «…», construye esa versión corta (recortando espacios finales) y la guarda en `Node.truncated` junto con el ancho. Se rehace solo si cambia el ancho o el texto; el pintado usa la versión corta. La medida del nodo sigue usando el texto completo.
