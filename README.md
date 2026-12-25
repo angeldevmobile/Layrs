@@ -30,8 +30,6 @@ ly.run()
 pip install layrs
 ```
 
-> The first release is on its way to PyPI. Until it is out, [build from source](#development).
-
 There is one prebuilt wheel per system, for Python 3.10 and later. You don't need Rust.
 
 | System | Processors |

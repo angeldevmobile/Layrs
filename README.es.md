@@ -30,8 +30,6 @@ ly.run()
 pip install layrs
 ```
 
-> La primera versión está a punto de salir en PyPI. Mientras tanto, [compílalo desde el código](#desarrollo).
-
 Hay un wheel por sistema, para Python 3.10 y posteriores. No hace falta Rust.
 
 | Sistema | Wheel |
