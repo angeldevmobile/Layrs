@@ -264,13 +264,15 @@ Diferencias del README que no son de la 0.3 (quedan para más adelante):
 - Probado DX12 por defecto: menos memoria (325 MB frente a 550) pero el arranque sube a ~6 s. Se queda Vulkan.
 - Memoria: de ~550 a ~140 MB por ventana. vello reservaba buffers fijos (~160 MB) y wgpu pedía memoria en bloques grandes (`MemoryHints::Performance`). Ahora `vendor/vello` y `vendor/vello_encoding` (aplicados con `[patch.crates-io]`) empiezan con `BufferLimits::SMALL`, leen el contador de la GPU tras cada frame y, si algo no cupo, agrandan y repiten el frame antes de mostrarlo. Ojo: ptcl lleva además 64 u32 fijos por tile de la ventana, que no pasan por el contador. `util.rs` pide `MemoryHints::MemoryUsage`. Ejemplos `mem` y `grow` en `layrs-platform`.
 - Si se actualiza vello hay que volver a aplicar estos cambios (buscar `BufferLimits` en `vendor/`).
-- Pendiente: el layout de 10 000 nodos (66-99 ms el primero, ~32 ms al cambiar el ancho) no cumple la meta de < 5 ms.
+- Layout: cada nodo de texto guarda sus medidas (`TextSizes` en `tree.rs`: tamaño natural, hasta 4 anchos partidos y el último corte aplicado). Si el texto cabe en una línea, la medida es la natural sin partir nada, y `place` solo vuelve a partir líneas si cambia el corte (los textos alineados a la izquierda que caben no se tocan). Se borra en `rebuild_text`. Al cruzar un breakpoint solo se hace restyle de los nodos con `Decl::responsive()`. 10 000 nodos: primer layout de 75 a ~42 ms, al cambiar el ancho de 35 a 13 ms.
+- Pendiente: el layout de 10 000 nodos sigue sin cumplir la meta de < 5 ms; lo que queda es taffy (~0,75 µs por nodo). Haría falta layout incremental.
+- Pendiente: comprobar en ventana real los textos centrados y los que se parten en líneas tras la caché de medidas (la sesión estaba bloqueada al terminar).
 
 ## Dónde nos quedamos (24-12-2026)
 
 Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales, el stash en la app git, `ly.dialog`, pull/push, crear y borrar ramas, y las mejoras de rendimiento con las métricas del README.
 
-Estado de los tests: 46 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 1 en `layrs-platform`, 1 en `layrs-text` y 45 en Python. Todos pasan.
+Estado de los tests: 47 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 1 en `layrs-platform`, 1 en `layrs-text` y 45 en Python. Todos pasan.
 
 ## Siguiente
 

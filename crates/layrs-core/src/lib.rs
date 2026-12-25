@@ -9,7 +9,7 @@ mod tree;
 mod vlist;
 
 use layrs_style::{Ctx, Decl, Interaction, Mode, Props, Resolved, Responsive, Theme};
-use layrs_text::{TextEngine, break_lines};
+use layrs_text::TextEngine;
 use taffy::prelude::*;
 use taffy::compute_leaf_layout;
 use std::time::Instant;
@@ -288,6 +288,7 @@ impl Ui {
             content: Rect::default(),
             bounds: Rect::default(),
             text_layout: None,
+            text_sizes: Default::default(),
             truncated: None,
             edit: input.then(Default::default),
             scroller: matches!(kind, Kind::Scroll | Kind::List)
@@ -440,6 +441,7 @@ impl Ui {
             node.text_layout = Some(self.text.build(&shown_text(text), &node.style.text));
         }
         node.truncated = None;
+        node.text_sizes = Default::default();
         let _ = self.taffy.mark_dirty(node.layout_node);
         self.layout_dirty = true;
         self.paint_dirty = true;
@@ -557,7 +559,12 @@ impl Ui {
         let bucket_changed = self.theme.bucket(width) != self.theme.bucket(self.size.0);
         self.size = (width, height);
         if bucket_changed {
-            self.restyle_all();
+            let ids: Vec<NodeId> = (0..self.nodes.len() as NodeId)
+                .filter(|id| self.node(*id).is_some_and(|n| n.decl.responsive()))
+                .collect();
+            for id in ids {
+                self.restyle(id);
+            }
         }
         self.layout_dirty = true;
     }
@@ -623,8 +630,8 @@ impl Ui {
         let align = node.style.text.align;
         let input = node.edit.is_some();
         let is_list = node.list.is_some();
-        if let Some(layout) = node.text_layout.as_mut().filter(|_| !input) {
-            break_lines(layout, if truncate { None } else { Some(content.w + 0.5) }, align);
+        if !input {
+            node.break_text(if truncate { None } else { Some(content.w + 0.5) }, align);
         }
         let overflows = truncate && !input && node.text_layout.as_ref().is_some_and(|l| l.width() > content.w + 0.5);
         if !overflows {
@@ -672,19 +679,16 @@ fn measure_text(node: &mut Node, known: Size<Option<f32>>, avail: Size<Available
         let w = known.width.or(known.height).unwrap_or(edge);
         return Size { width: w, height: known.height.unwrap_or(w) };
     }
-    let Some(layout) = node.text_layout.as_mut() else {
+    if node.text_layout.is_none() {
         return Size::ZERO;
-    };
+    }
     let truncate = node.style.text.truncate;
     let max = known.width.or(match avail.width {
         AvailableSpace::Definite(w) => Some(w),
         AvailableSpace::MinContent => Some(0.0),
         AvailableSpace::MaxContent => None,
     });
-    layout.break_all_lines(if truncate { None } else { max });
-    let natural_w = if truncate && avail.width == AvailableSpace::MinContent { 0.0 } else { layout.width().ceil() };
-    Size {
-        width: known.width.unwrap_or(natural_w),
-        height: known.height.unwrap_or(layout.height().ceil()),
-    }
+    let (w, h) = node.text_size(if truncate { None } else { max });
+    let natural_w = if truncate && avail.width == AvailableSpace::MinContent { 0.0 } else { w.ceil() };
+    Size { width: known.width.unwrap_or(natural_w), height: known.height.unwrap_or(h.ceil()) }
 }

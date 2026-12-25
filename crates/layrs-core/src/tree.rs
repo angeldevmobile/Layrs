@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use layrs_style::{Decl, Interaction, Resolved, Value};
+use layrs_style::{Decl, Interaction, Resolved, TextAlign, Value};
 use layrs_text::TextLayout;
 use layrs_text::parley::Selection;
 
@@ -66,6 +66,7 @@ pub struct Node {
     pub content: Rect,
     pub bounds: Rect,
     pub text_layout: Option<TextLayout>,
+    pub(crate) text_sizes: TextSizes,
     pub truncated: Option<(f32, TextLayout)>,
     pub edit: Option<Box<Edit>>,
     pub scroller: Option<Scroller>,
@@ -74,6 +75,47 @@ pub struct Node {
     pub leaving: Option<crate::anim::Leaving>,
     pub(crate) resize: Option<crate::resize::Resize>,
     pub(crate) layout_node: taffy::NodeId,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct TextSizes {
+    natural: Option<(f32, f32)>,
+    wrapped: Vec<(f32, f32, f32)>,
+    broken: Option<(Option<f32>, TextAlign)>,
+}
+
+impl Node {
+    pub(crate) fn text_size(&mut self, max: Option<f32>) -> (f32, f32) {
+        let Some(layout) = self.text_layout.as_mut() else { return (0.0, 0.0) };
+        let cache = &mut self.text_sizes;
+        let natural = *cache.natural.get_or_insert_with(|| {
+            cache.broken = None;
+            layout.break_all_lines(None);
+            (layout.width(), layout.height())
+        });
+        let Some(max) = max.filter(|m| natural.0 > *m) else { return natural };
+        if let Some(&(_, w, h)) = cache.wrapped.iter().find(|e| e.0 == max) {
+            return (w, h);
+        }
+        cache.broken = None;
+        layout.break_all_lines(Some(max));
+        let size = (layout.width(), layout.height());
+        if cache.wrapped.len() == 4 {
+            cache.wrapped.remove(0);
+        }
+        cache.wrapped.push((max, size.0, size.1));
+        size
+    }
+
+    pub(crate) fn break_text(&mut self, max: Option<f32>, align: TextAlign) {
+        let fits = max.is_none_or(|m| self.text_size(None).0 <= m);
+        let target = if fits && align == TextAlign::Start { None } else { max };
+        let Some(layout) = self.text_layout.as_mut() else { return };
+        if self.text_sizes.broken != Some((target, align)) {
+            layrs_text::break_lines(layout, target, align);
+            self.text_sizes.broken = Some((target, align));
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

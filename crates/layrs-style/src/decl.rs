@@ -18,6 +18,10 @@ macro_rules! props {
                     self.$field = over.$field.clone();
                 })*
             }
+
+            pub fn responsive(&self) -> bool {
+                false $(|| matches!(self.$field, Some(Responsive::By(_))))*
+            }
         }
     };
 }
@@ -133,6 +137,11 @@ impl Decl {
                 mine.get_or_insert_with(Box::default).merge(theirs);
             }
         }
+    }
+
+    pub fn responsive(&self) -> bool {
+        let layers = [&self.hover, &self.pressed, &self.focus, &self.focus_visible, &self.disabled, &self.active, &self.enter, &self.exit];
+        self.base.responsive() || layers.into_iter().flatten().any(|p| p.responsive())
     }
 
     pub fn color_tokens(&self) -> Vec<&str> {

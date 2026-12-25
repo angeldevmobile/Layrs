@@ -1157,3 +1157,33 @@ fn bounds_cover_children_that_stick_out() {
     let k = ui.node(clipped).unwrap();
     assert_eq!(k.bounds, k.rect, "clipped children do not widen the bounds");
 }
+
+#[test]
+fn text_rewraps_when_width_changes_back_and_forth() {
+    let mut ui = Ui::new();
+    ui.resize(800.0, 300.0);
+    let long = "Una frase bastante larga que se parte en varias líneas cuando falta sitio";
+    let wrap = create(&mut ui, ROOT, Kind::Text, Decl::default(), Some(long), false);
+    let centered = create(&mut ui, ROOT, Kind::Text, decl(&[("text_align", "center".into())]), Some("Hola"), false);
+    ui.layout();
+    let one_line = ui.node(wrap).unwrap().rect.h;
+    let line_w = ui.node(centered).unwrap().text_layout.as_ref().unwrap().width();
+    ui.resize(150.0, 300.0);
+    ui.layout();
+    let narrow = ui.node(wrap).unwrap().rect.h;
+    assert!(narrow > one_line * 2.0);
+    let layout = ui.node(wrap).unwrap().text_layout.as_ref().unwrap();
+    assert!(layout.width() <= 150.5 && layout.len() > 2);
+    ui.resize(800.0, 300.0);
+    ui.layout();
+    assert_eq!(ui.node(wrap).unwrap().rect.h, one_line);
+    assert_eq!(ui.node(wrap).unwrap().text_layout.as_ref().unwrap().len(), 1);
+    ui.resize(150.0, 300.0);
+    ui.layout();
+    assert_eq!(ui.node(wrap).unwrap().rect.h, narrow);
+    let c = ui.node(centered).unwrap();
+    assert!(c.text_layout.as_ref().unwrap().width() >= line_w);
+    ui.apply(Command::SetText { id: wrap, text: "Corta".into() });
+    ui.layout();
+    assert_eq!(ui.node(wrap).unwrap().rect.h, one_line);
+}

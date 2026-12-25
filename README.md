@@ -218,7 +218,7 @@ Más ejemplos en [`examples/`](examples/): estilos, formulario con validación, 
 | Frame (60 Hz / 120 Hz) | < 16 ms / < 8 ms | Escena de 10 000 nodos en 0,12 ms de CPU; falta medir el frame completo con la GPU |
 | Clic → pintado | < 16 ms | Sin medir |
 | Cambio de vista (`keep_alive`) | < 1 frame | Sin medir |
-| Layout de 10 000 nodos | < 5 ms | **No se cumple todavía:** 66–99 ms el primero y ~32 ms al cambiar el ancho de la ventana; 0,14 ms cuando solo cambia un estilo |
+| Layout de 10 000 nodos | < 5 ms | **No se cumple todavía:** ~42 ms el primero y ~13 ms al cambiar el ancho de la ventana; 0,14 ms cuando solo cambia un estilo. Con 1 000 nodos, 4 ms y 1 ms |
 | Scroll en lista de 1 000 000 filas | 60 fps constantes | 0,09 ms de CPU por paso de rueda (sin contar la GPU) |
 
 ### Métricas
@@ -229,13 +229,15 @@ Medidas el 24-12-2026 en un portátil con Intel Core i7-1165G7 (4 núcleos), gr�
 
 | | 1 000 nodos | 10 000 nodos |
 |---|---|---|
-| Crear los nodos (incluye preparar el texto) | 17 ms | 120–170 ms |
-| Primer layout | 6–9 ms | 66–99 ms |
-| Layout al cambiar el ancho de la ventana | 2–3 ms | 32–36 ms |
+| Crear los nodos (incluye preparar el texto) | 17 ms | 140–160 ms |
+| Primer layout | 4 ms | 39–46 ms |
+| Layout al cambiar el ancho de la ventana | 0,7–1 ms | 13 ms |
 | Construir la escena de un frame | 0,06 ms | 0,12–0,16 ms |
 | Hover: restyle + layout + escena | 0,05 ms | 0,13–0,14 ms |
 
-Lista virtual (`ly.list`) con 1 000 000 de filas de texto: primer frame en 12 ms construyendo solo las 38 filas visibles; un paso de rueda cuesta 0,09 ms y saltar a otra zona de la lista 0,6–0,9 ms.
+Lista virtual (`ly.list`) con 1 000 000 de filas de texto: primer frame en 11 ms construyendo solo las 38 filas visibles; un paso de rueda cuesta 0,05 ms y saltar a otra zona de la lista 0,6 ms.
+
+Cada texto guarda lo que mide: un texto que cabe en una línea mide lo mismo con cualquier ancho, así que al redimensionar no se vuelve a medir ni a partir en líneas. Al cruzar un breakpoint solo se recalcula el estilo de los nodos que tienen valores por breakpoint. Lo que queda es el cálculo de taffy, unos 0,75 µs por nodo.
 
 **Lado de Python, sin ventana** (`python benchmarks/python_bench.py`). Mide construir el árbol en Python y codificar los comandos; aplicarlos en Rust es la fila «Crear los nodos» de arriba.
 
@@ -259,7 +261,7 @@ Lista virtual (`ly.list`) con 1 000 000 de filas de texto: primer frame en 12 ms
 - `import layrs` sin ventana ocupa 15 MB, y Rust con la GPU lista y dibujando, unos 64 MB (`cargo run --release -p layrs-platform --example mem`). El resto es Python y el texto.
 - Al principio cada ventana ocupaba unos 550 MB: vello reservaba unos 160 MB de buffers fijos para cualquier escena, y wgpu pedía la memoria de la GPU en bloques grandes. Layrs usa una copia de vello (`vendor/`) que empieza con buffers pequeños y los agranda cuando la GPU avisa de que una escena no cabe; ese frame se repite antes de mostrarse, así que nunca se ve a medias. `cargo run --release -p layrs-platform --example grow` comprueba que el resultado es idéntico píxel a píxel al de los buffers grandes.
 
-**Tamaño del proyecto.** La extensión compilada (`_layrs.pyd`, con los iconos de Lucide incluidos) pesa 12,1 MB. El código son 5 281 líneas de Rust y 934 de Python, sin contar líneas vacías ni tests. Hay 66 tests en Rust y 45 en Python.
+**Tamaño del proyecto.** La extensión compilada (`_layrs.pyd`, con los iconos de Lucide incluidos) pesa 12,1 MB. El código son 5 331 líneas de Rust (más las copias de vello en `vendor/`) y 934 de Python, sin contar líneas vacías ni tests. Hay 67 tests en Rust y 45 en Python.
 
 ---
 
