@@ -7,9 +7,11 @@ ly.theme(
 )
 
 DATA = {
-    "Week": ([42, 58, 49, 71, 64, 88, 76], ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-             ("$12,480", "1,204", "318", "3.8%")),
-    "Month": ([55, 48, 62, 70, 66, 81, 74, 90, 84, 97], ["1", "4", "7", "10", "13", "16", "19", "22", "25", "28"],
+    "Day": ([18, 12, 15, 34, 58, 72, 91, 80, 64, 77, 52, 38],
+            ["0h", "2h", "4h", "6h", "8h", "10h", "12h", "14h", "16h", "18h", "20h", "22h"],
+            ("$1,780", "172", "45", "3.8%")),
+    "Month": ([55, 48, 62, 57, 70, 66, 81, 74, 69, 90, 84, 97],
+              ["1", "3", "6", "8", "11", "13", "16", "18", "21", "23", "26", "28"],
               ("$48,920", "4,870", "1,265", "4.2%")),
     "Year": ([30, 36, 41, 39, 52, 58, 63, 61, 74, 80, 88, 96],
              ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
@@ -72,14 +74,11 @@ def chart():
                               hover={"bg": "surface"})
         with ly.row(h=176, gap={"base": 6, "md": 10}, align="end"):
             for i in range(12):
-                def shown(i=i):
-                    return i < len(DATA[span()][0])
-
-                with ly.column(grow=True, basis=0, min_w=0, gap=6, align="center", visible=shown):
+                with ly.column(grow=True, basis=0, min_w=0, gap=6, align="center"):
                     ly.box(w="100%", radius=6, transition=350, easing="ease-out", hover={"bg": "primary"},
-                           h=lambda i=i: DATA[span()][0][i] * 1.5 if i < len(DATA[span()][0]) else 0,
-                           bg=lambda i=i: "primary" if i == len(DATA[span()][0]) - 1 else "primary/35")
-                    ly.text(lambda i=i: DATA[span()][1][i] if i < len(DATA[span()][1]) else "", size="xs", color="muted")
+                           h=lambda i=i: DATA[span()][0][i] * 1.5,
+                           bg="primary" if i == 11 else "primary/35")
+                    ly.text(lambda i=i: DATA[span()][1][i], size="xs", color="muted")
 
 
 def channels():
