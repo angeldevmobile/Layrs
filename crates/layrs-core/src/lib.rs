@@ -40,6 +40,8 @@ pub struct Ui {
     system_timings: (Option<f32>, Option<f32>),
     animations: Vec<NodeId>,
     list_target: Option<vlist::Target>,
+    modal_return: Vec<(NodeId, Option<NodeId>)>,
+    modal_focus: Option<NodeId>,
 }
 
 impl Default for Ui {
@@ -69,6 +71,8 @@ impl Ui {
             system_timings: (None, None),
             animations: Vec::new(),
             list_target: None,
+            modal_return: Vec::new(),
+            modal_focus: None,
         };
         ui.insert(ROOT, None, None, Kind::Box, defaults::root(), None, false);
         ui
@@ -121,7 +125,20 @@ impl Ui {
         match command {
             Command::Create { id, parent, index, kind, decl, text, clickable } => {
                 let full = defaults::with_defaults(kind, &decl);
-                self.insert(id, Some(parent.unwrap_or(ROOT)), index, kind, full, text, clickable);
+                let parent = parent.unwrap_or(ROOT);
+                if kind == Kind::Layer {
+                    self.insert(id, Some(ROOT), None, kind, full, text, false);
+                    if let Some(node) = self.node_mut(id) {
+                        node.anchor = Some(parent);
+                        node.focusable = false;
+                    }
+                    if self.node(id).is_some_and(|n| !n.style.hidden) {
+                        self.layer_toggled(id, true);
+                    }
+                } else {
+                    let index = index.or_else(|| (parent == ROOT).then(|| self.first_layer()).flatten());
+                    self.insert(id, Some(parent), index, kind, full, text, clickable);
+                }
             }
             Command::SetText { id, text } => {
                 let Some(node) = self.node_mut(id) else { return };
@@ -258,6 +275,7 @@ impl Ui {
         self.nodes[slot] = Some(Node {
             kind,
             parent,
+            anchor: None,
             children: Vec::new(),
             decl,
             text,
@@ -297,7 +315,76 @@ impl Ui {
         self.taffy.set_children(parent_layout, &ids).expect("taffy children");
     }
 
+    fn first_layer(&self) -> Option<usize> {
+        self.node(ROOT)?.children.iter().position(|c| self.node(*c).is_some_and(|n| n.kind == Kind::Layer))
+    }
+
+    pub fn modal(&self) -> Option<NodeId> {
+        self.node(ROOT)?.children.iter().rev().copied().find(|c| {
+            self.node(*c).is_some_and(|n| n.kind == Kind::Layer && !n.style.hidden && n.leaving.is_none())
+        })
+    }
+
+    fn layer_toggled(&mut self, id: NodeId, shown: bool) {
+        if shown {
+            let previous = self.focused().filter(|f| !self.contains(id, *f));
+            self.modal_return.retain(|(layer, _)| *layer != id);
+            self.modal_return.push((id, previous));
+            self.modal_focus = Some(id);
+            return;
+        }
+        if self.modal_focus == Some(id) {
+            self.modal_focus = None;
+        }
+        let Some(at) = self.modal_return.iter().position(|(layer, _)| *layer == id) else { return };
+        let (_, previous) = self.modal_return.remove(at);
+        let inside = self.focused().is_some_and(|f| self.contains(id, f));
+        if self.focused().is_none() || inside {
+            self.focus(previous.filter(|p| self.focusable(*p) && self.shown_in_tree(*p)));
+        }
+    }
+
+    fn shown_in_tree(&self, mut id: NodeId) -> bool {
+        loop {
+            let Some(node) = self.node(id) else { return false };
+            if node.style.hidden {
+                return false;
+            }
+            match node.parent {
+                Some(parent) => id = parent,
+                None => return true,
+            }
+        }
+    }
+
+    fn reach_modal_focus(&mut self) {
+        let Some(layer) = self.modal_focus.take() else { return };
+        if let Some((x, y)) = self.pointer {
+            self.update_hover(x, y);
+        }
+        if self.modal() != Some(layer) || self.focused().is_some_and(|f| self.contains(layer, f)) {
+            return;
+        }
+        let mut order = Vec::new();
+        self.collect_focusable(layer, &mut order);
+        match order.first() {
+            Some(first) => self.focus(Some(*first)),
+            None => self.focus(None),
+        }
+    }
+
     fn remove(&mut self, id: NodeId) {
+        let anchored: Vec<NodeId> = self.node(ROOT).map_or(Vec::new(), |root| {
+            root.children.iter().copied().filter(|c| {
+                *c != id && self.node(*c).and_then(|n| n.anchor).is_some_and(|a| self.contains(id, a))
+            }).collect()
+        });
+        for layer in anchored {
+            self.remove(layer);
+        }
+        if self.node(id).is_some_and(|n| n.kind == Kind::Layer && !n.style.hidden) {
+            self.layer_toggled(id, false);
+        }
         if !self.leave(id, Instant::now()) {
             self.remove_now(id);
         }
@@ -327,6 +414,7 @@ impl Ui {
             self.press_target = None;
         }
         self.forget_focus(id);
+        self.modal_return.retain(|(layer, _)| *layer != id);
         if self.scroll_drag.as_ref().is_some_and(|d| d.id == id) {
             self.scroll_drag = None;
         }
@@ -430,10 +518,14 @@ impl Ui {
             self.rebuild_text(id);
         }
         let hides = !was_hidden && self.node(id).unwrap().style.hidden;
+        let shows = was_hidden && !self.node(id).unwrap().style.hidden;
         self.start_transition(id, before, (was_hidden, spacing, layout_changed), now);
         self.paint_dirty = true;
         if hides && self.focused().is_some_and(|f| self.contains(id, f)) {
             self.focus(None);
+        }
+        if kind == Kind::Layer && (hides || shows) {
+            self.layer_toggled(id, shows);
         }
     }
 
@@ -490,6 +582,7 @@ impl Ui {
         self.layout_dirty = false;
         self.paint_dirty = true;
         self.reach_list_target();
+        self.reach_modal_focus();
     }
 
     fn compute_layout(&mut self) {

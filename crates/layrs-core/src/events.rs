@@ -23,7 +23,16 @@ impl Ui {
     }
 
     fn click_target(&self, path: &[NodeId]) -> Option<NodeId> {
-        path.iter().rev().copied().find(|id| self.node(*id).is_some_and(|n| n.clickable && !n.state.disabled))
+        for (i, id) in path.iter().enumerate().rev() {
+            let Some(node) = self.node(*id) else { continue };
+            if node.kind == Kind::Layer {
+                return (i + 1 == path.len()).then_some(*id);
+            }
+            if node.clickable && !node.state.disabled {
+                return Some(*id);
+            }
+        }
+        None
     }
 
     pub fn hovered(&self) -> &[NodeId] {
@@ -110,7 +119,8 @@ impl Ui {
         let Some((x, y)) = self.pointer else { return };
         let path = self.hit_path(x, y);
         if self.click_target(&path) == Some(pressed) {
-            self.events.push(Event::Click(pressed));
+            let layer = self.node(pressed).is_some_and(|n| n.kind == Kind::Layer);
+            self.events.push(if layer { Event::Dismiss(pressed) } else { Event::Click(pressed) });
         }
     }
 }

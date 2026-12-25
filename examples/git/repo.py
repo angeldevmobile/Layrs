@@ -193,11 +193,16 @@ class Repo:
             args += ["-m", message]
         await self.git(*args)
 
-    async def stash_apply(self, stash):
-        await self.git("stash", "apply", await self._stash_ref(stash))
-
-    async def stash_pop(self, stash):
-        await self.git("stash", "pop", await self._stash_ref(stash))
+    async def stash_apply(self, stash, drop=False):
+        verb, ref = "pop" if drop else "apply", await self._stash_ref(stash)
+        try:
+            await self.git("stash", verb, "--index", ref)
+            return True
+        except GitError as e:
+            if "--index" not in str(e):
+                raise
+        await self.git("stash", verb, ref)
+        return False
 
     async def stash_drop(self, stash):
         await self.git("stash", "drop", await self._stash_ref(stash))

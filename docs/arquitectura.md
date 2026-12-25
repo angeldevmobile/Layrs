@@ -140,6 +140,15 @@ El nodo `Input` guarda su valor en `text` y su estado de edición en `edit` (`Ed
 - **Scroll horizontal.** Con `axis="both"` la lista activa también el eje x. Las filas se miden con ancho propio (`auto`, mínimo el de la vista, ancho disponible `MaxContent`); `VList.content_w` guarda la fila más ancha vista hasta ahora y todas las filas se vuelven a medir con ese ancho, así los fondos llegan hasta el final y las filas se desplazan juntas. El ancho solo crece mientras no cambien los `items` (`list_reset` lo pone a 0). `scroll_into_view` no toca el eje x de una lista, para que las flechas no muevan el desplazamiento lateral.
 - **Filas sin suscripciones cruzadas.** `row` se ejecuta con `untracked`, así leer una señal mientras se construye una fila no hace que la lista entera dependa de ella.
 
+## Diálogos (`ly.dialog`)
+
+`ly.dialog(open, on_close=None, backdrop="black/55", style=None, **estilos)` crea dos nodos: una capa (`Kind::Layer`) con el fondo oscuro y, dentro, el panel donde se construye lo que va en el `with`. Los dos siguen a `open` con `visible=`; la capa entra con `fade` y el panel con `pop`. Si `open` es una señal y no se da `on_close`, cerrar la pone en `False`.
+
+- **Por encima de todo.** En Rust la capa siempre cuelga de la raíz, aunque Python la cree dentro de otra vista, y los demás hijos de la raíz se insertan antes de la primera capa. Para taffy es `position: absolute` con `inset: 0`, así que cubre la ventana sin mover el resto. Se pinta la última y `hit_path` la encuentra primero, por eso lo de abajo no recibe hover, clics ni rueda.
+- **Ancla.** La capa guarda en `anchor` el nodo donde se creó; al quitar ese nodo (por ejemplo, al destruir una vista) se quitan también sus capas.
+- **Modal.** `Ui::modal()` es la última capa visible. Tab recorre solo lo enfocable de esa capa. Esc emite `Event::Dismiss(capa)`, igual que un clic que termina sobre el fondo mismo; un clic en un hueco del panel no cierra (`click_target` corta en la capa si el clic no fue sobre ella).
+- **Foco.** Al abrirse, la capa recuerda el foco que había y, al final del siguiente `layout` (cuando sus hijos ya son visibles), enfoca lo primero enfocable que tenga. Al cerrarse, devuelve el foco a donde estaba si ese nodo sigue visible.
+
 ## Spinner (`ly.spinner`)
 
 `ly.spinner(size=20, stroke=2, **estilos)` crea un nodo `Spinner` de `size`×`size` px, con color `primary` por defecto. `layrs-render` pinta un círculo tenue (el color al 20 %) y encima un arco de un 28 % de vuelta que da una vuelta cada 0,8 s. El ángulo sale de la hora del frame, medida desde un instante común, así que todos los spinners giran sincronizados.

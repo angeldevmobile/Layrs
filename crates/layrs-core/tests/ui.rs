@@ -1074,3 +1074,53 @@ fn lists_can_scroll_sideways_to_their_widest_row() {
     assert_eq!(ui.node(id).unwrap().scroller.unwrap().content[0], 200.0, "al cambiar los elementos se vuelve a medir");
     assert_eq!(ui.node(rows[0]).unwrap().rect.x, 0.0);
 }
+
+#[test]
+fn layers_cover_the_window_trap_focus_and_give_it_back() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let view = create(&mut ui, ROOT, Kind::Box, decl(&[("grow", true.into())]), None, false);
+    let open = create(&mut ui, view, Kind::Button, Decl::default(), Some("Abrir"), true);
+    let other = create(&mut ui, view, Kind::Button, Decl::default(), Some("Otro"), true);
+    let layer = create(&mut ui, view, Kind::Layer,
+                       decl(&[("visible", false.into()), ("align", "center".into()), ("justify", "center".into())]), None, false);
+    let panel = create(&mut ui, layer, Kind::Box, decl(&[("w", 200.0.into()), ("h", 100.0.into())]), None, false);
+    let cancel = create(&mut ui, panel, Kind::Button, Decl::default(), Some("Cancelar"), true);
+    let accept = create(&mut ui, panel, Kind::Button, Decl::default(), Some("Aceptar"), true);
+    let later = create(&mut ui, ROOT, Kind::Box, decl(&[("h", 10.0.into())]), None, false);
+    assert_eq!(ui.node(ROOT).unwrap().children, vec![view, later, layer]);
+    assert_eq!(ui.node(layer).unwrap().parent, Some(ROOT));
+    ui.layout();
+    let mut clip = FakeClipboard::default();
+    ui.apply(Command::Focus { id: Some(open) });
+    ui.apply(Command::SetDecl { id: layer, decl: decl(&[("align", "center".into()), ("justify", "center".into())]) });
+    ui.layout();
+    let r = ui.node(layer).unwrap().rect;
+    assert_eq!((r.x, r.y, r.w, r.h), (0.0, 0.0, 400.0, 300.0));
+    assert_eq!(ui.node(panel).unwrap().rect.x, 100.0);
+    assert_eq!(ui.focused(), Some(cancel));
+    ui.key_down(Key::Tab, NONE, &mut clip);
+    assert_eq!(ui.focused(), Some(accept));
+    ui.key_down(Key::Tab, NONE, &mut clip);
+    assert_eq!(ui.focused(), Some(cancel));
+    ui.take_events();
+    let o = ui.node(other).unwrap().rect;
+    ui.pointer_moved(o.x + 2.0, o.y + 2.0);
+    assert!(!ui.hovered().contains(&other));
+    ui.pointer_down(false);
+    ui.pointer_up();
+    assert_eq!(ui.take_events(), vec![Event::Dismiss(layer)]);
+    ui.pointer_moved(295.0, 195.0);
+    ui.pointer_down(false);
+    ui.pointer_up();
+    assert!(!ui.take_events().iter().any(|e| matches!(e, Event::Dismiss(_) | Event::Click(_))), "clicks inside the panel do not dismiss");
+    ui.apply(Command::Focus { id: Some(cancel) });
+    ui.take_events();
+    ui.key_down(Key::Escape, NONE, &mut clip);
+    assert_eq!(ui.take_events(), vec![Event::Dismiss(layer)]);
+    ui.apply(Command::SetDecl { id: layer, decl: decl(&[("visible", false.into())]) });
+    ui.layout();
+    assert_eq!(ui.focused(), Some(open));
+    ui.apply(Command::Remove { id: view });
+    assert!(ui.node(layer).is_none(), "a layer goes away with the view that made it");
+}

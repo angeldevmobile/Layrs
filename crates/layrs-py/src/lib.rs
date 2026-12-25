@@ -64,6 +64,7 @@ fn kind(name: &str) -> PyResult<Kind> {
         "list" => Ok(Kind::List),
         "icon" => Ok(Kind::Icon),
         "spinner" => Ok(Kind::Spinner),
+        "layer" => Ok(Kind::Layer),
         other => Err(PyValueError::new_err(format!("tipo de nodo desconocido '{other}'"))),
     }
 }
@@ -249,6 +250,7 @@ fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<PyEvent> {
         Outgoing::Event(Event::Submit(id)) => Some(("submit", Some(id), None)),
         Outgoing::Event(Event::Focus(id)) => Some(("focus", Some(id), None)),
         Outgoing::Event(Event::Blur(id)) => Some(("blur", Some(id), None)),
+        Outgoing::Event(Event::Dismiss(id)) => Some(("dismiss", Some(id), None)),
         Outgoing::Closed => Some(("closed", None, None)),
     }
 }

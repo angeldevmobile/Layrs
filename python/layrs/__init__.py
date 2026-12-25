@@ -1,4 +1,5 @@
 from .app import app, call_soon, on_start, run
+from .dialog import dialog
 from .icons import icon
 from .lists import list_view as list
 from .nav import nav
@@ -20,6 +21,7 @@ __all__ = [
     "collapse",
     "collapse_x",
     "column",
+    "dialog",
     "dynamic",
     "effect",
     "fade",

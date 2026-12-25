@@ -589,3 +589,25 @@ def test_list_axis_accepts_y_and_both():
     with pytest.raises(ValueError, match="axis"):
         ly.list(["a"], row=lambda s: ly.text(s), axis="x")
     _layrs.flush()
+
+
+def test_dialog_builds_inside_its_panel_and_closes_its_signal():
+    from layrs import widgets
+
+    open_ = ly.state(False)
+    with ly.column() as view:
+        with ly.dialog(open_, w=300) as dlg:
+            label = ly.text("¿Seguro?")
+    assert dlg.panel != dlg.id
+    assert label._owner is dlg
+    widgets.handlers[dlg.id]["dismiss"]()
+    assert open_.peek() is False
+    open_.set(True)
+    widgets.handlers[dlg.id]["dismiss"]()
+    assert open_.peek() is False
+    closed = []
+    ly.dialog(True, on_close=lambda: closed.append(1))
+    with pytest.raises(TypeError, match="open="):
+        ly.dialog("sí")
+    view.remove()
+    _layrs.flush()

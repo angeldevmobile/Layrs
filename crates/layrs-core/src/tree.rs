@@ -24,6 +24,7 @@ pub enum Kind {
     List,
     Icon,
     Spinner,
+    Layer,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -43,6 +44,7 @@ impl Rect {
 pub struct Node {
     pub kind: Kind,
     pub parent: Option<NodeId>,
+    pub anchor: Option<NodeId>,
     pub children: Vec<NodeId>,
     pub decl: Decl,
     pub text: Option<String>,
@@ -133,6 +135,7 @@ pub enum Event {
     Submit(NodeId),
     Focus(NodeId),
     Blur(NodeId),
+    Dismiss(NodeId),
     Scroll(NodeId, [f32; 4]),
     ListRange(NodeId, usize, usize, Option<usize>),
 }

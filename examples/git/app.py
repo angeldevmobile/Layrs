@@ -13,7 +13,8 @@ st = ly.state(
     commits=[], query="", selected=None, detail=None, file=None,
     changes=[], change=None, message="", busy=False,
     branches=[], log_diff=[], log_title="", work_diff=[], work_title="",
-    stashes=[], stash=None, stash_files=[], stash_file=None, stash_diff=[], stash_title="", dropping=None,
+    stashes=[], stash=None, stash_files=[], stash_file=None, stash_diff=[], stash_title="", confirm_drop=False,
+    notice="",
 )
 stash_patch = {}
 repo = [None]
@@ -134,6 +135,7 @@ async def commit():
         return
     st.busy = True
     st.error = ""
+    st.notice = ""
     try:
         if await attempt(repo[0].commit(message)) is None and not st.error.peek():
             st.message = ""
@@ -145,6 +147,7 @@ async def commit():
 async def switch_branch(name):
     st.busy = True
     st.error = ""
+    st.notice = ""
     try:
         await attempt(repo[0].switch(name))
         await attempt(refresh_status())
@@ -155,6 +158,7 @@ async def switch_branch(name):
 async def stash_changes():
     st.busy = True
     st.error = ""
+    st.notice = ""
     try:
         if await attempt(repo[0].stash_push(st.message.peek().strip())) is None and not st.error.peek():
             st.message = ""
@@ -167,7 +171,7 @@ def clear_stash():
     st.stash = None
     st.stash_files = []
     st.stash_file = None
-    st.dropping = None
+    st.confirm_drop = False
     show_diff("stash", [], "")
 
 
@@ -175,7 +179,6 @@ async def select_stash(stash):
     if st.stash.peek() is not None and st.stash.peek().hash == stash.hash:
         return
     st.stash = stash
-    st.dropping = None
     st.stash_file = None
     files = await attempt(repo[0].stash_patch(stash))
     if files is None or st.stash.peek() is None or st.stash.peek().hash != stash.hash:
@@ -201,18 +204,36 @@ def count_lines(lines):
     return sum(line.startswith("+") for line in body), sum(line.startswith("-") for line in body)
 
 
-async def stash_action(action):
+async def apply_stash(drop):
     stash = st.stash.peek()
     if stash is None:
         return
     st.busy = True
     st.error = ""
+    st.notice = ""
     try:
-        await attempt(getattr(repo[0], f"stash_{action}")(stash))
+        kept_index = await attempt(repo[0].stash_apply(stash, drop))
+        if kept_index is False:
+            st.notice = ("Se aplicó el stash, pero lo que estaba preparado vuelve como sin preparar: "
+                         "lo que tienes preparado ahora choca con él.")
         await attempt(refresh_status())
     finally:
         st.busy = False
-        st.dropping = None
+
+
+async def drop_stash():
+    stash = st.stash.peek()
+    st.confirm_drop = False
+    if stash is None:
+        return
+    st.busy = True
+    st.error = ""
+    st.notice = ""
+    try:
+        await attempt(repo[0].stash_drop(stash))
+        await attempt(refresh_status())
+    finally:
+        st.busy = False
 
 
 def matching_commits():
@@ -422,16 +443,22 @@ def stash_header():
     ly.text(stash_title(stash), size="lg", weight="bold", truncate=True)
     ly.text(f"{stash.ref} · guardado en {stash.branch} · {ago(stash.time)}", size="sm", color="muted")
     small = {"h": 30, "px": 12, "size": "sm"}
-    with ly.row(gap=8, align="center", pt=4, visible=lambda: st.dropping() != stash.hash):
-        ly.button("Aplicar y borrar", on_click=lambda: stash_action("pop"), disabled=st.busy, **small)
-        ly.button("Aplicar", on_click=lambda: stash_action("apply"), disabled=st.busy, bg="subtle", color="text",
+    with ly.row(gap=8, align="center", pt=4):
+        ly.button("Aplicar y borrar", on_click=lambda: apply_stash(True), disabled=st.busy, **small)
+        ly.button("Aplicar", on_click=lambda: apply_stash(False), disabled=st.busy, bg="subtle", color="text",
                   **small)
-        ly.button("Borrar…", on_click=lambda: st.dropping.set(stash.hash), disabled=st.busy, bg="transparent",
+        ly.button("Borrar…", on_click=lambda: st.confirm_drop.set(True), disabled=st.busy, bg="transparent",
                   color="danger", **small)
-    with ly.row(gap=8, align="center", pt=4, visible=lambda: st.dropping() == stash.hash):
-        ly.text("¿Borrar este stash? No se puede deshacer.", size="sm", color="danger", grow=True)
-        ly.button("Borrar", on_click=lambda: stash_action("drop"), disabled=st.busy, bg="danger", **small)
-        ly.button("Cancelar", on_click=lambda: st.dropping.set(None), bg="subtle", color="text", **small)
+
+
+def confirm_drop_dialog():
+    with ly.dialog(st.confirm_drop, w=420):
+        ly.text("¿Borrar este stash?", size="lg", weight="bold")
+        ly.text(lambda: f"«{stash_title(st.stash())}» se borrará y no se puede deshacer." if st.stash() else "",
+                color="muted")
+        with ly.row(gap=8, justify="end", pt=8):
+            ly.button("Cancelar", on_click=lambda: st.confirm_drop.set(False), bg="subtle", color="text")
+            ly.button("Borrar", on_click=drop_stash, bg="danger", disabled=st.busy)
 
 
 def stashes_view():
@@ -446,6 +473,7 @@ def stashes_view():
                     key=lambda s: s.path, h=lambda: min(200, 30 * len(st.stash_files()) + 8) if st.stash_files() else 0,
                     shrink=0, border_b="1 subtle")
             diff_panel("stash")
+    confirm_drop_dialog()
 
 
 def branches_view():
@@ -471,6 +499,12 @@ def main():
                 ly.icon("triangle-alert", size=16, color="danger")
                 ly.text(st.error, color="danger", grow=True, size="sm")
                 ly.button("Cerrar", on_click=lambda: st.error.set(""), bg="transparent", color="danger",
+                          h=28, px=10, size="sm")
+            with ly.row(gap=10, px=16, py=10, align="center", bg="warning/12", border_b="1 warning/40",
+                        visible=lambda: bool(st.notice()), style=ly.collapse, transition=150):
+                ly.icon("info", size=16, color="warning")
+                ly.text(st.notice, color="warning", grow=True, size="sm")
+                ly.button("Cerrar", on_click=lambda: st.notice.set(""), bg="transparent", color="warning",
                           h=28, px=10, size="sm")
             with ly.switch(st.view, keep_alive=True, grow=True, min_h=0, visible=st.ready):
                 ly.case("commits", commits_view)

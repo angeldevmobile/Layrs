@@ -350,7 +350,7 @@ impl Ui {
 
     fn cycle_focus(&mut self, back: bool) {
         let mut order = Vec::new();
-        self.collect_focusable(ROOT, &mut order);
+        self.collect_focusable(self.modal().unwrap_or(ROOT), &mut order);
         if order.is_empty() {
             return;
         }
@@ -364,7 +364,7 @@ impl Ui {
         self.focus(Some(order[next]));
     }
 
-    fn collect_focusable(&self, id: NodeId, out: &mut Vec<NodeId>) {
+    pub(crate) fn collect_focusable(&self, id: NodeId, out: &mut Vec<NodeId>) {
         let Some(node) = self.node(id) else { return };
         if node.style.hidden {
             return;
@@ -453,6 +453,12 @@ impl Ui {
         self.set_keyboard_mode(true);
         if key == Key::Tab {
             self.cycle_focus(mods.shift);
+            return true;
+        }
+        if key == Key::Escape
+            && let Some(layer) = self.modal()
+        {
+            self.events.push(Event::Dismiss(layer));
             return true;
         }
         let Some(id) = self.focus.node else { return false };

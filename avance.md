@@ -227,13 +227,20 @@ Diferencias del README que no son de la 0.3 (quedan para más adelante):
 - Sin mensaje, git guarda «WIP on rama: hash asunto»; se muestra «Sin mensaje · sobre «asunto»» en vez de confundir el asunto del commit con un mensaje.
 - Cada acción limpia el aviso de error anterior.
 - Verificado en ventana real sobre un repositorio de prueba: guardar con y sin mensaje, aplicar, `pop` con conflicto (sale el error de git y el stash se queda), `pop` normal y borrar.
-- Carencia del framework anotada: no hay diálogos ni capas por encima (posición absoluta, overlays), por eso la confirmación va en línea.
+
+## `ly.dialog` y stash más seguro (24-12-2026)
+
+- `ly.dialog(open, on_close=None, backdrop=..., **estilos)`: diálogo modal sobre una capa nueva (`Kind::Layer`) que cuelga siempre de la raíz y cubre la ventana. Tab se queda dentro, Esc o un clic en el fondo emiten `dismiss` (por defecto pone `open` en `False`), lo de abajo no recibe hover ni clics, y al cerrar el foco vuelve adonde estaba. Si se destruye la vista que lo creó, el diálogo se va con ella. Detalles en `docs/arquitectura.md`.
+- App git: borrar un stash pide confirmación en un `ly.dialog` (el foco empieza en «Cancelar»).
+- Aplicar un stash conserva lo preparado (`--index`). Si el índice actual choca, se aplica sin `--index` y un aviso lo explica.
+- Verificado en ventana real: Tab dentro del diálogo, Esc devuelve el foco a «Borrar…», clic en el fondo cierra, «Borrar» borra, lo preparado vuelve preparado. La alternativa sin `--index` se probó con `repo.py` en un repositorio armado para que choque.
+- Tests: 1 en `layrs-core/tests` y 1 en Python.
 
 ## Dónde nos quedamos (24-12-2026)
 
-Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales y el stash en la app git.
+Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales, el stash en la app git y `ly.dialog`.
 
-Estado de los tests: 43 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 1 en `layrs-platform`, 1 en `layrs-text` y 44 en Python. Todos pasan.
+Estado de los tests: 44 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 1 en `layrs-platform`, 1 en `layrs-text` y 45 en Python. Todos pasan.
 
 ## Siguiente
 
