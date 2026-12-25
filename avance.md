@@ -323,7 +323,8 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - Un wheel por sistema (`abi3`, Python 3.10 o posterior): Windows x86-64, macOS Apple Silicon e Intel, Linux x86-64 y ARM64 (glibc 2.17). En Linux `fontconfig` se carga al ejecutar, sin empaquetarlo.
 - `.github/workflows/release.yml` compila los wheels y el código fuente (con `vendor/`), los instala en limpio y abre una ventana (`tests/native/smoke.py`) en 12 entornos: Windows 2022 y 2025, macOS ARM e Intel, Ubuntu 22.04 y 24.04 (x86 y ARM), Debian 12 (con y sin fuentes), Fedora y Arch; Python 3.10, 3.12 y 3.14 en los de GitHub. Todo pasa.
 - Corre al subir una rama `release-*`, a mano o con una etiqueta `v*`. **Una etiqueta `v*` publica en PyPI**; a mano, con la casilla `testpypi`, sube a TestPyPI. Se autentica con Trusted Publishing (entornos `pypi` y `testpypi`), sin tokens.
-- El editor pendiente de PyPI ya está creado. **Pendiente:** el de TestPyPI, el ensayo ahí y publicar la 0.1.0 (alfa). Una versión subida no se puede reutilizar.
+- `README.md` está en inglés (es la página de PyPI) y `README.es.md` en español. Las cifras completas están en `docs/metricas.md`. Las imágenes de `docs/images/` son capturas reales de las cuatro apps de `examples/showcase/`.
+- Los editores pendientes de PyPI y TestPyPI ya están creados. **Pendiente:** terminar el ensayo en TestPyPI y publicar la 0.1.0 (alfa). Antes de publicar, quitar de los dos README el aviso de que todavía no está en PyPI. Una versión subida no se puede reutilizar.
 
 ## Dónde nos quedamos (25-12-2026)
 
