@@ -6,7 +6,8 @@ use layrs_core::{Kind, Node, NodeId, ROOT, Rect, Ui, Visual};
 use vello::kurbo::{Affine, Arc, Cap, Circle, Join, Rect as KRect, RoundedRect, RoundedRectRadii, Shape, Stroke};
 
 mod canvas;
-pub use canvas::{Canvas, CpuCanvas};
+mod damage;
+pub use canvas::{Canvas, CpuRenderer};
 pub use vello;
 pub use vello_cpu;
 
@@ -15,10 +16,14 @@ pub fn peniko_color(c: Color) -> vello::peniko::Color {
 }
 
 pub fn paint(ui: &Ui, scene: &mut impl Canvas, scale: f64) {
-    let now = Instant::now();
+    let view = ui.node(ROOT).map(|n| n.rect).unwrap_or_default();
+    paint_region(ui, scene, Affine::scale(scale), view, Instant::now());
+}
+
+pub(crate) fn paint_region(ui: &Ui, scene: &mut impl Canvas, base: Affine, cull: Rect, now: Instant) {
     let caret = ui.caret_visible(now);
     let view = ui.node(ROOT).map(|n| n.rect).unwrap_or_default();
-    paint_node(ui, ROOT, scene, Affine::scale(scale), Frame { caret, view, now });
+    paint_node(ui, ROOT, scene, base, Frame { caret, view, cull: intersect(view, cull), now });
 }
 
 fn rounded(rect: Rect, radius: [f32; 4], inset: f64) -> RoundedRect {
@@ -32,16 +37,17 @@ fn rounded(rect: Rect, radius: [f32; 4], inset: f64) -> RoundedRect {
 struct Frame {
     caret: bool,
     view: Rect,
+    cull: Rect,
     now: Instant,
 }
 
-fn intersect(a: Rect, b: Rect) -> Rect {
+pub(crate) fn intersect(a: Rect, b: Rect) -> Rect {
     let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));
     let (x1, y1) = ((a.x + a.w).min(b.x + b.w), (a.y + a.h).min(b.y + b.h));
     Rect { x: x0, y: y0, w: (x1 - x0).max(0.0), h: (y1 - y0).max(0.0) }
 }
 
-fn ink_bounds(node: &Node) -> Rect {
+pub(crate) fn ink_bounds(node: &Node) -> Rect {
     let mut r = node.rect;
     if let Some(layout) = &node.text_layout {
         r.w = r.w.max(node.content.x - r.x + layout.width());
@@ -55,7 +61,7 @@ fn ink_bounds(node: &Node) -> Rect {
 
 const OVERHANG: f32 = 64.0;
 
-fn outside(node: &Node, view: Rect) -> bool {
+pub(crate) fn outside(node: &Node, view: Rect) -> bool {
     if node.style.scale != 1.0 || node.transition.is_some() {
         return false;
     }
@@ -70,20 +76,13 @@ fn outside(node: &Node, view: Rect) -> bool {
 fn paint_node(ui: &Ui, id: NodeId, scene: &mut impl Canvas, parent: Affine, frame: Frame) {
     let Some(node) = ui.node(id) else { return };
     let s = &node.style;
-    if !node.painted() || node.rect.w <= 0.0 && node.rect.h <= 0.0 || outside(node, frame.view) {
+    if !node.painted() || node.rect.w <= 0.0 && node.rect.h <= 0.0 || outside(node, frame.cull) {
         return;
     }
     let caret = frame.caret;
     let v = node.visual(frame.now);
     let rect = node.rect;
-    let mut t = parent;
-    if v.translate != [0.0, 0.0] {
-        t *= Affine::translate((v.translate[0] as f64, v.translate[1] as f64));
-    }
-    if v.scale != 1.0 {
-        let (cx, cy) = ((rect.x + rect.w / 2.0) as f64, (rect.y + rect.h / 2.0) as f64);
-        t = t * Affine::translate((cx, cy)) * Affine::scale(v.scale as f64) * Affine::translate((-cx, -cy));
-    }
+    let t = node_transform(node, &v, parent);
     let shape = rounded(rect, v.radius, 0.0);
     let faded = v.opacity < 1.0;
     if faded {
@@ -106,11 +105,15 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut impl Canvas, parent: Affine, fram
     }
     paint_borders(scene, t, rect, v.radius, &v.borders);
 
-    let clip = s.clip || node.scroller.is_some() || node.resizing();
+    let clip = clips(node);
     if clip {
         scene.push_clip(t, &shape);
     }
-    let child_frame = Frame { view: if clip { intersect(frame.view, rect) } else { frame.view }, ..frame };
+    let child_frame = if clip {
+        Frame { view: intersect(frame.view, rect), cull: intersect(frame.cull, rect), ..frame }
+    } else {
+        frame
+    };
     if node.kind == Kind::Icon {
         paint_icon(node, &v, scene, t);
     } else if node.kind == Kind::Spinner {
@@ -164,6 +167,23 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut impl Canvas, parent: Affine, fram
     }
 }
 
+pub(crate) fn node_transform(node: &Node, v: &Visual, parent: Affine) -> Affine {
+    let rect = node.rect;
+    let mut t = parent;
+    if v.translate != [0.0, 0.0] {
+        t *= Affine::translate((v.translate[0] as f64, v.translate[1] as f64));
+    }
+    if v.scale != 1.0 {
+        let (cx, cy) = ((rect.x + rect.w / 2.0) as f64, (rect.y + rect.h / 2.0) as f64);
+        t = t * Affine::translate((cx, cy)) * Affine::scale(v.scale as f64) * Affine::translate((-cx, -cy));
+    }
+    t
+}
+
+pub(crate) fn clips(node: &Node) -> bool {
+    node.style.clip || node.scroller.is_some() || node.resizing()
+}
+
 fn paint_icon(node: &Node, v: &Visual, scene: &mut impl Canvas, t: Affine) {
     let Some(icon) = node.text.as_deref().and_then(layrs_icons::get) else { return };
     let c = node.content;
@@ -207,19 +227,23 @@ fn paint_spinner(node: &Node, v: &Visual, scene: &mut impl Canvas, t: Affine, no
 
 fn paint_scrollbars(ui: &Ui, id: NodeId, node: &Node, scene: &mut impl Canvas, t: Affine) {
     let bar = node.style.scrollbar;
-    let active = ui.dragging_scrollbar() == Some(id);
-    let hovered = ui.hovered().contains(&id);
-    let alpha = match (active, hovered, bar.show) {
-        (true, _, _) => 0.8,
-        (_, true, _) => 0.5,
-        (_, _, ScrollbarShow::Always) => 0.35,
-        _ => return,
-    };
+    let Some(alpha) = scrollbar_alpha(ui, id, node) else { return };
     let color = bar.color.with_alpha(alpha);
     for axis in 0..2 {
         if let Some((_, thumb)) = layrs_core::scrollbar(node, axis, ui.theme().scrollbar.min_thumb) {
             scene.fill(t, peniko_color(color), &rounded(thumb, [bar.size / 2.0; 4], 0.0));
         }
+    }
+}
+
+pub(crate) fn scrollbar_alpha(ui: &Ui, id: NodeId, node: &Node) -> Option<f32> {
+    let active = ui.dragging_scrollbar() == Some(id);
+    let hovered = ui.hovered().contains(&id);
+    match (active, hovered, node.style.scrollbar.show) {
+        (true, _, _) => Some(0.8),
+        (_, true, _) => Some(0.5),
+        (_, _, ScrollbarShow::Always) => Some(0.35),
+        _ => None,
     }
 }
 

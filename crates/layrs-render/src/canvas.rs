@@ -1,9 +1,15 @@
 use vello::kurbo::{Affine, BezPath, Rect, Shape, Stroke};
 use vello::peniko::{Color, Fill, FontData, Mix};
 use vello::{Glyph, NormalizedCoord, Scene};
-use vello_cpu::{Pixmap, RenderContext, RenderMode, RenderSettings, Resources};
+use std::time::Instant;
+
+use layrs_core::Ui;
+use vello_cpu::{PixmapMut, RasterizerSettings, RenderContext, RenderMode, RenderSettings, Resources, TargetInit};
+
+use crate::damage::Damage;
 
 const TOLERANCE: f64 = 0.1;
+const FULL_REPAINT: f64 = 0.25;
 
 pub trait Canvas {
     fn fill(&mut self, t: Affine, color: Color, shape: &impl Shape);
@@ -68,47 +74,94 @@ impl Canvas for Scene {
     }
 }
 
-pub struct CpuCanvas {
-    ctx: RenderContext,
-    resources: Resources,
-    pixmap: Pixmap,
+struct CpuCanvas<'a> {
+    ctx: &'a mut RenderContext,
+    resources: &'a mut Resources,
 }
 
-impl CpuCanvas {
+pub struct CpuRenderer {
+    full: RenderContext,
+    resources: Resources,
+    damage: Damage,
+    size: (u16, u16),
+}
+
+impl CpuRenderer {
     pub fn new(width: u16, height: u16) -> Self {
+        let (width, height) = (width.max(1), height.max(1));
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).saturating_sub(1).min(4) as u16;
         let settings = RenderSettings { num_threads: threads, ..Default::default() };
-        CpuCanvas {
-            ctx: RenderContext::new_with(width.max(1), height.max(1), settings),
+        CpuRenderer {
+            full: RenderContext::new_with(width, height, settings),
             resources: Resources::new(),
-            pixmap: Pixmap::new(width.max(1), height.max(1)),
+            damage: Damage::default(),
+            size: (width, height),
         }
     }
 
     pub fn size(&self) -> (u16, u16) {
-        (self.ctx.width(), self.ctx.height())
+        self.size
     }
 
-    pub fn begin(&mut self, base: Color) {
-        self.ctx.reset();
-        self.ctx.set_transform(Affine::IDENTITY);
-        self.ctx.set_paint(base);
-        self.ctx.fill_rect(&Rect::new(0.0, 0.0, self.ctx.width() as f64, self.ctx.height() as f64));
+    pub fn render(&mut self, ui: &Ui, scale: f64, base: Color, pixels: &mut [u32], fresh: bool, now: Instant) -> Vec<Rect> {
+        let (width, height) = self.size;
+        let window = Rect::new(0.0, 0.0, width as f64, height as f64);
+        let changed = self.damage.update(ui, scale, now);
+        let area: f64 = changed.iter().map(Rect::area).sum();
+        let rects = if fresh || area > FULL_REPAINT * window.area() { vec![window] } else { changed };
+        let bytes: &mut [u8] = bytemuck::cast_slice_mut(pixels);
+        for r in &rects {
+            let (w, h) = (r.width() as u16, r.height() as u16);
+            let mut small;
+            let ctx = if (w, h) == self.size {
+                &mut self.full
+            } else {
+                small = RenderContext::new_with(w, h, RenderSettings { num_threads: 0, ..Default::default() });
+                &mut small
+            };
+            ctx.reset();
+            ctx.set_paint(base);
+            ctx.fill_rect(&Rect::new(0.0, 0.0, w as f64, h as f64));
+            let shift = Affine::translate((-r.x0, -r.y0)) * Affine::scale(scale);
+            let k = 1.0 / scale as f32;
+            let cull = layrs_core::Rect {
+                x: r.x0 as f32 * k - 1.0,
+                y: r.y0 as f32 * k - 1.0,
+                w: r.width() as f32 * k + 2.0,
+                h: r.height() as f32 * k + 2.0,
+            };
+            crate::paint_region(ui, &mut CpuCanvas { ctx, resources: &mut self.resources }, shift, cull, now);
+            ctx.flush();
+            let target = PixmapMut::new(width, height, &mut *bytes).expect("buffer del tamaño de la ventana");
+            let settings = RasterizerSettings {
+                render_mode: RenderMode::OptimizeSpeed,
+                target_init: TargetInit::SrcOver,
+                offset: (r.x0 as i32, r.y0 as i32),
+                ..Default::default()
+            };
+            ctx.render_with(target, &mut self.resources, settings);
+            to_bgra(bytes, width as usize, r);
+        }
+        rects
     }
+}
 
-    pub fn finish(&mut self) -> &Pixmap {
-        self.ctx.flush();
-        let settings = vello_cpu::RasterizerSettings { render_mode: RenderMode::OptimizeSpeed, ..Default::default() };
-        self.ctx.render_with(&mut self.pixmap, &mut self.resources, settings);
-        &self.pixmap
+fn to_bgra(bytes: &mut [u8], width: usize, r: &Rect) {
+    let (x0, x1) = (r.x0 as usize, r.x1 as usize);
+    for y in r.y0 as usize..r.y1 as usize {
+        for px in bytes[(y * width + x0) * 4..(y * width + x1) * 4].as_chunks_mut::<4>().0 {
+            px.swap(0, 2);
+        }
     }
+}
 
+impl CpuCanvas<'_> {
     fn path(shape: &impl Shape) -> vello::kurbo::BezPath {
         shape.to_path(TOLERANCE)
     }
 }
 
-impl Canvas for CpuCanvas {
+impl Canvas for CpuCanvas<'_> {
     fn fill(&mut self, t: Affine, color: Color, shape: &impl Shape) {
         self.ctx.set_transform(t);
         self.ctx.set_paint(color);
@@ -157,7 +210,7 @@ impl Canvas for CpuCanvas {
         self.ctx.set_paint(color);
         let _ = self
             .ctx
-            .glyph_run(&mut self.resources, font)
+            .glyph_run(self.resources, font)
             .font_size(size)
             .normalized_coords(bytemuck::cast_slice(coords))
             .fill_glyphs(glyphs.map(|(id, x, y)| vello_cpu::Glyph { id, x, y }));

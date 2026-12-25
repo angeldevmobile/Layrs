@@ -1,11 +1,11 @@
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use layrs_core::{Clipboard, Command, CursorShape, Event, Key, Mods, ROOT, Ui};
 use layrs_render::vello::util::{RenderContext, RenderSurface};
 use layrs_render::vello::wgpu::{self, CurrentSurfaceTexture};
-use layrs_render::CpuCanvas;
+use layrs_render::CpuRenderer;
 use layrs_render::vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
@@ -99,7 +99,9 @@ struct GpuGfx {
 
 struct CpuGfx {
     surface: softbuffer::Surface<Arc<Window>, Arc<Window>>,
-    canvas: CpuCanvas,
+    renderer: CpuRenderer,
+    frame: Duration,
+    next: Instant,
 }
 
 fn gpu_backend(window: &Arc<Window>, width: u32, height: u32) -> Result<Backend, String> {
@@ -117,7 +119,13 @@ fn cpu_backend(window: &Arc<Window>, width: u32, height: u32) -> Result<Backend,
     let mut surface =
         softbuffer::Surface::new(&context, window.clone()).map_err(|e| format!("no se pudo crear la superficie: {e}"))?;
     resize_buffer(&mut surface, width, height);
-    Ok(Backend::Cpu(Box::new(CpuGfx { surface, canvas: CpuCanvas::new(width as u16, height as u16) })))
+    let hz = window.current_monitor().and_then(|m| m.refresh_rate_millihertz()).filter(|&hz| hz >= 24_000).unwrap_or(60_000);
+    Ok(Backend::Cpu(Box::new(CpuGfx {
+        surface,
+        renderer: CpuRenderer::new(width as u16, height as u16),
+        frame: Duration::from_nanos(1_000_000_000_000 / hz as u64),
+        next: Instant::now(),
+    })))
 }
 
 fn resize_buffer(surface: &mut softbuffer::Surface<Arc<Window>, Arc<Window>>, width: u32, height: u32) {
@@ -349,19 +357,30 @@ impl App<'_> {
                 handle.queue.present(frame);
             }
             Backend::Cpu(c) => {
-                c.canvas.begin(layrs_render::peniko_color(base));
-                layrs_render::paint(&self.ui, &mut c.canvas, scale);
-                let pixmap = c.canvas.finish();
                 let Ok(mut buffer) = c.surface.buffer_mut() else { return };
-                for (dst, px) in buffer.iter_mut().zip(pixmap.data()) {
-                    *dst = (px.r as u32) << 16 | (px.g as u32) << 8 | px.b as u32;
-                }
+                let now = Instant::now();
+                c.next = now + c.frame;
+                let fresh = buffer.age() == 0;
+                let rects = c.renderer.render(&self.ui, scale, layrs_render::peniko_color(base), &mut buffer, fresh, now);
                 if !gfx.shown {
                     gfx.window.set_visible(true);
                     gfx.shown = true;
                 }
-                gfx.window.pre_present_notify();
-                let _ = buffer.present();
+                let damage: Vec<softbuffer::Rect> = rects
+                    .iter()
+                    .filter_map(|r| {
+                        Some(softbuffer::Rect {
+                            x: r.x0 as u32,
+                            y: r.y0 as u32,
+                            width: std::num::NonZeroU32::new(r.width() as u32)?,
+                            height: std::num::NonZeroU32::new(r.height() as u32)?,
+                        })
+                    })
+                    .collect();
+                if !damage.is_empty() {
+                    gfx.window.pre_present_notify();
+                    let _ = buffer.present_with_damage(&damage);
+                }
             }
         }
         self.ui.mark_painted();
@@ -416,15 +435,17 @@ impl ApplicationHandler<()> for App<'_> {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let now = Instant::now();
+        let mut frame = None;
         if let Some(gfx) = &self.gfx
-            && self.ui.animating(Instant::now())
+            && self.ui.animating(now)
         {
-            gfx.window.request_redraw();
+            match &gfx.backend {
+                Backend::Cpu(c) if c.next > now => frame = Some(c.next),
+                _ => gfx.window.request_redraw(),
+            }
         }
-        let wake = match (self.ui.next_blink(Instant::now()), self.defer_until) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        };
+        let wake = [self.ui.next_blink(now), self.defer_until, frame].into_iter().flatten().min();
         event_loop.set_control_flow(wake.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
@@ -446,7 +467,7 @@ impl ApplicationHandler<()> for App<'_> {
                         Backend::Cpu(c) => {
                             let (w, h) = (size.width.min(u16::MAX as u32), size.height.min(u16::MAX as u32));
                             resize_buffer(&mut c.surface, w, h);
-                            c.canvas = CpuCanvas::new(w as u16, h as u16);
+                            c.renderer = CpuRenderer::new(w as u16, h as u16);
                         }
                     }
                 }

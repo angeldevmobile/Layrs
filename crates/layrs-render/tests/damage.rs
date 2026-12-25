@@ -1,0 +1,105 @@
+use std::time::{Duration, Instant};
+
+use layrs_core::style::{Decl, Value};
+use layrs_core::{Command, Kind, NodeId, ROOT, Ui, next_id};
+use layrs_render::{CpuRenderer, peniko_color};
+
+const W: u16 = 600;
+const H: u16 = 400;
+const SCALE: f64 = 1.25;
+
+fn decl(pairs: &[(&str, Value)]) -> Decl {
+    let entries: Vec<_> = pairs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
+    Decl::parse(&entries).unwrap()
+}
+
+fn create(ui: &mut Ui, parent: NodeId, kind: Kind, d: Decl, text: Option<&str>, clickable: bool) -> NodeId {
+    let id = next_id();
+    ui.apply(Command::Create { id, parent: Some(parent), index: None, kind, decl: d, text: text.map(Into::into), clickable });
+    id
+}
+
+struct Fixture {
+    ui: Ui,
+    retained: CpuRenderer,
+    pixels: Vec<u32>,
+    now: Instant,
+}
+
+impl Fixture {
+    fn frame(&mut self) -> Vec<layrs_render::vello::kurbo::Rect> {
+        self.ui.layout();
+        let base = peniko_color(self.ui.node(ROOT).unwrap().style.bg.with_alpha(1.0));
+        let fresh = self.pixels.is_empty();
+        if fresh {
+            self.pixels = vec![0; W as usize * H as usize];
+        }
+        self.now = Instant::now();
+        self.retained.render(&self.ui, SCALE, base, &mut self.pixels, fresh, self.now)
+    }
+
+    fn check(&mut self, what: &str) -> f64 {
+        let rects = self.frame();
+        let base = peniko_color(self.ui.node(ROOT).unwrap().style.bg.with_alpha(1.0));
+        let mut full = vec![0u32; W as usize * H as usize];
+        CpuRenderer::new(W, H).render(&self.ui, SCALE, base, &mut full, true, self.now);
+        let differ = self.pixels.iter().zip(&full).filter(|(a, b)| {
+            let d = |s: u32| ((**a >> s) & 0xff).abs_diff((**b >> s) & 0xff);
+            d(0).max(d(8)).max(d(16)) > 2
+        });
+        assert_eq!(differ.count(), 0, "{what}: el repintado parcial no coincide con el completo");
+        rects.iter().map(|r| r.area()).sum::<f64>() / (W as f64 * H as f64)
+    }
+}
+
+#[test]
+fn partial_repaints_match_full_repaints() {
+    let mut ui = Ui::new();
+    ui.resize(W as f32 / SCALE as f32, H as f32 / SCALE as f32);
+    let scroll = create(&mut ui, ROOT, Kind::Scroll, decl(&[("grow", true.into()), ("p", 12.0.into()), ("gap", 8.0.into())]), None, false);
+    let mut buttons = Vec::new();
+    let mut texts = Vec::new();
+    for i in 0..12 {
+        let row = create(&mut ui, scroll, Kind::Box, decl(&[
+            ("direction", "row".into()), ("gap", 8.0.into()), ("p", 8.0.into()), ("align", "center".into()),
+            ("bg", "surface".into()), ("radius", 8.0.into()), ("border", "1 subtle".into()), ("shadow", "md".into()),
+            ("shrink", 0.0.into()),
+        ]), None, false);
+        texts.push(create(&mut ui, row, Kind::Text, decl(&[("grow", true.into())]), Some(&format!("Fila {i}")), false));
+        buttons.push(create(&mut ui, row, Kind::Button, decl(&[
+            ("bg", "primary".into()), ("color", "on-primary".into()), ("radius", 6.0.into()),
+            ("hover", Value::Map(vec![("bg".into(), "danger".into())])),
+        ]), Some("Abrir"), true));
+    }
+    let input = create(&mut ui, ROOT, Kind::Input, decl(&[("m", 12.0.into())]), Some("hola"), true);
+    let mut f = Fixture { ui, retained: CpuRenderer::new(W, H), pixels: Vec::new(), now: Instant::now() };
+    assert_eq!(f.check("primer frame"), 1.0);
+    assert_eq!(f.check("sin cambios"), 0.0);
+
+    let b = f.ui.node(buttons[1]).unwrap().rect;
+    f.ui.pointer_moved(b.x + 4.0, b.y + 4.0);
+    let hover = f.check("hover");
+    assert!(hover > 0.0 && hover < 0.1, "el hover repinta un {:.1} %", hover * 100.0);
+    f.ui.pointer_moved(1.0, 1.0);
+    f.check("fin del hover");
+
+    f.ui.apply(Command::SetText { id: texts[2], text: "Un texto bastante más largo".into() });
+    f.check("texto nuevo");
+    f.ui.apply(Command::Remove { id: buttons[3] });
+    f.check("nodo quitado");
+    let r = f.ui.node(input).unwrap().rect;
+    f.ui.pointer_moved(r.x + r.w - 4.0, r.y + r.h / 2.0);
+    f.ui.pointer_down(false);
+    f.ui.pointer_up();
+    f.ui.pointer_moved(1.0, 1.0);
+    f.check("clic en el input");
+    std::thread::sleep(Duration::from_millis(400));
+    f.check("anillo de foco terminado");
+    std::thread::sleep(Duration::from_millis(530));
+    let caret = f.check("parpadeo del cursor");
+    assert!(caret > 0.0 && caret < 0.01, "el cursor repinta un {:.2} %", caret * 100.0);
+    f.ui.scroll_by(0.0, 40.0);
+    f.check("scroll");
+    f.ui.apply(Command::Theme(Value::Map(vec![("mode".into(), "light".into())])));
+    f.check("cambio de tema");
+}

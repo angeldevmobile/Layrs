@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use layrs_core::style::{Decl, Value};
 use layrs_core::{Command, Kind, NodeId, ROOT, Ui, next_id};
-use layrs_render::{CpuCanvas, peniko_color};
+use layrs_render::{CpuRenderer, peniko_color};
 
 fn decl(pairs: &[(&str, Value)]) -> Decl {
     let entries: Vec<_> = pairs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
@@ -42,34 +42,48 @@ fn median(mut v: Vec<Duration>) -> f64 {
 
 fn main() {
     let out = std::env::args().nth(1);
-    for (w, h, scale) in [(1180u32, 720u32, 1.25f64), (1920, 1080, 1.0), (2560, 1440, 1.5)] {
+    for (w, h, scale) in [(1180u32, 720u32, 1.25f64), (1920, 1080, 1.0), (2560, 1440, 1.5), (3840, 2160, 2.0)] {
         let mut ui = Ui::new();
         ui.resize(w as f32 / scale as f32, h as f32 / scale as f32);
         let first = build(&mut ui);
         ui.layout();
-        let mut canvas = CpuCanvas::new(w as u16, h as u16);
+        let mut renderer = CpuRenderer::new(w as u16, h as u16);
+        let mut pixels = vec![0u32; (w * h) as usize];
         let base = peniko_color(ui.node(ROOT).unwrap().style.bg.with_alpha(1.0));
-        let mut frame = |ui: &Ui| {
-            canvas.begin(base);
-            layrs_render::paint(ui, &mut canvas, scale);
-            canvas.finish();
-        };
-        frame(&ui);
-        let full: Vec<_> = (0..15).map(|_| { let t = Instant::now(); frame(&ui); t.elapsed() }).collect();
+        renderer.render(&ui, scale, base, &mut pixels, true, Instant::now());
+        let full: Vec<_> = (0..15)
+            .map(|_| {
+                let t = Instant::now();
+                renderer.render(&ui, scale, base, &mut pixels, true, Instant::now());
+                t.elapsed()
+            })
+            .collect();
         let target = ui.node(first).unwrap().rect;
         let mut inside = false;
-        let hover: Vec<_> = (0..15).map(|_| {
-            inside = !inside;
-            if inside { ui.pointer_moved(target.x + 4.0, target.y + 4.0) } else { ui.pointer_moved(1.0, 1.0) }
-            ui.layout();
-            let t = Instant::now(); frame(&ui); t.elapsed()
-        }).collect();
-        println!("{w}x{h} px: frame completo {:.1} ms, frame tras hover {:.1} ms", median(full), median(hover));
+        let mut area = 0.0;
+        let hover: Vec<_> = (0..31)
+            .map(|_| {
+                inside = !inside;
+                if inside { ui.pointer_moved(target.x + 4.0, target.y + 4.0) } else { ui.pointer_moved(1.0, 1.0) }
+                ui.layout();
+                let t = Instant::now();
+                let rects = renderer.render(&ui, scale, base, &mut pixels, false, Instant::now());
+                area = rects.iter().map(|r| r.area()).sum::<f64>() / (w * h) as f64;
+                t.elapsed()
+            })
+            .collect();
+        println!(
+            "{w}x{h} px: frame completo {:.1} ms, hover {:.2} ms (repinta un {:.1} % de la ventana)",
+            median(full),
+            median(hover),
+            area * 100.0
+        );
         if let (Some(dir), true) = (&out, w == 1180) {
-            canvas.begin(base);
-            layrs_render::paint(&ui, &mut canvas, scale);
-            let png = canvas.finish().clone().into_png().unwrap();
-            std::fs::write(format!("{dir}/cpu.png"), png).unwrap();
+            let mut pixmap = layrs_render::vello_cpu::Pixmap::new(w as u16, h as u16);
+            for (dst, px) in pixmap.data_as_u8_slice_mut().as_chunks_mut::<4>().0.iter_mut().zip(&pixels) {
+                dst.copy_from_slice(&[(px >> 16) as u8, (px >> 8) as u8, *px as u8, 255]);
+            }
+            std::fs::write(format!("{dir}/cpu.png"), pixmap.into_png().unwrap()).unwrap();
         }
     }
 }

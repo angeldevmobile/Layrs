@@ -279,13 +279,16 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - Medido: contador 19 MB y 0,71 s (GPU: 138 MB y 0,93 s); app git 41 MB y 0,75 s (GPU: 152 MB); lista de 1M 267 MB (GPU: 378). Frame en CPU con 3 hilos: 2,7 ms a 1180×720, 6,4 ms a 1920×1080, 8,4 ms a 2560×1440 (`cargo run --release -p layrs-render --example cpu`); app git maximizada 9-12 ms por frame.
 - Se ve igual que en GPU (comparado en `00_estilos` y la app git).
 - `ly.app(render="auto"|"cpu"|"gpu")`. `auto` (por defecto) mira la pantalla al abrir la ventana: hasta 2560×1440 (`CPU_MAX_PIXELS`) usa CPU, por encima GPU; si la GPU falla, CPU. No cambia al redimensionar (iniciar la GPU a mitad de camino costaría ~1 s y 100 MB). `LAYRS_RENDER` sigue forzando uno para pruebas.
-- Pendiente: repintar solo la zona que cambia, para que la CPU sirva también en 4K y con animaciones continuas (un spinner hoy repinta la ventana entera en cada frame).
+- Repintado parcial (`layrs-render/src/damage.rs`): huella por nodo, recuadros viejo y nuevo de lo que cambia, unión de recuadros cercanos, todo si pasa del 25 % o hay más de 6. Barra de scroll y cursor con entradas propias. Presentación con `present_with_damage`. Test `tests/damage.rs`: el parcial coincide píxel a píxel con el completo.
+- Los frames de animación en CPU van a la frecuencia del monitor (softbuffer no espera al vsync).
+- Medido: hover 0,8 / 1,4 / 2 / 5,2 ms en 1180×720 / 1080p / 1440p / 4K (frame completo 2,9 / 6,8 / 10,5 / 23 ms). Spinner en 1875×1125: 4,4 % de un núcleo (antes 139 %; GPU 17 %).
+- Pendiente: el scroll sigue repintando toda la zona desplazada; desplazar los píxeles ya dibujados permitiría subir el límite del modo automático a 4K.
 
 ## Dónde nos quedamos (24-12-2026)
 
 Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales, el stash en la app git, `ly.dialog`, pull/push, crear y borrar ramas, y las mejoras de rendimiento con las métricas del README.
 
-Estado de los tests: 47 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 2 en `layrs-platform`, 1 en `layrs-text` y 46 en Python. Todos pasan.
+Estado de los tests: 47 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 2 en `layrs-platform`, 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 46 en Python. Todos pasan.
 
 ## Siguiente
 
