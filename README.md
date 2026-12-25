@@ -51,7 +51,7 @@ Real windows, each one a single Python file. Click an image to see its code.
 </tr>
 <tr>
 <td width="50%"><a href="https://github.com/angeldevmobile/Layrs/blob/main/examples/showcase/chat.py"><img src="https://raw.githubusercontent.com/angeldevmobile/Layrs/main/docs/images/chat.png" alt="Chat: bubbles, contacts and async replies"></a><br><sub>Chat: bubbles, contacts and async replies</sub></td>
-<td width="50%"><a href="https://github.com/angeldevmobile/Layrs/blob/main/examples/showcase/dashboard.py"><img src="https://raw.githubusercontent.com/angeldevmobile/Layrs/main/docs/images/dashboard-dark.png" alt="Dashboard in dark mode, switched while it runs"></a><br><sub>Dashboard in dark mode, switched while it runs</sub></td>
+<td width="50%"><a href="https://github.com/angeldevmobile/Layrs/blob/main/examples/showcase/dashboard.py"><img src="https://raw.githubusercontent.com/angeldevmobile/Layrs/main/docs/images/dashboard-dark.png" alt="Dashboard in dark mode: 100,000 sample orders with search, dialogs and live updates"></a><br><sub>Dashboard in dark mode: 100,000 sample orders with search, dialogs and live updates</sub></td>
 </tr>
 </table>
 

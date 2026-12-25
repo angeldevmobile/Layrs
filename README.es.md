@@ -51,7 +51,7 @@ Ventanas reales, cada una en un solo archivo de Python. Pulsa una imagen para ve
 </tr>
 <tr>
 <td width="50%"><a href="https://github.com/angeldevmobile/Layrs/blob/main/examples/showcase/chat.py"><img src="https://raw.githubusercontent.com/angeldevmobile/Layrs/main/docs/images/chat.png" alt="Chat: burbujas, contactos y respuestas asíncronas"></a><br><sub>Chat: burbujas, contactos y respuestas asíncronas</sub></td>
-<td width="50%"><a href="https://github.com/angeldevmobile/Layrs/blob/main/examples/showcase/dashboard.py"><img src="https://raw.githubusercontent.com/angeldevmobile/Layrs/main/docs/images/dashboard-dark.png" alt="Dashboard en modo oscuro, cambiado sin reiniciar"></a><br><sub>Dashboard en modo oscuro, cambiado sin reiniciar</sub></td>
+<td width="50%"><a href="https://github.com/angeldevmobile/Layrs/blob/main/examples/showcase/dashboard.py"><img src="https://raw.githubusercontent.com/angeldevmobile/Layrs/main/docs/images/dashboard-dark.png" alt="Dashboard en modo oscuro: 100 000 pedidos ficticios con búsqueda, diálogos y datos en vivo"></a><br><sub>Dashboard en modo oscuro: 100 000 pedidos ficticios con búsqueda, diálogos y datos en vivo</sub></td>
 </tr>
 </table>
 
