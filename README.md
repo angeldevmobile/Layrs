@@ -412,7 +412,15 @@ layrs/
 pip install layrs
 ```
 
-Sin compilar nada: wheels precompilados para cada plataforma.
+Todavía no está en PyPI. Cuando se publique no hará falta compilar nada: un wheel por sistema, válido para Python 3.10 y posteriores.
+
+| Sistema | Wheel |
+|---|---|
+| Windows | x86-64 |
+| macOS | Apple Silicon e Intel |
+| Linux (glibc 2.17 o posterior) | x86-64 y ARM64 |
+
+En un Linux sin escritorio instalado hacen falta `fontconfig`, alguna fuente y las librerías de X11 (`libxkbcommon-x11`, `libXcursor`, `libXi`, `libXrandr`, `libX11-xcb`). Alpine (musl) no tiene wheel.
 
 ## Desarrollo
 
