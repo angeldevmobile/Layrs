@@ -90,10 +90,10 @@ impl List {
     fn serve(&mut self, ui: &mut Ui) {
         loop {
             ui.layout();
-            let range = ui.take_events().into_iter().filter_map(|e| match e {
+            let range = ui.take_events().into_iter().rev().find_map(|e| match e {
                 Event::ListRange(id, s, e, keep) if id == self.id => Some((s, e, keep)),
                 _ => None,
-            }).last();
+            });
             let Some((start, end, keep)) = range else { return };
             let stale: Vec<_> = self.rows.keys().copied().filter(|i| (*i < start || *i >= end) && Some(*i) != keep).collect();
             for i in stale {

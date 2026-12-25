@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,3 +11,7 @@ repository = "https://github.com/angeldevmobile/Layrs"
 
 [profile.dev.package."*"]
 opt-level = 2
+
+[patch.crates-io]
+vello = { path = "vendor/vello" }
+vello_encoding = { path = "vendor/vello_encoding" }

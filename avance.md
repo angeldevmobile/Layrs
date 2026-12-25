@@ -262,7 +262,9 @@ Diferencias del README que no son de la 0.3 (quedan para más adelante):
 - Arreglado: capas de estado y nodos en `Box` (4 KB por nodo), `insert_child_at_index`, y `bounds` por subárbol para saltarse ramas enteras al pintar. Crear 10 000 hijos de un padre pasó de 1,5 s a 33 ms; la escena de 10 000 nodos de 9,3 a 0,12 ms; el primer frame de la lista de 1M de ~42-200 a ~12 ms.
 - `crates/layrs-render/examples/bench.rs` y `benchmarks/python_bench.py` miden el motor y el lado Python. Las cifras están en el README, sección «Métricas».
 - Probado DX12 por defecto: menos memoria (325 MB frente a 550) pero el arranque sube a ~6 s. Se queda Vulkan.
-- Pendiente: el layout de 10 000 nodos (66-99 ms el primero, ~32 ms al cambiar el ancho) no cumple la meta de < 5 ms; la memoria en GPU integrada (~550 MB por ventana, casi todo driver y vello).
+- Memoria: de ~550 a ~140 MB por ventana. vello reservaba buffers fijos (~160 MB) y wgpu pedía memoria en bloques grandes (`MemoryHints::Performance`). Ahora `vendor/vello` y `vendor/vello_encoding` (aplicados con `[patch.crates-io]`) empiezan con `BufferLimits::SMALL`, leen el contador de la GPU tras cada frame y, si algo no cupo, agrandan y repiten el frame antes de mostrarlo. Ojo: ptcl lleva además 64 u32 fijos por tile de la ventana, que no pasan por el contador. `util.rs` pide `MemoryHints::MemoryUsage`. Ejemplos `mem` y `grow` en `layrs-platform`.
+- Si se actualiza vello hay que volver a aplicar estos cambios (buscar `BufferLimits` en `vendor/`).
+- Pendiente: el layout de 10 000 nodos (66-99 ms el primero, ~32 ms al cambiar el ancho) no cumple la meta de < 5 ms.
 
 ## Dónde nos quedamos (24-12-2026)
 

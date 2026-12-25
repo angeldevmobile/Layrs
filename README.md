@@ -247,16 +247,17 @@ Lista virtual (`ly.list`) con 1 000 000 de filas de texto: primer frame en 12 ms
 | Cambiar una señal que lee un texto | 0,002 ms |
 | `import layrs` | 121 ms |
 
-**Apps reales, con ventana.** Arranque: desde lanzar el proceso hasta que la ventana es visible. Memoria: memoria privada del proceso tres segundos después. Mediana de 7 arranques (5 en la app git).
+**Apps reales, con ventana.** Arranque: desde lanzar el proceso hasta que la ventana es visible. Memoria: memoria privada del proceso tres segundos después. Mediana de 5 arranques.
 
 | App | Arranque | Memoria |
 |---|---|---|
-| Contador (`examples/01_hola_mundo.py`) | 0,97 s | 550 MB |
-| App git sobre este repositorio (`examples/git/app.py`) | 1,14 s | 574 MB |
-| Lista de 1 000 000 de commits (`examples/04_lista.py`) | 1,97 s | 796 MB |
+| Contador (`examples/01_hola_mundo.py`) | 0,93 s | 138 MB |
+| App git sobre este repositorio (`examples/git/app.py`) | 1,08 s | 152 MB |
+| Lista de 1 000 000 de commits (`examples/04_lista.py`) | 1,91 s | 378 MB |
 
-- La lista incluye 211 MB y 0,9 s que tarda el propio ejemplo en crear el millón de tuplas de Python; lo que añade Layrs son unos 35 MB y 0,1 s.
-- `import layrs` sin ventana ocupa 15 MB. Casi toda la memoria restante es del driver de la GPU y los buffers de vello: en una gráfica integrada como esta, la memoria de la GPU se cuenta como memoria del proceso. Con `WGPU_BACKEND=dx12` baja a unos 325 MB, pero el arranque sube a unos 6 s porque los shaders tardan más en compilarse, así que por defecto se usa Vulkan.
+- La lista incluye 211 MB y 0,9 s que tarda el propio ejemplo en crear el millón de tuplas de Python.
+- `import layrs` sin ventana ocupa 15 MB, y Rust con la GPU lista y dibujando, unos 64 MB (`cargo run --release -p layrs-platform --example mem`). El resto es Python y el texto.
+- Al principio cada ventana ocupaba unos 550 MB: vello reservaba unos 160 MB de buffers fijos para cualquier escena, y wgpu pedía la memoria de la GPU en bloques grandes. Layrs usa una copia de vello (`vendor/`) que empieza con buffers pequeños y los agranda cuando la GPU avisa de que una escena no cabe; ese frame se repite antes de mostrarse, así que nunca se ve a medias. `cargo run --release -p layrs-platform --example grow` comprueba que el resultado es idéntico píxel a píxel al de los buffers grandes.
 
 **Tamaño del proyecto.** La extensión compilada (`_layrs.pyd`, con los iconos de Lucide incluidos) pesa 12,1 MB. El código son 5 281 líneas de Rust y 934 de Python, sin contar líneas vacías ni tests. Hay 66 tests en Rust y 45 en Python.
 
