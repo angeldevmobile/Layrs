@@ -477,7 +477,8 @@ def commits_view():
         with ly.column(w=420, shrink=0, border_r="1 subtle"):
             with ly.row(p=12, gap=8, align="center", border_b="1 subtle", shrink=0):
                 ly.input(bind=st.query, placeholder="Buscar mensaje, autor o hash…", grow=True, w="auto")
-                ly.text(lambda: f"{len(matching_commits())}", color="muted", size="sm", shrink=0)
+                ly.text(lambda: f"{len(matching_commits())}", color="muted", size="sm", shrink=0,
+                        alt=lambda: f"{len(matching_commits())} commits", live=True)
             with ly.row(gap=8, p=16, align="center", visible=st.loading):
                 ly.spinner(size=16)
                 ly.text("Leyendo el historial…", color="muted")
@@ -667,10 +668,12 @@ def sync_bar():
         ly.icon("git-branch", size=16, color="muted")
         ly.text(lambda: sync().branch if sync() and sync().branch else st.head(), weight="bold", truncate=True)
         ly.text(label, size="sm", color="muted", truncate=True, grow=True)
-        with ly.row(gap=4, align="center", visible=lambda: bool(sync() and sync().ahead)):
+        with ly.row(gap=4, align="center", visible=lambda: bool(sync() and sync().ahead),
+                    alt=lambda: f"{sync().ahead if sync() else 0} por enviar"):
             ly.icon("arrow-up", size=14, color="primary")
             ly.text(lambda: str(sync().ahead if sync() else 0), size="sm", color="primary")
-        with ly.row(gap=4, align="center", visible=lambda: bool(sync() and sync().behind)):
+        with ly.row(gap=4, align="center", visible=lambda: bool(sync() and sync().behind),
+                    alt=lambda: f"{sync().behind if sync() else 0} por traer"):
             ly.icon("arrow-down", size=14, color="warning")
             ly.text(lambda: str(sync().behind if sync() else 0), size="sm", color="warning")
         ly.spinner(size=16, visible=lambda: bool(busy()))

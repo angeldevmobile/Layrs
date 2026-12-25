@@ -20,7 +20,7 @@ pub use layrs_text as text;
 pub use edit::{Clipboard, CursorShape, Key, Mods, line_height, text_offset};
 pub use anim::{Leaving, Visual};
 pub use scroll::scrollbar;
-pub use tree::{Command, Edit, Event, Kind, Node, NodeId, ROOT, Rect, Scroller, next_id};
+pub use tree::{Access, Command, Edit, Event, Kind, Live, Node, NodeId, ROOT, Rect, Scroller, next_id};
 
 pub struct Ui {
     nodes: Vec<Option<Box<Node>>>,
@@ -232,6 +232,8 @@ impl Ui {
                     node.arrows = on;
                 }
             }
+            Command::SetAlt { id, text } => self.set_access(id, |a| a.alt = text),
+            Command::SetLive { id, live } => self.set_access(id, |a| a.live = live),
             Command::SetFocusable { id, focusable } => {
                 if let Some(node) = self.node_mut(id) {
                     node.focusable = focusable;
@@ -299,6 +301,7 @@ impl Ui {
             leaving: None,
             resize: None,
             layout_node,
+            access: None,
         }));
         self.rebuild_text(id);
         if let Some(parent) = parent.and_then(|p| self.node_mut(p)) {

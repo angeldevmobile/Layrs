@@ -291,13 +291,15 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - Roles: ventana, etiquetas, botones (nombre = textos de dentro o nombre del icono), campos (placeholder como nombre, contraseña enmascarada), scroll, lista con «elemento N de M» en listas virtuales, grupos con elemento activo como lista seleccionable (`ly.nav`, `selected=`), spinner ocupado, diálogo modal con su título.
 - Solo se construye si hay un lector activo y tras frames con cambios. Crear el adaptador: 3–5 ms; memoria igual (contador 18 MB, app git 36 MB).
 - Probado con UI Automation (PowerShell) en el contador y la app git: pulsar, escribir y filtrar, navegar entre vistas, diálogo. 3 tests en `layrs-platform`.
-- Pendiente: una prop para dar nombre accesible a mano (botones solo con icono usan el nombre del icono, en inglés); probar con Narrador y NVDA de verdad; texto seleccionable para lectores (posición del cursor dentro de un input); anunciar cambios en vivo (por ejemplo, «4 resultados»).
+- `alt=` (nombre a mano, acepta signals) y `live=True`/`"assertive"` en cualquier widget; la app git los usa en el contador de commits («44 commits», se anuncia al filtrar) y en «N por enviar/traer».
+- Cursor y selección dentro de los campos: `TextRun` con posiciones por carácter; probado con el TextPattern de UI Automation (texto, cursor en la posición 10, seleccionar «la » desde el lector, rectángulo del texto).
+- Pendiente: probar con un lector de verdad (Narrador o NVDA) escuchando cómo suena.
 
 ## Dónde nos quedamos (24-12-2026)
 
 Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales, el stash en la app git, `ly.dialog`, pull/push, crear y borrar ramas, y las mejoras de rendimiento con las métricas del README.
 
-Estado de los tests: 47 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 5 en `layrs-platform`, 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 46 en Python. Todos pasan.
+Estado de los tests: 47 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 7 en `layrs-platform`, 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 47 en Python. Todos pasan.
 
 ## Siguiente
 

@@ -1,5 +1,11 @@
-use accesskit::{Action, ActionData, ActionRequest, Node as Access, NodeId as Id, Rect as Bounds, Role, TreeId, TreeInfo, TreeUpdate};
-use layrs_core::{Kind, Node, NodeId, ROOT, Rect, Ui};
+use accesskit::{
+    Action, ActionData, ActionRequest, Live as AccessLive, Node as Access, NodeId as Id, Rect as Bounds, Role, TextPosition,
+    TextDirection, TextSelection, TreeId, TreeInfo, TreeUpdate,
+};
+use layrs_core::text::parley::{Affinity, Cursor};
+use layrs_core::{Kind, Live, Node, NodeId, ROOT, Rect, Ui};
+
+const RUN: NodeId = 1 << 60;
 
 pub(crate) fn tree(ui: &Ui, title: &str, scale: f64) -> TreeUpdate {
     let mut b = Builder { ui, scale, nodes: Vec::new(), row: None };
@@ -15,9 +21,9 @@ pub(crate) fn tree(ui: &Ui, title: &str, scale: f64) -> TreeUpdate {
 }
 
 pub(crate) fn act(ui: &mut Ui, request: ActionRequest) {
-    let id = request.target_node.0;
-    let value = match request.data {
-        Some(ActionData::Value(v)) => Some(v),
+    let id = request.target_node.0 & !RUN;
+    let value = match &request.data {
+        Some(ActionData::Value(v)) => Some(v.clone()),
         _ => None,
     };
     match request.action {
@@ -36,6 +42,13 @@ pub(crate) fn act(ui: &mut Ui, request: ActionRequest) {
                 ui.focus_from_keyboard(id);
                 ui.insert_text(&v);
             }
+        }
+        Action::SetTextSelection => {
+            let (Some(ActionData::SetTextSelection(sel)), Some(node)) = (&request.data, ui.node(id)) else { return };
+            let text = shown(node);
+            let byte = |p: TextPosition| text.char_indices().nth(p.character_index).map_or(text.len(), |(b, _)| b);
+            let (anchor, focus) = (byte(sel.anchor), byte(sel.focus));
+            ui.select_text(id, anchor, focus);
         }
         Action::ScrollIntoView => ui.reveal(id),
         Action::ScrollUp | Action::ScrollDown | Action::ScrollLeft | Action::ScrollRight => {
@@ -92,6 +105,9 @@ impl Builder<'_> {
         let interactive = node.kind == Kind::Button || node.clickable && node.kind != Kind::Layer;
         let mut a = Access::new(role);
         let mut children = Vec::new();
+        if node.kind == Kind::Input {
+            self.text_run(id, node, &mut a, &mut children);
+        }
         for child in &node.children {
             self.visit(*child, labelled || interactive, &mut children);
         }
@@ -99,22 +115,17 @@ impl Builder<'_> {
         let (r, s) = (node.rect, self.scale);
         a.set_bounds(Bounds::new(r.x as f64 * s, r.y as f64 * s, (r.x + r.w) as f64 * s, (r.y + r.h) as f64 * s));
         match node.kind {
-            Kind::Text => a.set_value(node.text.clone().unwrap_or_default()),
+            Kind::Text => a.set_value(alt(node).map_or_else(|| node.text.clone().unwrap_or_default(), str::to_string)),
             Kind::Input => {
-                let edit = node.edit.as_deref();
-                let text = node.text.as_deref().unwrap_or("");
-                let shown = match edit.and_then(|e| e.mask) {
-                    Some(mask) => text.chars().map(|_| mask).collect(),
-                    None => text.to_string(),
-                };
-                a.set_value(shown);
-                if let Some(p) = edit.and_then(|e| e.placeholder.as_deref()) {
+                a.set_value(shown(node));
+                if let Some(p) = node.edit.as_deref().and_then(|e| e.placeholder.as_deref()) {
                     a.set_placeholder(p);
                     a.set_label(p);
                 }
                 if !node.state.disabled {
                     a.add_action(Action::SetValue);
                     a.add_action(Action::ReplaceSelectedText);
+                    a.add_action(Action::SetTextSelection);
                 }
             }
             Kind::Spinner => a.set_busy(),
@@ -126,11 +137,19 @@ impl Builder<'_> {
             }
             _ => {}
         }
-        if interactive {
+        if interactive || role == Role::Group {
             let label = label(ui, id);
             if !label.is_empty() {
                 a.set_label(label);
             }
+        }
+        if let Some(alt) = alt(node).filter(|_| node.kind != Kind::Text) {
+            a.set_label(alt);
+        }
+        match node.access.as_ref().map_or(Live::Off, |a| a.live) {
+            Live::Off => {}
+            Live::Polite => a.set_live(AccessLive::Polite),
+            Live::Assertive => a.set_live(AccessLive::Assertive),
         }
         if interactive && node.clickable && !node.state.disabled {
             a.add_action(Action::Click);
@@ -176,7 +195,8 @@ impl Builder<'_> {
             return Some(Role::Window);
         }
         Some(match node.kind {
-            Kind::Text if node.text.as_deref().is_some_and(|t| !t.trim().is_empty()) => Role::Label,
+            Kind::Text if alt(node).is_some() || node.text.as_deref().is_some_and(|t| !t.trim().is_empty()) => Role::Label,
+            Kind::Icon if alt(node).is_some() => Role::Image,
             Kind::Button => Role::Button,
             Kind::Input if node.edit.as_ref().is_some_and(|e| e.mask.is_some()) => Role::PasswordInput,
             Kind::Input => Role::TextInput,
@@ -187,8 +207,61 @@ impl Builder<'_> {
             Kind::Box if row || node.clickable && node.parent.is_some_and(|p| choosing(self.ui, p)) => Role::ListItem,
             Kind::Box if node.clickable => Role::Button,
             Kind::Box if choosing(self.ui, id) => Role::List,
+            Kind::Box | Kind::Layer if alt(node).is_some() || node.access.as_ref().is_some_and(|a| a.live != Live::Off) => Role::Group,
             _ => return None,
         })
+    }
+
+    fn text_run(&mut self, id: NodeId, node: &Node, input: &mut Access, children: &mut Vec<Id>) {
+        let (Some(layout), Some(edit)) = (node.text_layout.as_ref(), node.edit.as_deref()) else { return };
+        let text = shown(node);
+        let s = self.scale;
+        let x_at = |byte: usize| Cursor::from_byte_index(layout, byte, Affinity::Downstream).geometry(layout, 0.0).x0 as f32;
+        let mut lengths = Vec::new();
+        let mut positions = Vec::new();
+        let mut widths = Vec::new();
+        let mut starts = Vec::new();
+        let mut previous = ' ';
+        for (i, (byte, c)) in text.char_indices().enumerate() {
+            let (x0, x1) = (x_at(byte), x_at(byte + c.len_utf8()));
+            lengths.push(c.len_utf8() as u8);
+            positions.push(x0 * s as f32);
+            widths.push((x1 - x0).max(0.0) * s as f32);
+            if previous.is_whitespace() && !c.is_whitespace() && i <= u8::MAX as usize {
+                starts.push(i as u8);
+            }
+            previous = c;
+        }
+        let (ox, oy) = layrs_core::text_offset(node);
+        let height = layrs_core::line_height(node);
+        let width = layout.width().max(1.0);
+        let mut run = Access::new(Role::TextRun);
+        run.set_bounds(Bounds::new(ox as f64 * s, oy as f64 * s, (ox + width) as f64 * s, (oy + height) as f64 * s));
+        run.set_value(text.clone());
+        run.set_text_direction(TextDirection::LeftToRight);
+        run.set_character_lengths(lengths);
+        run.set_character_positions(positions);
+        run.set_character_widths(widths);
+        run.set_word_starts(starts);
+        let position = |byte: usize| TextPosition { node: Id(id | RUN), character_index: text[..byte.min(text.len())].chars().count() };
+        input.set_text_selection(TextSelection {
+            anchor: position(edit.selection.anchor().index()),
+            focus: position(edit.selection.focus().index()),
+        });
+        self.nodes.push((Id(id | RUN), run));
+        children.push(Id(id | RUN));
+    }
+}
+
+fn alt(node: &Node) -> Option<&str> {
+    node.access.as_ref().and_then(|a| a.alt.as_deref())
+}
+
+fn shown(node: &Node) -> String {
+    let text = node.text.as_deref().unwrap_or("");
+    match node.edit.as_deref().and_then(|e| e.mask) {
+        Some(mask) => text.chars().map(|_| mask).collect(),
+        None => text.replace('\t', " "),
     }
 }
 
@@ -233,6 +306,10 @@ fn label(ui: &Ui, id: NodeId) -> String {
 fn collect(ui: &Ui, id: NodeId, top: bool, parts: &mut Vec<String>) {
     let Some(node) = ui.node(id) else { return };
     if !node.painted() || !top && (node.clickable || matches!(node.kind, Kind::Button | Kind::Input)) {
+        return;
+    }
+    if !top && let Some(alt) = alt(node) {
+        parts.push(alt.to_string());
         return;
     }
     if matches!(node.kind, Kind::Text | Kind::Button)
@@ -353,6 +430,62 @@ mod tests {
         let r = get(&update, row);
         assert_eq!((r.role(), r.label()), (Role::ListItem, Some("Fila 3")));
         assert_eq!((r.position_in_set(), r.size_of_set()), (Some(4), Some(50)));
+    }
+
+    #[test]
+    fn alt_names_things_and_live_regions_are_marked() {
+        let mut ui = Ui::new();
+        ui.resize(800.0, 600.0);
+        let close = create(&mut ui, ROOT, Kind::Box, None, true);
+        create(&mut ui, close, Kind::Icon, Some("x"), false);
+        ui.apply(Command::SetAlt { id: close, text: Some("Cerrar".into()) });
+        let done = create(&mut ui, ROOT, Kind::Icon, Some("check"), false);
+        ui.apply(Command::SetAlt { id: done, text: Some("Hecho".into()) });
+        let star = create(&mut ui, ROOT, Kind::Box, None, true);
+        let star_icon = create(&mut ui, star, Kind::Icon, Some("star"), false);
+        ui.apply(Command::SetAlt { id: star_icon, text: Some("Favorito".into()) });
+        let count = create(&mut ui, ROOT, Kind::Text, Some("4"), false);
+        ui.apply(Command::SetAlt { id: count, text: Some("4 resultados".into()) });
+        ui.apply(Command::SetLive { id: count, live: Live::Polite });
+        let decorative = create(&mut ui, ROOT, Kind::Icon, Some("sparkles"), false);
+        ui.layout();
+        let update = tree(&ui, "Prueba", 1.0);
+
+        assert_eq!(get(&update, close).label(), Some("Cerrar"));
+        let d = get(&update, done);
+        assert_eq!((d.role(), d.label()), (Role::Image, Some("Hecho")));
+        assert_eq!(get(&update, star).label(), Some("Favorito"));
+        let c = get(&update, count);
+        assert_eq!((c.value(), c.live()), (Some("4 resultados"), Some(AccessLive::Polite)));
+        assert!(!has(&update, decorative), "un icono sin alt es decorativo");
+        ui.apply(Command::SetAlt { id: close, text: None });
+        ui.layout();
+        assert_eq!(tree(&ui, "Prueba", 1.0).nodes.iter().find(|(n, _)| n.0 == close).unwrap().1.label(), Some("x"));
+    }
+
+    #[test]
+    fn inputs_expose_their_text_and_caret() {
+        let mut ui = Ui::new();
+        ui.resize(800.0, 600.0);
+        let input = create(&mut ui, ROOT, Kind::Input, Some("hola mundo"), true);
+        ui.layout();
+        let request = |data| ActionRequest { action: Action::SetTextSelection, target_tree: TreeId::ROOT, target_node: Id(input | RUN), data };
+        let at = |i| TextPosition { node: Id(input | RUN), character_index: i };
+        act(&mut ui, request(Some(ActionData::SetTextSelection(TextSelection { anchor: at(5), focus: at(10) }))));
+        ui.layout();
+        let update = tree(&ui, "Prueba", 1.0);
+        let i = get(&update, input);
+        assert_eq!(i.children(), &[Id(input | RUN)]);
+        let sel = i.text_selection().unwrap();
+        assert_eq!((sel.anchor.character_index, sel.focus.character_index), (5, 10));
+        assert_eq!(ui.focused(), Some(input));
+        let run = get(&update, input | RUN);
+        assert_eq!((run.role(), run.value()), (Role::TextRun, Some("hola mundo")));
+        assert_eq!(run.character_lengths().len(), 10);
+        assert_eq!(run.word_starts(), &[0, 5]);
+        assert_eq!(run.text_direction(), Some(TextDirection::LeftToRight));
+        let positions = run.character_positions().unwrap();
+        assert!(positions.windows(2).all(|w| w[1] > w[0]), "las posiciones crecen: {positions:?}");
     }
 
     #[test]

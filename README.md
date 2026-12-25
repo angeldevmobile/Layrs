@@ -127,6 +127,19 @@ ly.theme(
 
 ---
 
+## Accesibilidad
+
+Los lectores de pantalla leen la interfaz sin escribir nada extra: el texto de un botón es su nombre, el placeholder nombra un campo y las filas de una lista dicen su posición. Para lo que no tiene texto, o para avisar de un cambio, hay dos props que acepta cualquier widget:
+
+```python
+ly.button("", on_click=cerrar, alt="Cerrar")           # un botón con solo un icono
+ly.icon("check", alt="Guardado")                       # sin alt, un icono es decorativo
+ly.text(lambda: str(len(resultados())),                # se anuncia cada vez que cambia
+        alt=lambda: f"{len(resultados())} resultados", live=True)
+```
+
+`alt` (texto o signal) reemplaza el nombre que el lector diría. `live=True` (o `"assertive"` para interrumpir) anuncia el elemento cuando su texto cambia.
+
 ## Ejemplo completo: app tipo git
 
 Sidebar que colapsa a iconos en pantallas chicas, vistas que se crean una sola vez, lista virtualizada y carga asíncrona.

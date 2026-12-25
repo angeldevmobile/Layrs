@@ -355,6 +355,26 @@ def test_focusable_accepts_values_and_signals():
     _layrs.flush()
 
 
+def test_alt_and_live_reach_rust(monkeypatch):
+    from layrs import widgets
+
+    alts, lives = [], []
+    monkeypatch.setattr(widgets._layrs, "set_alt", lambda node_id, text=None: alts.append((node_id, text)))
+    monkeypatch.setattr(widgets._layrs, "set_live", lambda node_id, live: lives.append((node_id, live)))
+    close = ly.button("", alt="Cerrar")
+    count = ly.state(3)
+    shown = ly.text(lambda: str(count()), alt=lambda: f"{count()} resultados", live=True)
+    urgent = ly.text("Error", live="assertive")
+    plain = ly.icon("x")
+    count.set(4)
+    assert alts == [(close.id, "Cerrar"), (shown.id, "3 resultados"), (shown.id, "4 resultados")]
+    assert lives == [(shown.id, "polite"), (urgent.id, "assertive")]
+    assert all(node_id != plain.id for node_id, _ in alts)
+    with pytest.raises(ValueError, match="live"):
+        ly.text("x", live="loud")
+    _layrs.flush()
+
+
 def test_buttons_are_clickable_even_without_on_click(monkeypatch):
     from layrs import widgets
 

@@ -75,6 +75,21 @@ pub struct Node {
     pub leaving: Option<crate::anim::Leaving>,
     pub(crate) resize: Option<crate::resize::Resize>,
     pub(crate) layout_node: taffy::NodeId,
+    pub access: Option<Box<Access>>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Live {
+    #[default]
+    Off,
+    Polite,
+    Assertive,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Access {
+    pub alt: Option<String>,
+    pub live: Live,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -165,6 +180,8 @@ pub enum Command {
     SetActive { id: NodeId, active: bool },
     SetArrows { id: NodeId, on: bool },
     SetFocusable { id: NodeId, focusable: bool },
+    SetAlt { id: NodeId, text: Option<String> },
+    SetLive { id: NodeId, live: Live },
     SetPlaceholder { id: NodeId, text: Option<String> },
     SetMask { id: NodeId, mask: Option<char> },
     SetSystemTimings { caret_blink: Option<f32>, double_click: Option<f32> },

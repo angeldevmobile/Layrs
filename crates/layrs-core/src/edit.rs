@@ -254,7 +254,7 @@ impl Ui {
         (x - ox, (y - oy).clamp(0.0, (h - 1.0).max(0.0)))
     }
 
-    fn select_with(&mut self, id: NodeId, f: impl FnOnce(&Selection, &TextLayout) -> Selection) {
+    pub(crate) fn select_with(&mut self, id: NodeId, f: impl FnOnce(&Selection, &TextLayout) -> Selection) {
         let Some(node) = self.node_mut(id) else { return };
         if let (Some(edit), Some(layout)) = (node.edit.as_mut(), node.text_layout.as_ref()) {
             edit.selection = f(&edit.selection, layout);

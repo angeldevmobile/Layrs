@@ -95,7 +95,8 @@ SELECTED = {"active": {"bg": "primary/15"}}
 
 
 def _create(kind, *, node_id=None, text=None, effects=None, events=None, content=None, style=None,
-            on_click=None, on_focus=None, on_blur=None, disabled=None, focusable=None, selected=None, index=None, cls=None, **props):
+            on_click=None, on_focus=None, on_blur=None, disabled=None, focusable=None, selected=None, alt=None, live=None,
+            index=None, cls=None, **props):
     node_id = node_id or _layrs.new_id()
     effects = effects if effects is not None else []
     base = as_dicts(style)
@@ -125,12 +126,32 @@ def _create(kind, *, node_id=None, text=None, effects=None, events=None, content
     if focusable is not None:
         if not _bind(focusable, lambda v: _layrs.set_focusable(node_id, bool(v)), effects):
             _layrs.set_focusable(node_id, False)
+    if alt is not None:
+        first = _bind(alt, lambda v: _layrs.set_alt(node_id, _alt(v)), effects)
+        if _alt(first) is not None:
+            _layrs.set_alt(node_id, _alt(first))
+    if live is not None:
+        _layrs.set_live(node_id, _live(live))
     own = {"click": _handler("on_click", on_click), "focus": _handler("on_focus", on_focus),
            "blur": _handler("on_blur", on_blur)}
     events = {k: v for k, v in {**(events or {}), **{k: v for k, v in own.items() if v}}.items() if v}
     if events:
         handlers[node_id] = events
     return (cls or Node)(node_id, effects)
+
+
+def _alt(value):
+    return None if value is None or value == "" else str(value)
+
+
+def _live(value):
+    if value is True:
+        return "polite"
+    if value is False or value is None:
+        return "off"
+    if value in ("off", "polite", "assertive"):
+        return value
+    raise ValueError(f"live debe ser True, False, 'polite' o 'assertive', no {value!r}")
 
 
 def box(**props):

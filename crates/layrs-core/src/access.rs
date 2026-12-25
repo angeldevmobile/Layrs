@@ -1,4 +1,6 @@
-use crate::{Event, Kind, NodeId, Ui};
+use layrs_text::parley::{Affinity, Cursor, Selection};
+
+use crate::{Access, Event, Kind, NodeId, Ui};
 
 impl Ui {
     pub fn activate(&mut self, id: NodeId) -> bool {
@@ -32,6 +34,24 @@ impl Ui {
         let len = crate::edit::layout_text(node).len();
         let clean: String = value.chars().filter(|c| !c.is_control()).collect();
         self.replace(id, 0..len, &clean);
+    }
+
+    pub fn select_text(&mut self, id: NodeId, anchor: usize, focus: usize) {
+        if self.node(id).is_none_or(|n| n.edit.is_none()) {
+            return;
+        }
+        self.focus_from_keyboard(id);
+        self.select_with(id, |_, l| {
+            Selection::new(Cursor::from_byte_index(l, anchor, Affinity::Downstream), Cursor::from_byte_index(l, focus, Affinity::Downstream))
+        });
+    }
+
+    pub(crate) fn set_access(&mut self, id: NodeId, f: impl FnOnce(&mut Access)) {
+        let Some(node) = self.node_mut(id) else { return };
+        let mut access = node.access.take().map_or_else(Access::default, |a| *a);
+        f(&mut access);
+        node.access = (access != Access::default()).then(|| Box::new(access));
+        self.paint_dirty = true;
     }
 
     pub fn reveal(&mut self, id: NodeId) {
