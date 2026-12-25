@@ -22,7 +22,7 @@ pub use scroll::scrollbar;
 pub use tree::{Command, Edit, Event, Kind, Node, NodeId, ROOT, Rect, Scroller, next_id};
 
 pub struct Ui {
-    nodes: Vec<Option<Node>>,
+    nodes: Vec<Option<Box<Node>>>,
     taffy: TaffyTree<NodeId>,
     text: TextEngine,
     theme: Theme,
@@ -98,11 +98,11 @@ impl Ui {
     }
 
     pub fn node(&self, id: NodeId) -> Option<&Node> {
-        self.nodes.get(id as usize)?.as_ref()
+        self.nodes.get(id as usize)?.as_deref()
     }
 
     fn node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
-        self.nodes.get_mut(id as usize)?.as_mut()
+        self.nodes.get_mut(id as usize)?.as_deref_mut()
     }
 
     pub fn needs_paint(&self) -> bool {
@@ -272,7 +272,7 @@ impl Ui {
         if self.nodes.len() <= slot {
             self.nodes.resize_with(slot + 1, || None);
         }
-        self.nodes[slot] = Some(Node {
+        self.nodes[slot] = Some(Box::new(Node {
             kind,
             parent,
             anchor: None,
@@ -286,6 +286,7 @@ impl Ui {
             style,
             rect: Rect::default(),
             content: Rect::default(),
+            bounds: Rect::default(),
             text_layout: None,
             truncated: None,
             edit: input.then(Default::default),
@@ -296,23 +297,18 @@ impl Ui {
             leaving: None,
             resize: None,
             layout_node,
-        });
+        }));
         self.rebuild_text(id);
         if let Some(parent) = parent.and_then(|p| self.node_mut(p)) {
             let at = index.unwrap_or(parent.children.len()).min(parent.children.len());
             parent.children.insert(at, id);
-            let (parent_layout, children) = (parent.layout_node, parent.children.clone());
             if parent.list.is_none() {
-                self.sync_children(parent_layout, &children);
+                let parent_layout = parent.layout_node;
+                self.taffy.insert_child_at_index(parent_layout, at, layout_node).expect("taffy child");
             }
         }
         self.layout_dirty = true;
         self.enter(id, Instant::now());
-    }
-
-    fn sync_children(&mut self, parent_layout: taffy::NodeId, children: &[NodeId]) {
-        let ids: Vec<_> = children.iter().filter_map(|c| self.node(*c)).map(|n| n.layout_node).collect();
-        self.taffy.set_children(parent_layout, &ids).expect("taffy children");
     }
 
     fn first_layer(&self) -> Option<usize> {
@@ -399,11 +395,11 @@ impl Ui {
         }
         let _ = self.taffy.remove(node.layout_node);
         if let Some(parent) = node.parent.and_then(|p| self.node_mut(p)) {
-            parent.children.retain(|c| *c != id);
-            let (parent_layout, children) = (parent.layout_node, parent.children.clone());
-            match parent.list.as_mut() {
-                Some(list) => list.forget(id),
-                None => self.sync_children(parent_layout, &children),
+            if let Some(at) = parent.children.iter().rposition(|c| *c == id) {
+                parent.children.remove(at);
+            }
+            if let Some(list) = parent.list.as_mut() {
+                list.forget(id);
             }
         }
         self.hovered.retain(|h| *h != id);
@@ -419,7 +415,7 @@ impl Ui {
     }
 
     fn rebuild_text(&mut self, id: NodeId) {
-        let Some(node) = self.nodes.get_mut(id as usize).and_then(Option::as_mut) else {
+        let Some(node) = self.nodes.get_mut(id as usize).and_then(Option::as_deref_mut) else {
             return;
         };
         let Some(text) = &node.text else { return };
@@ -599,7 +595,7 @@ impl Ui {
         let available = Size { width: AvailableSpace::Definite(width), height: AvailableSpace::Definite(height) };
         self.taffy
             .compute_layout_with_measure(root, available, |inputs, _, id, style| {
-                let node = id.and_then(|id| nodes.get_mut(*id as usize)).and_then(Option::as_mut);
+                let node = id.and_then(|id| nodes.get_mut(*id as usize)).and_then(Option::as_deref_mut);
                 compute_leaf_layout(inputs, style, |_, _| 0.0, |known, avail| match node {
                     Some(node) => measure_text(node, known, avail, input_width),
                     None => Size::ZERO,
@@ -643,12 +639,19 @@ impl Ui {
         }
         if is_list {
             self.place_list(id, &l);
+            self.node_mut(id).unwrap().bounds = rect;
             return;
         }
         let offset = self.measure_scroll(id, &l);
+        let mut bounds = rect;
+        let clips = self.node(id).is_some_and(|n| n.style.clip || n.scroller.is_some());
         for child in children {
             self.place(child, rect.x - offset[0], rect.y - offset[1]);
+            if !clips && let Some(c) = self.node(child).filter(|c| !c.style.hidden || c.leaving.is_some()) {
+                bounds = bounds.union(&c.bounds);
+            }
         }
+        self.node_mut(id).unwrap().bounds = bounds;
     }
 }
 

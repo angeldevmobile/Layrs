@@ -213,13 +213,52 @@ Más ejemplos en [`examples/`](examples/): estilos, formulario con validación, 
 
 ### Metas de rendimiento
 
-| Métrica | Meta |
+| Métrica | Meta | Medido hoy (ver [Métricas](#métricas)) |
+|---|---|---|
+| Frame (60 Hz / 120 Hz) | < 16 ms / < 8 ms | Escena de 10 000 nodos en 0,12 ms de CPU; falta medir el frame completo con la GPU |
+| Clic → pintado | < 16 ms | Sin medir |
+| Cambio de vista (`keep_alive`) | < 1 frame | Sin medir |
+| Layout de 10 000 nodos | < 5 ms | **No se cumple todavía:** 66–99 ms el primero y ~32 ms al cambiar el ancho de la ventana; 0,14 ms cuando solo cambia un estilo |
+| Scroll en lista de 1 000 000 filas | 60 fps constantes | 0,09 ms de CPU por paso de rueda (sin contar la GPU) |
+
+### Métricas
+
+Medidas el 24-12-2026 en un portátil con Intel Core i7-1165G7 (4 núcleos), gráfica integrada Intel Iris Xe, 24 GB de RAM, Windows 11 y Python 3.13, con todo compilado en modo release. Cada cifra es la mediana de varias repeticiones; donde varió entre ejecuciones se da el rango.
+
+**Motor, sin ventana** (`cargo run --release -p layrs-render --example bench`). Cada fila de prueba es una caja con borde, dos textos y un botón dentro de un scroll.
+
+| | 1 000 nodos | 10 000 nodos |
+|---|---|---|
+| Crear los nodos (incluye preparar el texto) | 17 ms | 120–170 ms |
+| Primer layout | 6–9 ms | 66–99 ms |
+| Layout al cambiar el ancho de la ventana | 2–3 ms | 32–36 ms |
+| Construir la escena de un frame | 0,06 ms | 0,12–0,16 ms |
+| Hover: restyle + layout + escena | 0,05 ms | 0,13–0,14 ms |
+
+Lista virtual (`ly.list`) con 1 000 000 de filas de texto: primer frame en 12 ms construyendo solo las 38 filas visibles; un paso de rueda cuesta 0,09 ms y saltar a otra zona de la lista 0,6–0,9 ms.
+
+**Lado de Python, sin ventana** (`python benchmarks/python_bench.py`). Mide construir el árbol en Python y codificar los comandos; aplicarlos en Rust es la fila «Crear los nodos» de arriba.
+
+| | Tiempo |
 |---|---|
-| Frame (60 Hz / 120 Hz) | < 16 ms / < 8 ms |
-| Clic → pintado | < 16 ms |
-| Cambio de vista (`keep_alive`) | < 1 frame |
-| Layout de 10 000 nodos | < 5 ms |
-| Scroll en lista de 1 000 000 filas | 60 fps constantes |
+| Crear un widget | 8–10 µs |
+| Cambiar una señal que leen 1 000 textos | 1,9–2,2 ms |
+| Cambiar 1 de 1 000 señales que lee un efecto | 0,29 ms |
+| Cambiar una señal que lee un texto | 0,002 ms |
+| `import layrs` | 121 ms |
+
+**Apps reales, con ventana.** Arranque: desde lanzar el proceso hasta que la ventana es visible. Memoria: memoria privada del proceso tres segundos después. Mediana de 7 arranques (5 en la app git).
+
+| App | Arranque | Memoria |
+|---|---|---|
+| Contador (`examples/01_hola_mundo.py`) | 0,97 s | 550 MB |
+| App git sobre este repositorio (`examples/git/app.py`) | 1,14 s | 574 MB |
+| Lista de 1 000 000 de commits (`examples/04_lista.py`) | 1,97 s | 796 MB |
+
+- La lista incluye 211 MB y 0,9 s que tarda el propio ejemplo en crear el millón de tuplas de Python; lo que añade Layrs son unos 35 MB y 0,1 s.
+- `import layrs` sin ventana ocupa 15 MB. Casi toda la memoria restante es del driver de la GPU y los buffers de vello: en una gráfica integrada como esta, la memoria de la GPU se cuenta como memoria del proceso. Con `WGPU_BACKEND=dx12` baja a unos 325 MB, pero el arranque sube a unos 6 s porque los shaders tardan más en compilarse, así que por defecto se usa Vulkan.
+
+**Tamaño del proyecto.** La extensión compilada (`_layrs.pyd`, con los iconos de Lucide incluidos) pesa 12,1 MB. El código son 5 281 líneas de Rust y 934 de Python, sin contar líneas vacías ni tests. Hay 66 tests en Rust y 45 en Python.
 
 ---
 

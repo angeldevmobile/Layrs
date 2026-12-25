@@ -70,14 +70,14 @@ props! {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Decl {
     pub base: Props,
-    pub hover: Option<Props>,
-    pub pressed: Option<Props>,
-    pub focus: Option<Props>,
-    pub focus_visible: Option<Props>,
-    pub disabled: Option<Props>,
-    pub active: Option<Props>,
-    pub enter: Option<Props>,
-    pub exit: Option<Props>,
+    pub hover: Option<Box<Props>>,
+    pub pressed: Option<Box<Props>>,
+    pub focus: Option<Box<Props>>,
+    pub focus_visible: Option<Box<Props>>,
+    pub disabled: Option<Box<Props>>,
+    pub active: Option<Box<Props>>,
+    pub enter: Option<Box<Props>>,
+    pub exit: Option<Box<Props>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -130,7 +130,7 @@ impl Decl {
             (&mut self.exit, &over.exit),
         ] {
             if let Some(theirs) = theirs {
-                mine.get_or_insert_with(Props::default).merge(theirs);
+                mine.get_or_insert_with(Box::default).merge(theirs);
             }
         }
     }
@@ -145,7 +145,7 @@ impl Decl {
         }
         let mut names = Vec::new();
         let layers = [&self.hover, &self.pressed, &self.focus, &self.focus_visible, &self.disabled, &self.active, &self.enter, &self.exit];
-        for props in std::iter::once(&self.base).chain(layers.into_iter().flatten()) {
+        for props in std::iter::once(&self.base).chain(layers.into_iter().flatten().map(|b| &**b)) {
             let colors = [&props.bg, &props.color, &props.placeholder_color, &props.selection_color, &props.caret_color, &props.scrollbar_color];
             let borders = [&props.border_t, &props.border_r, &props.border_b, &props.border_l, &props.ring];
             let refs = colors.into_iter().flat_map(all).chain(borders.into_iter().flat_map(all).map(|b| &b.color));

@@ -1142,3 +1142,18 @@ fn hover_follows_layout_changes_under_a_still_pointer() {
     ui.pointer_up();
     assert!(ui.take_events().contains(&Event::Click(button)));
 }
+
+#[test]
+fn bounds_cover_children_that_stick_out() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let parent = create(&mut ui, ROOT, Kind::Box, decl(&[("w", 100.0.into()), ("h", 50.0.into()), ("align", "start".into())]), None, false);
+    let child = create(&mut ui, parent, Kind::Box, decl(&[("w", 300.0.into()), ("h", 120.0.into()), ("shrink", 0.0.into())]), None, false);
+    let clipped = create(&mut ui, ROOT, Kind::Box, decl(&[("w", 100.0.into()), ("h", 50.0.into()), ("clip", true.into())]), None, false);
+    create(&mut ui, clipped, Kind::Box, decl(&[("w", 300.0.into()), ("h", 120.0.into()), ("shrink", 0.0.into())]), None, false);
+    ui.layout();
+    let (p, c) = (ui.node(parent).unwrap(), ui.node(child).unwrap());
+    assert_eq!((p.bounds.w, p.bounds.h), (c.rect.w, c.rect.h));
+    let k = ui.node(clipped).unwrap();
+    assert_eq!(k.bounds, k.rect, "clipped children do not widen the bounds");
+}

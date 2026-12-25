@@ -36,6 +36,15 @@ pub struct Rect {
 }
 
 impl Rect {
+    pub fn union(&self, other: &Rect) -> Rect {
+        if other.w <= 0.0 && other.h <= 0.0 {
+            return *self;
+        }
+        let (x0, y0) = (self.x.min(other.x), self.y.min(other.y));
+        let (x1, y1) = ((self.x + self.w).max(other.x + other.w), (self.y + self.h).max(other.y + other.h));
+        Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+    }
+
     pub fn contains(&self, x: f32, y: f32) -> bool {
         x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
     }
@@ -55,6 +64,7 @@ pub struct Node {
     pub style: Resolved,
     pub rect: Rect,
     pub content: Rect,
+    pub bounds: Rect,
     pub text_layout: Option<TextLayout>,
     pub truncated: Option<(f32, TextLayout)>,
     pub edit: Option<Box<Edit>>,

@@ -52,11 +52,17 @@ fn ink_bounds(node: &Node) -> Rect {
     Rect { x: r.x - reach, y: r.y - reach, w: r.w + 2.0 * reach, h: r.h + 2.0 * reach }
 }
 
+const OVERHANG: f32 = 64.0;
+
 fn outside(node: &Node, view: Rect) -> bool {
-    if node.style.scale != 1.0 || node.transition.is_some() || !node.children.is_empty() && !node.style.clip && node.scroller.is_none() {
+    if node.style.scale != 1.0 || node.transition.is_some() {
         return false;
     }
-    let r = ink_bounds(node);
+    let mut r = ink_bounds(node);
+    if !node.children.is_empty() {
+        let b = node.bounds;
+        r = r.union(&Rect { x: b.x - OVERHANG, y: b.y - OVERHANG, w: b.w + 2.0 * OVERHANG, h: b.h + 2.0 * OVERHANG });
+    }
     r.x > view.x + view.w || r.y > view.y + view.h || r.x + r.w < view.x || r.y + r.h < view.y
 }
 

@@ -1,4 +1,4 @@
-use layrs_style::{ColorRef, Decl, Props, Responsive, Value};
+use layrs_style::{ColorRef, Decl, Responsive, Value};
 
 use crate::tree::Kind;
 
@@ -47,7 +47,7 @@ pub fn with_defaults(kind: Kind, decl: &Decl) -> Decl {
     {
         for (layer, own, strength) in [(&mut full.hover, &decl.hover, 0.85), (&mut full.pressed, &decl.pressed, 0.7)] {
             if own.as_ref().is_none_or(|p| p.bg.is_none()) {
-                layer.get_or_insert_with(Props::default).bg = Some(fade(bg, strength));
+                layer.get_or_insert_with(Box::default).bg = Some(fade(bg, strength));
             }
         }
     }

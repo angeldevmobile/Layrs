@@ -20,7 +20,7 @@ El paquete de Python (`python/layrs/`) es delgado: construye el árbol con bloqu
 
 1. Python pasa una lista de dicts: primero los de `style=`, luego los argumentos directos.
 2. `layrs-py` convierte cada dict en `Value` y lo parsea con `Decl::parse`. Los errores (propiedad desconocida, color inválido…) se lanzan como `ValueError` en el momento de crear el nodo, no al pintar. Los nombres de colores del tema (`bg="brand"`) se revisan contra una copia del tema que `layrs-py` guarda en `KNOWN_THEME` y que acumula cada `ly.theme(...)`; un nombre desconocido da `color desconocido 'brnad' (¿quisiste decir 'brand'?)` con la lista de colores y cómo agregar uno. Por eso `ly.theme(colors=...)` debe llamarse antes de crear los nodos que usan esos colores.
-3. `Decl` guarda las propiedades base y una capa por estado (`hover`, `pressed`, `focus`, `disabled`, `active`). Cada propiedad puede ser `Responsive::One` o `Responsive::By` (valores por breakpoint).
+3. `Decl` guarda las propiedades base y una capa por estado (`hover`, `pressed`, `focus`, `disabled`, `active`). Cada capa es un `Option<Box<Props>>` que solo se reserva si se usa, y los nodos viven en `Vec<Option<Box<Node>>>`: así un nodo ocupa unos 4 KB en vez de 17 KB. Al insertar un hijo se usa `insert_child_at_index` de taffy en lugar de reescribir la lista de hijos, para que añadir miles de hijos a un mismo padre no sea cuadrático. Cada propiedad puede ser `Responsive::One` o `Responsive::By` (valores por breakpoint).
 4. Cada nodo combina sus defaults por tipo (`defaults.rs`, por ejemplo el botón) con el `Decl` del usuario.
 5. `Decl::effective(estado)` aplica las capas de estado activas y `Resolved::new` elige el valor del breakpoint actual, resuelve tokens del tema (modo claro u oscuro) y pasa `rem` a px.
 
@@ -61,7 +61,7 @@ Además, en el tema: `scrollbar={"min_thumb": 24}`, `scroll_step=48` (px por pas
 
 `ly.input(password=True)` usa `•` y `password="*"` usa otro carácter. `ly.app(reply_wait=32)` es el máximo de ms que la ventana espera a Python antes de pintar un scroll de lista.
 
-Siguen fijos, a propósito: el margen de 2 px entre la barra y el borde, el avance de página del 90 % y la tolerancia de 4 px del doble clic. Para descartar nodos fuera de la vista ya no se usa un margen fijo: se calcula lo que ocupa cada nodo (su caja, su texto y su sombra). Además, solo se descartan hojas y contenedores que recortan, porque los hijos de otros nodos pueden salirse de su caja.
+Siguen fijos, a propósito: el margen de 2 px entre la barra y el borde, el avance de página del 90 % y la tolerancia de 4 px del doble clic. Para descartar nodos fuera de la vista ya no se usa un margen fijo: se calcula lo que ocupa cada nodo (su caja, su texto y su sombra). Cada nodo guarda además en `bounds` la unión de su caja con los `bounds` de sus hijos (salvo si recorta, scroll o lista, porque entonces nada sale de su caja). El render se salta un subárbol entero cuando su `bounds`, ampliado 64 px para sombras y anillos, queda fuera de la vista; solo no se descarta si está escalado o en transición.
 
 ## Transiciones
 

@@ -108,7 +108,7 @@ impl Node {
 }
 
 impl Ui {
-    fn layer(&self, id: NodeId, layer: fn(&Decl) -> &Option<Props>) -> Option<(Visual, [Option<f32>; 2])> {
+    fn layer(&self, id: NodeId, layer: fn(&Decl) -> &Option<Box<Props>>) -> Option<(Visual, [Option<f32>; 2])> {
         let node = self.node(id)?;
         let mut props = self.effective(node);
         props.merge(layer(&node.decl).as_ref()?);

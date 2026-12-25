@@ -256,11 +256,19 @@ Diferencias del README que no son de la 0.3 (quedan para más adelante):
 - «Borrar…» en ramas locales (no la actual) con confirmación. Si tiene commits que no están en otra rama, un segundo diálogo lo explica y ofrece «Borrar igual» (`-D`).
 - Verificado en ventana real: validación, crear y cambiar con Enter, crear desde una remota, borrar con y sin commits propios.
 
+## Rendimiento y métricas
+
+- Medir destapó tres problemas: cada nodo ocupaba 17 KB (las capas de estado de `Decl` iban siempre reservadas), insertar hijos en un mismo padre era cuadrático (se reescribía la lista entera en taffy) y el render recorría todos los nodos aunque estuvieran fuera de la vista.
+- Arreglado: capas de estado y nodos en `Box` (4 KB por nodo), `insert_child_at_index`, y `bounds` por subárbol para saltarse ramas enteras al pintar. Crear 10 000 hijos de un padre pasó de 1,5 s a 33 ms; la escena de 10 000 nodos de 9,3 a 0,12 ms; el primer frame de la lista de 1M de ~42-200 a ~12 ms.
+- `crates/layrs-render/examples/bench.rs` y `benchmarks/python_bench.py` miden el motor y el lado Python. Las cifras están en el README, sección «Métricas».
+- Probado DX12 por defecto: menos memoria (325 MB frente a 550) pero el arranque sube a ~6 s. Se queda Vulkan.
+- Pendiente: el layout de 10 000 nodos (66-99 ms el primero, ~32 ms al cambiar el ancho) no cumple la meta de < 5 ms; la memoria en GPU integrada (~550 MB por ventana, casi todo driver y vello).
+
 ## Dónde nos quedamos (24-12-2026)
 
-Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales, el stash en la app git, `ly.dialog` y pull/push.
+Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales, el stash en la app git, `ly.dialog`, pull/push, crear y borrar ramas, y las mejoras de rendimiento con las métricas del README.
 
-Estado de los tests: 45 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 1 en `layrs-platform`, 1 en `layrs-text` y 45 en Python. Todos pasan.
+Estado de los tests: 46 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 1 en `layrs-platform`, 1 en `layrs-text` y 45 en Python. Todos pasan.
 
 ## Siguiente
 
