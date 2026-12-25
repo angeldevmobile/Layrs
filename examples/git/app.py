@@ -7,17 +7,19 @@ import layrs as ly
 from repo import FileStat, GitError, Repo
 
 POLL_SECONDS = 2.5
+FETCH_SECONDS = 180
 
 st = ly.state(
     view="commits", repo_name="", head="", ready=False, loading=True, error="",
     commits=[], query="", selected=None, detail=None, file=None,
     changes=[], change=None, message="", busy=False,
     branches=[], log_diff=[], log_title="", work_diff=[], work_title="",
-    stashes=[], stash=None, stash_files=[], stash_file=None, stash_diff=[], stash_title="", confirm_drop=False,
-    notice="",
+    stashes=[], stash=None, stash_files=[], stash_file=None, stash_diff=[], stash_title="",
+    notice="", sync=None, has_remote=False, remote_busy="", merging=False, ask=None,
 )
 stash_patch = {}
 repo = [None]
+last_tips = [None]
 
 
 def ago(ts):
@@ -48,9 +50,16 @@ async def refresh_log():
 
 async def refresh_status():
     r = repo[0]
-    head, changes, branches, stashes = await asyncio.gather(r.head(), r.status(), r.branches(), r.stashes())
-    if head != st.head.peek():
-        st.head = head
+    head, tips, changes, branches, stashes, sync, remotes, merging = await asyncio.gather(
+        r.head(), r.tips(), r.status(), r.branches(), r.stashes(), r.sync(), r.remotes(), r.merging())
+    st.sync = sync
+    st.has_remote = bool(remotes)
+    if merging and not st.merging.peek() and not st.message.peek():
+        st.message = r.merge_message()
+    st.merging = merging
+    st.head = head
+    if tips != last_tips[0]:
+        last_tips[0] = tips
         await refresh_log()
     st.changes = changes
     st.branches = branches
@@ -85,9 +94,93 @@ async def start():
     st.repo_name = repo[0].name
     st.ready = True
     await attempt(refresh_status())
+    asyncio.create_task(auto_fetch())
     while True:
         await asyncio.sleep(POLL_SECONDS)
         await attempt(refresh_status())
+
+
+async def auto_fetch():
+    while True:
+        if st.has_remote.peek() and not st.remote_busy.peek():
+            try:
+                await repo[0].fetch(quiet=True)
+                await refresh_status()
+            except GitError:
+                pass
+        await asyncio.sleep(FETCH_SECONDS)
+
+
+async def remote(kind, work):
+    if st.remote_busy.peek():
+        return
+    st.remote_busy = kind
+    st.error = ""
+    st.notice = ""
+    try:
+        await attempt(work)
+        await attempt(refresh_status())
+    finally:
+        st.remote_busy = ""
+
+
+def ask_merge():
+    sync = st.sync.peek()
+    ask(f"¿Unir {sync.branch} con {sync.upstream}?",
+        f"Tu rama tiene {sync.ahead} commit(s) que el remoto no tiene, y el remoto {sync.behind} que tú no "
+        "tienes. Unir crea un commit de unión con los dos lados.",
+        "Unir", lambda: remote("pull", repo[0].pull(merge=True)))
+
+
+def diverged():
+    sync = st.sync.peek()
+    return bool(sync and sync.ahead and sync.behind)
+
+
+async def pull_fast_forward():
+    try:
+        await repo[0].pull()
+    except GitError as e:
+        if "Not possible to fast-forward" not in e.output:
+            raise
+        await refresh_status()
+        if diverged():
+            ask_merge()
+        else:
+            raise
+
+
+def pull():
+    if diverged():
+        ask_merge()
+        return
+    return remote("pull", pull_fast_forward())
+
+
+async def push_and_check():
+    try:
+        await repo[0].push(st.sync.peek())
+    except GitError:
+        try:
+            await repo[0].fetch(quiet=True)
+        except GitError:
+            pass
+        raise
+
+
+def push():
+    return remote("push", push_and_check())
+
+
+def ask(title, body, action, run, cancel="Cancelar", danger=False):
+    st.ask = {"title": title, "body": body, "action": action, "run": run, "cancel": cancel, "danger": danger}
+
+
+async def answer():
+    question = st.ask.peek()
+    st.ask = None
+    if question is not None:
+        await question["run"]()
 
 
 async def select_commit(commit):
@@ -117,6 +210,14 @@ async def select_change(change):
     lines = await attempt(repo[0].diff(change))
     if lines is not None and st.change.peek() == change:
         show_diff("work", lines, change.path)
+
+
+def resolve(change):
+    if repo[0].has_markers(change.path):
+        ask("¿Marcar como resuelto?",
+            f"{change.path} todavía tiene marcas de conflicto. Si lo marcas así, las marcas quedarán en el commit.", "Marcar igual", lambda: toggle(change), cancel="Volver", danger=True)
+        return
+    return toggle(change)
 
 
 async def toggle(change):
@@ -171,7 +272,6 @@ def clear_stash():
     st.stash = None
     st.stash_files = []
     st.stash_file = None
-    st.confirm_drop = False
     show_diff("stash", [], "")
 
 
@@ -223,7 +323,6 @@ async def apply_stash(drop):
 
 async def drop_stash():
     stash = st.stash.peek()
-    st.confirm_drop = False
     if stash is None:
         return
     st.busy = True
@@ -331,14 +430,18 @@ def commits_view():
             diff_panel("log")
 
 
-CODE_COLORS = {"M": "warning", "A": "success", "?": "success", "D": "danger", "R": "primary", "U": "danger"}
+CODE_COLORS = {"!": "danger", "M": "warning", "A": "success", "?": "success", "D": "danger", "R": "primary", "U": "danger"}
 
 
 def change_items():
     changes = st.changes()
-    unstaged = [c for c in changes if not c.staged]
+    conflicts = [c for c in changes if c.code == "!"]
+    unstaged = [c for c in changes if not c.staged and c.code != "!"]
     staged = [c for c in changes if c.staged]
     items = []
+    if conflicts:
+        items.append(("Con conflictos", len(conflicts)))
+        items.extend(conflicts)
     if unstaged:
         items.append(("Sin preparar", len(unstaged)))
         items.extend(unstaged)
@@ -365,8 +468,12 @@ def change_row(item):
         ly.text("U" if code == "?" else code, mono=True, size="sm", weight="bold", color=CODE_COLORS.get(code, "muted"),
                 w=14, shrink=0)
         ly.text(item.path, size="sm", truncate=True, grow=True)
-        ly.button("−" if item.staged else "+", on_click=lambda: toggle(item), focusable=False,
-                  bg="subtle", color="text", h=24, w=28, px=0, size="sm")
+        if code == "!":
+            ly.button("Resuelto", on_click=lambda: resolve(item), focusable=False,
+                      bg="subtle", color="text", h=24, px=8, size="sm")
+        else:
+            ly.button("−" if item.staged else "+", on_click=lambda: toggle(item), focusable=False,
+                      bg="subtle", color="text", h=24, w=28, px=0, size="sm")
 
 
 def changes_view():
@@ -377,13 +484,14 @@ def changes_view():
             with ly.column(gap=8, p=12, border_t="1 subtle", shrink=0):
                 ly.input(bind=st.message, placeholder="Mensaje del commit", w="100%", on_submit=commit)
                 with ly.row(gap=8):
-                    ly.button(lambda: "Confirmando…" if st.busy() else
+                    ly.button(lambda: "Confirmando…" if st.busy() else "Confirmar la unión" if st.merging() else
                               f"Confirmar {sum(c.staged for c in st.changes())} archivo(s)",
                               on_click=commit, grow=True,
                               disabled=lambda: st.busy() or not st.message().strip()
-                              or not any(c.staged for c in st.changes()))
+                              or any(c.code == "!" for c in st.changes())
+                              or not (st.merging() or any(c.staged for c in st.changes())))
                     ly.button("Guardar en stash", on_click=stash_changes, bg="subtle", color="text", shrink=0,
-                              disabled=lambda: st.busy() or not st.changes())
+                              disabled=lambda: st.busy() or not st.changes() or st.merging())
         diff_panel("work")
 
 
@@ -416,7 +524,7 @@ def branch_row(item):
                 details.append(f"sigue a {item.upstream}" + (f" ({item.track})" if item.track else ""))
             ly.text(" · ".join(details), size="sm", color="muted", truncate=True)
         if not item.remote and not item.current:
-            ly.button("Cambiar", on_click=lambda: switch_branch(item.name), disabled=st.busy,
+            ly.button("Cambiar", on_click=lambda: switch_branch(item.name), disabled=lambda: st.busy() or st.merging(),
                       bg="subtle", color="text", h=30, px=12, size="sm")
 
 
@@ -447,18 +555,96 @@ def stash_header():
         ly.button("Aplicar y borrar", on_click=lambda: apply_stash(True), disabled=st.busy, **small)
         ly.button("Aplicar", on_click=lambda: apply_stash(False), disabled=st.busy, bg="subtle", color="text",
                   **small)
-        ly.button("Borrar…", on_click=lambda: st.confirm_drop.set(True), disabled=st.busy, bg="transparent",
-                  color="danger", **small)
+        ly.button("Borrar…", disabled=st.busy, bg="transparent", color="danger", **small,
+                  on_click=lambda: ask("¿Borrar este stash?",
+                                       f"«{stash_title(stash)}» se borrará y no se puede deshacer.",
+                                       "Borrar", drop_stash, danger=True))
 
 
-def confirm_drop_dialog():
-    with ly.dialog(st.confirm_drop, w=420):
-        ly.text("¿Borrar este stash?", size="lg", weight="bold")
-        ly.text(lambda: f"«{stash_title(st.stash())}» se borrará y no se puede deshacer." if st.stash() else "",
-                color="muted")
+def ask_dialog():
+    def field(key):
+        return lambda: st.ask()[key] if st.ask() else ""
+
+    with ly.dialog(lambda: st.ask() is not None, on_close=lambda: st.ask.set(None), w=440):
+        ly.text(field("title"), size="lg", weight="bold")
+        ly.text(field("body"), color="muted")
         with ly.row(gap=8, justify="end", pt=8):
-            ly.button("Cancelar", on_click=lambda: st.confirm_drop.set(False), bg="subtle", color="text")
-            ly.button("Borrar", on_click=drop_stash, bg="danger", disabled=st.busy)
+            ly.button(field("cancel"), on_click=lambda: st.ask.set(None), bg="subtle", color="text")
+            ly.button(field("action"), on_click=answer,
+                      bg=lambda: "danger" if st.ask() and st.ask()["danger"] else "primary")
+
+
+def sync_bar():
+    def sync():
+        return st.sync()
+
+    def label():
+        s = sync()
+        if s is None or not s.branch:
+            return "HEAD separado"
+        if not st.has_remote():
+            return "sin remoto"
+        if not s.upstream:
+            return "sin publicar"
+        return f"sigue a {s.upstream}"
+
+    def wants_push():
+        s = sync()
+        return bool(s and s.branch and st.has_remote() and not s.behind and (s.ahead or not s.upstream))
+
+    busy = st.remote_busy
+    with ly.row(gap=10, px=16, h=48, align="center", border_b="1 subtle", shrink=0):
+        ly.icon("git-branch", size=16, color="muted")
+        ly.text(lambda: sync().branch if sync() and sync().branch else st.head(), weight="bold", truncate=True)
+        ly.text(label, size="sm", color="muted", truncate=True, grow=True)
+        with ly.row(gap=4, align="center", visible=lambda: bool(sync() and sync().ahead)):
+            ly.icon("arrow-up", size=14, color="primary")
+            ly.text(lambda: str(sync().ahead if sync() else 0), size="sm", color="primary")
+        with ly.row(gap=4, align="center", visible=lambda: bool(sync() and sync().behind)):
+            ly.icon("arrow-down", size=14, color="warning")
+            ly.text(lambda: str(sync().behind if sync() else 0), size="sm", color="warning")
+        ly.spinner(size=16, visible=lambda: bool(busy()))
+        small = {"h": 30, "px": 12, "size": "sm"}
+        quiet = {"bg": "subtle", "color": "text"}
+        ly.button(lambda: "Obteniendo…" if busy() == "fetch" else "Obtener", **small, **quiet,
+                  disabled=lambda: bool(busy()) or not st.has_remote(),
+                  on_click=lambda: remote("fetch", repo[0].fetch()))
+        ly.button(lambda: "Trayendo…" if busy() == "pull" else "Traer", **small,
+                  bg=lambda: "primary" if sync() and sync().behind else "subtle",
+                  color=lambda: "on-primary" if sync() and sync().behind else "text",
+                  disabled=lambda: bool(busy()) or not (sync() and sync().upstream) or st.merging(),
+                  on_click=pull)
+        ly.button(lambda: "Enviando…" if busy() == "push" else
+                  ("Publicar rama" if sync() and not sync().upstream else "Enviar"), **small,
+                  bg=lambda: "primary" if wants_push() else "subtle",
+                  color=lambda: "on-primary" if wants_push() else "text",
+                  disabled=lambda: bool(busy()) or not st.has_remote() or not (sync() and sync().branch)
+                  or st.merging(),
+                  on_click=push)
+
+
+def merge_banner():
+    with ly.row(gap=10, px=16, py=10, align="center", bg="warning/12", border_b="1 warning/40",
+                visible=st.merging, style=ly.collapse, transition=150):
+        ly.icon("git-merge", size=16, color="warning")
+        ly.text("Hay una unión en curso. Resuelve los conflictos en tu editor, márcalos como resueltos y confirma.",
+                color="warning", grow=True, size="sm")
+        ly.button("Abandonar la unión", bg="transparent", color="warning", h=28, px=10, size="sm",
+                  on_click=lambda: ask("¿Abandonar la unión?",
+                                       "Los archivos vuelven a como estaban antes de traer. Lo que hayas resuelto "
+                                       "a mano se pierde.", "Abandonar la unión", abort_merge,
+                                       cancel="Seguir resolviendo", danger=True))
+
+
+async def abort_merge():
+    st.busy = True
+    st.error = ""
+    st.notice = ""
+    try:
+        await attempt(repo[0].abort_merge())
+        await attempt(refresh_status())
+    finally:
+        st.busy = False
 
 
 def stashes_view():
@@ -473,7 +659,6 @@ def stashes_view():
                     key=lambda s: s.path, h=lambda: min(200, 30 * len(st.stash_files()) + 8) if st.stash_files() else 0,
                     shrink=0, border_b="1 subtle")
             diff_panel("stash")
-    confirm_drop_dialog()
 
 
 def branches_view():
@@ -494,6 +679,8 @@ def main():
             ly.text(lambda: f"{len(st.changes())} cambio(s) sin confirmar" if st.changes() else "",
                     size="sm", color="warning", px=8, hide_below="md")
         with ly.column(grow=True, min_w=0):
+            sync_bar()
+            merge_banner()
             with ly.row(gap=10, px=16, py=10, align="center", bg="danger/12", border_b="1 danger/40",
                         visible=lambda: bool(st.error()), style=ly.collapse, transition=150):
                 ly.icon("triangle-alert", size=16, color="danger")
@@ -511,6 +698,7 @@ def main():
                 ly.case("changes", changes_view)
                 ly.case("branches", branches_view)
                 ly.case("stashes", stashes_view)
+    ask_dialog()
 
 
 ly.run()

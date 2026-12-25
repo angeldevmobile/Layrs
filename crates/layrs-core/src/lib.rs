@@ -359,9 +359,6 @@ impl Ui {
 
     fn reach_modal_focus(&mut self) {
         let Some(layer) = self.modal_focus.take() else { return };
-        if let Some((x, y)) = self.pointer {
-            self.update_hover(x, y);
-        }
         if self.modal() != Some(layer) || self.focused().is_some_and(|f| self.contains(layer, f)) {
             return;
         }
@@ -583,6 +580,11 @@ impl Ui {
         self.paint_dirty = true;
         self.reach_list_target();
         self.reach_modal_focus();
+        if let Some((x, y)) = self.pointer
+            && self.scroll_drag.is_none()
+        {
+            self.update_hover(x, y);
+        }
     }
 
     fn compute_layout(&mut self) {

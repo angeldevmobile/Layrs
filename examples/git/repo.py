@@ -1,12 +1,28 @@
 import asyncio
 import os
+import re
 from dataclasses import dataclass, field
 
 FS, RS = "\x1f", "\x1e"
+NETWORK_TIMEOUT = 120
+FRIENDLY = [
+    ("Not possible to fast-forward", "Tu rama y la remota se separaron: hay commits en las dos. Únelas para seguir."),
+    ("fetch first", "El remoto tiene commits que tú no tienes. Trae los cambios antes de enviar."),
+    ("non-fast-forward", "El remoto tiene commits que tú no tienes. Trae los cambios antes de enviar."),
+    ("Could not read from remote", "No se pudo conectar con el remoto. Revisa la conexión y los permisos."),
+    ("Authentication failed", "El remoto rechazó las credenciales."),
+    ("terminal prompts disabled", "El remoto pide usuario y contraseña; configura un gestor de credenciales."),
+    ("would be overwritten", "Tienes cambios locales en archivos que llegan del remoto. Confírmalos o guárdalos en "
+                             "stash antes de traer."),
+    ("Automatic merge failed", "La unión tiene conflictos. Resuélvelos en tu editor, márcalos como resueltos y "
+                               "confirma, o abandona la unión."),
+]
 
 
 class GitError(Exception):
-    pass
+    def __init__(self, message, output=""):
+        super().__init__(message)
+        self.output = output or message
 
 
 @dataclass(frozen=True)
@@ -56,6 +72,16 @@ class Stash:
 
 
 @dataclass(frozen=True)
+class Sync:
+    branch: str
+    remote: str = ""
+    upstream: str = ""
+    ahead: int = 0
+    behind: int = 0
+    gone: bool = False
+
+
+@dataclass(frozen=True)
 class Change:
     path: str
     code: str
@@ -75,8 +101,68 @@ class Repo:
     def name(self):
         return os.path.basename(self.root.rstrip("/\\"))
 
-    async def git(self, *args, check=True):
-        return await run(self.root, *args, check=check)
+    async def git(self, *args, check=True, timeout=None, quiet=False):
+        return await run(self.root, *args, check=check, timeout=timeout, quiet=quiet)
+
+    async def tips(self):
+        out = await self.git("for-each-ref", "--format=%(objectname)", "refs/heads", "refs/remotes", "refs/tags")
+        head = await self.git("rev-parse", "-q", "--verify", "HEAD", check=False)
+        return head.strip() + " " + " ".join(sorted(out.split()))
+
+    async def remotes(self):
+        return (await self.git("remote")).split()
+
+    async def sync(self):
+        branch = (await self.git("symbolic-ref", "--quiet", "--short", "HEAD", check=False)).strip()
+        if not branch:
+            return Sync("")
+        remote = (await self.git("config", f"branch.{branch}.remote", check=False)).strip()
+        upstream = (await self.git("rev-parse", "--abbrev-ref", f"{branch}@{{upstream}}", check=False)).strip()
+        if not remote:
+            return Sync(branch)
+        if not upstream:
+            return Sync(branch, remote, "", gone=True)
+        counts = await self.git("rev-list", "--left-right", "--count", f"HEAD...{upstream}")
+        ahead, behind = (int(n) for n in counts.split())
+        return Sync(branch, remote, upstream, ahead, behind)
+
+    async def merging(self):
+        out = await self.git("rev-parse", "-q", "--verify", "MERGE_HEAD", check=False)
+        return bool(out.strip())
+
+    async def fetch(self, quiet=False):
+        await remote_op(self.git("fetch", "--all", "--prune", timeout=NETWORK_TIMEOUT, quiet=quiet))
+
+    async def pull(self, merge=False):
+        mode = ["--no-rebase", "--no-edit"] if merge else ["--ff-only"]
+        await remote_op(self.git("pull", *mode, timeout=NETWORK_TIMEOUT))
+
+    async def push(self, sync):
+        if sync.upstream and not sync.gone:
+            target = sync.upstream.removeprefix(f"{sync.remote}/")
+            await remote_op(self.git("push", sync.remote, f"HEAD:refs/heads/{target}", timeout=NETWORK_TIMEOUT))
+            return
+        remote = sync.remote or (await self.remotes() or [""])[0]
+        if not remote:
+            raise GitError("Este repositorio no tiene ningún remoto.")
+        await remote_op(self.git("push", "-u", remote, sync.branch, timeout=NETWORK_TIMEOUT))
+
+    def merge_message(self):
+        try:
+            with open(os.path.join(self.root, ".git", "MERGE_MSG"), encoding="utf-8", errors="replace") as f:
+                return f.readline().strip()
+        except OSError:
+            return ""
+
+    def has_markers(self, path):
+        try:
+            with open(os.path.join(self.root, path), encoding="utf-8", errors="replace") as f:
+                return any(line.startswith(("<<<<<<< ", ">>>>>>> ")) for line in f)
+        except OSError:
+            return False
+
+    async def abort_merge(self):
+        await self.git("merge", "--abort")
 
     async def head(self):
         out = await self.git("symbolic-ref", "--quiet", "--short", "HEAD", check=False)
@@ -129,6 +215,9 @@ class Repo:
                 i += 1
             if x == "?":
                 result.append(Change(path, "?", False))
+                continue
+            if "U" in (x, y) or x == y == "D" or x == y == "A":
+                result.append(Change(path, "!", False))
                 continue
             if x not in " ?":
                 result.append(Change(path, x, True))
@@ -214,18 +303,40 @@ class Repo:
         raise GitError("ese stash ya no existe")
 
 
-async def run(cwd, *args, check=True):
+async def run(cwd, *args, check=True, timeout=None, quiet=False):
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
+    if quiet:
+        env.update({"GCM_INTERACTIVE": "never", "GIT_ASKPASS": "echo", "SSH_ASKPASS": "echo",
+                    "GIT_SSH_COMMAND": "ssh -o BatchMode=yes"})
     try:
         proc = await asyncio.create_subprocess_exec(
             "git", "-c", "core.quotepath=false", *args, cwd=cwd, env=env,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
     except FileNotFoundError as e:
         raise GitError("no se encontró el programa git") from e
-    out, err = await proc.communicate()
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(), timeout)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        raise GitError(f"git {args[0]} tardó más de {timeout} s y se canceló.") from None
+    except asyncio.CancelledError:
+        proc.kill()
+        raise
     if check and proc.returncode != 0:
-        raise GitError(err.decode("utf-8", "replace").strip() or f"git {args[0]} falló")
+        message = err.decode("utf-8", "replace").strip() or f"git {args[0]} falló"
+        raise GitError(message, message + "\n" + out.decode("utf-8", "replace"))
     return out.decode("utf-8", "replace")
+
+
+async def remote_op(work):
+    try:
+        return await work
+    except GitError as e:
+        for needle, text in FRIENDLY:
+            if needle in e.output:
+                raise GitError(text, e.output) from None
+        raise GitError(re.sub(r"\n\s*\n", "\n", str(e)).strip(), e.output) from None
 
 
 def _commit(text):

@@ -1124,3 +1124,21 @@ fn layers_cover_the_window_trap_focus_and_give_it_back() {
     ui.apply(Command::Remove { id: view });
     assert!(ui.node(layer).is_none(), "a layer goes away with the view that made it");
 }
+
+#[test]
+fn hover_follows_layout_changes_under_a_still_pointer() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let button = create(&mut ui, ROOT, Kind::Button, decl(&[("w", 100.0.into())]), Some("Resuelto"), true);
+    let layer = create(&mut ui, ROOT, Kind::Layer, Decl::default(), None, false);
+    ui.layout();
+    ui.pointer_moved(10.0, 10.0);
+    assert!(ui.hovered().contains(&layer) && !ui.hovered().contains(&button));
+    ui.apply(Command::SetDecl { id: layer, decl: decl(&[("visible", false.into())]) });
+    ui.layout();
+    assert!(ui.hovered().contains(&button), "{:?}", ui.hovered());
+    ui.take_events();
+    ui.pointer_down(false);
+    ui.pointer_up();
+    assert!(ui.take_events().contains(&Event::Click(button)));
+}

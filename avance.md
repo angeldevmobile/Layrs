@@ -236,15 +236,28 @@ Diferencias del README que no son de la 0.3 (quedan para más adelante):
 - Verificado en ventana real: Tab dentro del diálogo, Esc devuelve el foco a «Borrar…», clic en el fondo cierra, «Borrar» borra, lo preparado vuelve preparado. La alternativa sin `--index` se probó con `repo.py` en un repositorio armado para que choque.
 - Tests: 1 en `layrs-core/tests` y 1 en Python.
 
+## Pull/push en la app git (24-12-2026)
+
+- Barra de sincronización arriba: rama, a qué remota sigue (o «sin publicar» / «sin remoto»), ↑ commits por enviar y ↓ por traer, y botones «Obtener» (`fetch`), «Traer» (`pull --ff-only`) y «Enviar» / «Publicar rama» (`push -u`). El botón que toca hacer se resalta.
+- `fetch` automático al abrir y cada 3 min, sin ventanas de credenciales (`GCM_INTERACTIVE=never`, `BatchMode` para ssh); si falla, no molesta.
+- Las operaciones de red se cancelan a los 120 s y matan el proceso de git.
+- Errores de red traducidos a mensajes claros (remoto con commits nuevos, ramas separadas, sin conexión, credenciales, cambios locales que se pisarían, conflictos).
+- Ramas separadas: «Traer» pregunta en un diálogo si unir (merge). Si `pull --ff-only` falla por eso, se pregunta igual. Tras un `push` rechazado se hace `fetch` para que las flechas muestren lo que falta.
+- Unión con conflictos: aviso «Hay una unión en curso» con «Abandonar la unión» (pide confirmación), sección «Con conflictos» con botón «Resuelto» (avisa si el archivo aún tiene marcas de conflicto), mensaje del commit rellenado con el de git y botón «Confirmar la unión». Durante la unión se desactivan stash, traer, enviar y cambiar de rama.
+- Diálogo de confirmación genérico en la app (`ask`); el de borrar stash lo usa.
+- Arreglado en la app: el historial solo se releía al cambiar el nombre de la rama, no al moverse; ahora se relee cuando se mueve cualquier referencia (HEAD, ramas, remotas, etiquetas).
+- Arreglado en el framework: tras cerrar un diálogo con Esc, un clic sin mover el ratón se perdía porque la lista de nodos bajo el ratón seguía apuntando a la capa oculta. Ahora se recalcula después de cada `layout`. Test: 1 en `layrs-core/tests`.
+- Verificado en ventana real con un remoto de prueba (repositorio vacío + un segundo clon como «otra persona»): traer en avance rápido, envío rechazado, ramas separadas, unión con conflicto, abandonar la unión, aviso de marcas, resolver, confirmar la unión, enviar y publicar una rama nueva. El límite de tiempo se probó aparte.
+
 ## Dónde nos quedamos (24-12-2026)
 
-Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales, el stash en la app git y `ly.dialog`.
+Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales, el stash en la app git, `ly.dialog` y pull/push.
 
-Estado de los tests: 44 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 1 en `layrs-platform`, 1 en `layrs-text` y 45 en Python. Todos pasan.
+Estado de los tests: 45 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 1 en `layrs-platform`, 1 en `layrs-text` y 45 en Python. Todos pasan.
 
 ## Siguiente
 
-Seguir con la app tipo git: `pull`/`push`, crear ramas. Cada cosa que falte en el framework se anota y se arregla como estas 6.
+Seguir con la app tipo git: crear ramas. Cada cosa que falte en el framework se anota y se arregla como estas 6.
 
 Nota para probar en ventana real: la pantalla está al 125 %; el script de capturas tiene que llamar a `SetProcessDPIAware` o las capturas salen cortadas.
 
