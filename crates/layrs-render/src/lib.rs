@@ -248,6 +248,7 @@ pub(crate) fn scrollbar_alpha(ui: &Ui, id: NodeId, node: &Node) -> Option<f32> {
 }
 
 fn paint_input(ui: &Ui, id: NodeId, node: &Node, scene: &mut impl Canvas, t: Affine, caret: bool, color: Color) {
+    use layrs_core::text::parley::{Affinity, Cursor};
     let (Some(layout), Some(edit)) = (&node.text_layout, &node.edit) else { return };
     let focused = ui.focused() == Some(id);
     let s = &node.style;
@@ -255,7 +256,7 @@ fn paint_input(ui: &Ui, id: NodeId, node: &Node, scene: &mut impl Canvas, t: Aff
     scene.push_clip(t, &rounded(clip, [0.0; 4], 0.0));
     let (ox, oy) = layrs_core::text_offset(node);
     let origin = t * Affine::translate((ox as f64, oy as f64));
-    let empty = node.text.as_deref().is_none_or(str::is_empty);
+    let empty = edit.preedit.is_none() && node.text.as_deref().is_none_or(str::is_empty);
     if focused && !edit.selection.is_collapsed() {
         let tint = s.selection;
         for (b, _) in edit.selection.geometry(layout) {
@@ -268,7 +269,19 @@ fn paint_input(ui: &Ui, id: NodeId, node: &Node, scene: &mut impl Canvas, t: Aff
         }
         _ => paint_text(scene, layout, origin, color),
     }
-    if focused && caret && edit.selection.is_collapsed() {
+    if let Some(preedit) = &edit.preedit {
+        let baseline = layout.lines().next().map_or(0.0, |l| l.metrics().baseline) as f64;
+        let y = (baseline + (s.text.size as f64 * 0.15).max(2.0)).round();
+        let mut line = |range: std::ops::Range<usize>, h: f64| {
+            let x = |i| Cursor::from_byte_index(layout, i, Affinity::Downstream).geometry(layout, 0.0).x0;
+            scene.fill(origin, peniko_color(color), &KRect::new(x(range.start), y, x(range.end), y + h));
+        };
+        line(preedit.range(), 1.0);
+        if let Some(target) = preedit.target() {
+            line(target, 2.0);
+        }
+    }
+    if focused && caret && edit.shows_caret() {
         let b = edit.selection.focus().geometry(layout, 1.5);
         let (y0, y1) = if b.y1 - b.y0 >= 1.0 { (b.y0, b.y1) } else { (0.0, layrs_core::line_height(node) as f64) };
         let x = b.x0.round();

@@ -99,6 +99,13 @@ fn partial_repaints_match_full_repaints() {
     std::thread::sleep(Duration::from_millis(530));
     let caret = f.check("parpadeo del cursor");
     assert!(caret > 0.0 && caret < 0.01, "el cursor repinta un {:.2} %", caret * 100.0);
+    f.ui.set_preedit("nihao", Some((5, 5)));
+    let preedit = f.check("composición");
+    assert!(preedit > 0.0 && preedit < 0.1, "la composición repinta un {:.1} %", preedit * 100.0);
+    f.ui.set_preedit("nihao", Some((0, 2)));
+    f.check("otro tramo elegido");
+    f.ui.commit_text("你好");
+    f.check("texto confirmado");
     for (dy, what) in [(40.0, "scroll"), (40.0, "otro scroll"), (-24.0, "scroll hacia arriba"), (3.0, "scroll fraccionario")] {
         f.ui.scroll_by(0.0, dy);
         let area = f.check(what);

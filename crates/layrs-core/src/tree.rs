@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use layrs_style::{Decl, Interaction, Resolved, TextAlign, Value};
@@ -161,6 +162,31 @@ pub struct Edit {
     pub placeholder: Option<String>,
     pub placeholder_layout: Option<TextLayout>,
     pub mask: Option<char>,
+    pub preedit: Option<Preedit>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Preedit {
+    pub text: String,
+    pub cursor: Option<(usize, usize)>,
+    pub replaced: Range<usize>,
+}
+
+impl Preedit {
+    pub fn range(&self) -> Range<usize> {
+        self.replaced.start..self.replaced.start + self.text.len()
+    }
+
+    pub fn target(&self) -> Option<Range<usize>> {
+        let (from, to) = self.cursor.filter(|(from, to)| from < to)?;
+        Some(self.replaced.start + from..self.replaced.start + to)
+    }
+}
+
+impl Edit {
+    pub fn shows_caret(&self) -> bool {
+        self.selection.is_collapsed() && self.preedit.as_ref().is_none_or(|p| p.cursor.is_some())
+    }
 }
 
 #[derive(Debug)]

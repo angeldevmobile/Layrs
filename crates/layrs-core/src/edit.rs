@@ -6,7 +6,7 @@ use layrs_text::TextLayout;
 
 use layrs_style::Direction;
 
-use crate::tree::{Edit, Event, Kind, Node, NodeId, ROOT};
+use crate::tree::{Edit, Event, Kind, Node, NodeId, Preedit, ROOT, Rect};
 use crate::Ui;
 
 const DEFAULT_BLINK_MS: f32 = 530.0;
@@ -65,6 +65,14 @@ pub(crate) fn display_text(value: &str, mask: Option<char>) -> String {
         Some(m) => std::iter::repeat_n(m, value.chars().count()).collect(),
         None => value.replace('\t', " "),
     }
+}
+
+pub(crate) fn edit_text(value: &str, edit: &Edit) -> String {
+    let mut text = display_text(value, edit.mask);
+    if let Some(p) = &edit.preedit {
+        text.replace_range(p.replaced.clone(), &p.text);
+    }
+    text
 }
 
 fn to_value(value: &str, edit: &Edit, i: usize) -> usize {
@@ -153,6 +161,7 @@ impl Ui {
         if id == self.focus.node {
             return;
         }
+        self.finish_preedit();
         if let Some(old) = self.focus.node.take() {
             if let Some(node) = self.node_mut(old) {
                 node.state.focused = false;
@@ -267,6 +276,9 @@ impl Ui {
             self.focus(None);
             return;
         };
+        if self.focus.node == Some(id) {
+            self.finish_preedit();
+        }
         let (px, py) = self.pointer.unwrap_or_default();
         let now = Instant::now();
         let count = match self.focus.last_click {
@@ -346,6 +358,66 @@ impl Ui {
         if !clean.is_empty() {
             self.replace_selection(id, &clean);
         }
+    }
+
+    pub fn composing(&self) -> bool {
+        self.focus.node.and_then(|id| self.node(id)?.edit.as_ref()).is_some_and(|e| e.preedit.is_some())
+    }
+
+    pub fn set_preedit(&mut self, text: &str, cursor: Option<(usize, usize)>) {
+        if text.is_empty() {
+            self.cancel_preedit();
+            return;
+        }
+        let Some(id) = self.focus.node else { return };
+        let Some(edit) = self.node_mut(id).and_then(|n| n.edit.as_mut()).filter(|e| e.mask.is_none()) else { return };
+        let text: String = text.chars().map(|c| if c.is_ascii_control() { ' ' } else { c }).collect();
+        let boundary = |i: usize| (0..=i.min(text.len())).rev().find(|i| text.is_char_boundary(*i)).unwrap_or(0);
+        let cursor = cursor.map(|(from, to)| (boundary(from.min(to)), boundary(from.max(to))));
+        let replaced = edit.preedit.take().map_or_else(|| edit.selection.text_range(), |p| p.replaced);
+        let caret = replaced.start + cursor.map_or(text.len(), |c| c.1);
+        edit.preedit = Some(Preedit { text, cursor, replaced });
+        self.focus.dragging = false;
+        self.rebuild_text(id);
+        self.select_with(id, |_, l| Selection::from_byte_index(l, caret, Affinity::Downstream));
+    }
+
+    pub fn commit_text(&mut self, text: &str) {
+        self.cancel_preedit();
+        self.insert_text(text);
+    }
+
+    pub(crate) fn cancel_preedit(&mut self) -> Option<String> {
+        let id = self.focus.node?;
+        let p = self.node_mut(id)?.edit.as_mut()?.preedit.take()?;
+        self.rebuild_text(id);
+        self.select_with(id, |_, l| {
+            Selection::new(
+                Cursor::from_byte_index(l, p.replaced.start, Affinity::Downstream),
+                Cursor::from_byte_index(l, p.replaced.end, Affinity::Downstream),
+            )
+        });
+        Some(p.text)
+    }
+
+    pub(crate) fn finish_preedit(&mut self) {
+        if let Some(text) = self.cancel_preedit() {
+            self.insert_text(&text);
+        }
+    }
+
+    pub fn ime_area(&self) -> Option<Rect> {
+        let node = self.node(self.focus.node?)?;
+        let (edit, layout) = (node.edit.as_ref().filter(|e| e.mask.is_none())?, node.text_layout.as_ref()?);
+        let caret = edit.selection.focus().index();
+        let range = edit.preedit.as_ref().map_or(caret..caret, |p| p.target().unwrap_or(p.range()));
+        let (ox, oy) = text_offset(node);
+        let x = |i| {
+            let x = Cursor::from_byte_index(layout, i, Affinity::Downstream).geometry(layout, 0.0).x0 as f32;
+            (ox + x).clamp(node.content.x, node.content.x + node.content.w)
+        };
+        let (x0, x1) = (x(range.start), x(range.end));
+        Some(Rect { x: x0, y: oy, w: (x1 - x0).max(1.0), h: line_height(node) })
     }
 
     fn cycle_focus(&mut self, back: bool) {
@@ -450,6 +522,9 @@ impl Ui {
     }
 
     pub fn key_down(&mut self, key: Key, mods: Mods, clipboard: &mut dyn Clipboard) -> bool {
+        if self.composing() {
+            return true;
+        }
         self.set_keyboard_mode(true);
         if key == Key::Tab {
             self.cycle_focus(mods.shift);
@@ -556,7 +631,7 @@ impl Ui {
     }
 }
 
-pub(crate) fn layout_text(node: &Node) -> String {
+pub fn layout_text(node: &Node) -> String {
     let value = node.text.as_deref().unwrap_or("");
-    display_text(value, node.edit.as_ref().and_then(|e| e.mask))
+    node.edit.as_ref().map_or_else(|| display_text(value, None), |e| edit_text(value, e))
 }

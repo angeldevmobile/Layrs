@@ -45,7 +45,7 @@ pub(crate) fn act(ui: &mut Ui, request: ActionRequest) {
         }
         Action::SetTextSelection => {
             let (Some(ActionData::SetTextSelection(sel)), Some(node)) = (&request.data, ui.node(id)) else { return };
-            let text = shown(node);
+            let text = layrs_core::layout_text(node);
             let byte = |p: TextPosition| text.char_indices().nth(p.character_index).map_or(text.len(), |(b, _)| b);
             let (anchor, focus) = (byte(sel.anchor), byte(sel.focus));
             ui.select_text(id, anchor, focus);
@@ -118,7 +118,7 @@ impl Builder<'_> {
         match node.kind {
             Kind::Text => a.set_value(alt(node).map_or_else(|| node.text.clone().unwrap_or_default(), str::to_string)),
             Kind::Input => {
-                a.set_value(shown(node));
+                a.set_value(layrs_core::layout_text(node));
                 if let Some(p) = node.edit.as_deref().and_then(|e| e.placeholder.as_deref()) {
                     a.set_placeholder(p);
                     a.set_label(p);
@@ -220,7 +220,7 @@ impl Builder<'_> {
 
     fn text_run(&mut self, id: NodeId, node: &Node, input: &mut Access, children: &mut Vec<Id>) {
         let (Some(layout), Some(edit)) = (node.text_layout.as_ref(), node.edit.as_deref()) else { return };
-        let text = shown(node);
+        let text = layrs_core::layout_text(node);
         let s = self.scale;
         let x_at = |byte: usize| Cursor::from_byte_index(layout, byte, Affinity::Downstream).geometry(layout, 0.0).x0 as f32;
         let mut lengths = Vec::new();
@@ -261,14 +261,6 @@ impl Builder<'_> {
 
 fn alt(node: &Node) -> Option<&str> {
     node.access.as_ref().and_then(|a| a.alt.as_deref())
-}
-
-fn shown(node: &Node) -> String {
-    let text = node.text.as_deref().unwrap_or("");
-    match node.edit.as_deref().and_then(|e| e.mask) {
-        Some(mask) => text.chars().map(|_| mask).collect(),
-        None => text.replace('\t', " "),
-    }
 }
 
 fn first_text(ui: &Ui, id: NodeId) -> Option<String> {

@@ -17,10 +17,10 @@ use std::time::Instant;
 
 pub use layrs_style as style;
 pub use layrs_text as text;
-pub use edit::{Clipboard, CursorShape, Key, Mods, line_height, text_offset};
+pub use edit::{Clipboard, CursorShape, Key, Mods, layout_text, line_height, text_offset};
 pub use anim::{Leaving, Visual};
 pub use scroll::scrollbar;
-pub use tree::{Access, Command, Edit, Event, Kind, Live, Node, NodeId, ROOT, Rect, Scroller, next_id};
+pub use tree::{Access, Command, Edit, Event, Kind, Live, Node, NodeId, Preedit, ROOT, Rect, Scroller, next_id};
 
 pub struct Ui {
     nodes: Vec<Option<Box<Node>>>,
@@ -149,6 +149,9 @@ impl Ui {
                 let at = text.len();
                 node.text = Some(text);
                 node.text_layout = None;
+                if let Some(edit) = node.edit.as_mut() {
+                    edit.preedit = None;
+                }
                 self.rebuild_text(id);
                 self.collapse_at(id, at);
             }
@@ -163,6 +166,9 @@ impl Ui {
                 self.system_timings = (caret_blink, double_click);
             }
             Command::SetMask { id, mask } => {
+                if self.focused() == Some(id) {
+                    self.finish_preedit();
+                }
                 let Some(node) = self.node_mut(id) else { return };
                 let Some(edit) = node.edit.as_mut() else { return };
                 if edit.mask != mask {
@@ -432,7 +438,7 @@ impl Ui {
         if let Some(edit) = node.edit.as_mut() {
             let mut props = node.style.text.clone();
             props.truncate = true;
-            let mut layout = self.text.build(&edit::display_text(text, edit.mask), &props);
+            let mut layout = self.text.build(&edit::edit_text(text, edit), &props);
             layout.break_all_lines(None);
             edit.selection = edit.selection.refresh(&layout);
             edit.placeholder_layout = edit.placeholder.as_ref().map(|p| {

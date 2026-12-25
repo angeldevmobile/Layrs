@@ -227,7 +227,7 @@ impl Walk<'_> {
 
     fn caret(&mut self, id: NodeId, node: &Node, t: Affine) {
         let (Some(edit), Some(layout)) = (&node.edit, &node.text_layout) else { return };
-        if !self.caret || self.ui.focused() != Some(id) || !edit.selection.is_collapsed() {
+        if !self.caret || self.ui.focused() != Some(id) || !edit.shows_caret() {
             return;
         }
         let b = edit.selection.focus().geometry(layout, 1.5);
@@ -250,6 +250,7 @@ impl Walk<'_> {
         if let Some(edit) = &node.edit {
             let focused = self.ui.focused() == Some(id);
             focused.hash(h);
+            edit.preedit.as_ref().map(|p| (&p.text, p.cursor, p.replaced.start)).hash(h);
             (edit.selection.anchor().index(), edit.selection.focus().index()).hash(h);
             let (x, y) = layrs_core::text_offset(node);
             ((x - node.content.x).to_bits(), (y - node.content.y).to_bits()).hash(h);

@@ -167,6 +167,75 @@ fn selection_and_clipboard() {
 }
 
 #[test]
+fn composition_shows_in_place_and_only_changes_the_value_on_commit() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let id = input(&mut ui, "uno dos");
+    let mut clip = FakeClipboard::default();
+    ui.apply(Command::Focus { id: Some(id) });
+    ui.key_down(Key::End, NONE, &mut clip);
+    ui.key_down(Key::Left, Mods { shift: true, word: true, command: false }, &mut clip);
+    ui.take_events();
+    let shown = |ui: &Ui| layrs_core::layout_text(ui.node(id).unwrap());
+
+    ui.set_preedit("にほん", Some((0, 6)));
+    assert!(ui.composing());
+    assert_eq!(shown(&ui), "uno にほん");
+    ui.key_down(Key::Backspace, NONE, &mut clip);
+    ui.set_preedit("にほ", Some((99, 4)));
+    assert_eq!((value(&ui, id).as_str(), shown(&ui).as_str()), ("uno dos", "uno にほ"));
+    assert_eq!(last_change(&mut ui), None);
+
+    ui.set_preedit("", None);
+    assert_eq!(shown(&ui), "uno dos");
+    ui.set_preedit("日本", None);
+    ui.commit_text("日本");
+    assert_eq!(value(&ui, id), "uno 日本", "the selection comes back and is replaced");
+    let changes = ui.take_events().into_iter().filter(|e| matches!(e, Event::Change(..))).count();
+    assert_eq!(changes, 1);
+    ui.insert_text("!");
+    assert_eq!(value(&ui, id), "uno 日本!");
+}
+
+#[test]
+fn leaving_the_field_commits_and_set_text_discards_the_composition() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let id = input(&mut ui, "");
+    ui.apply(Command::Focus { id: Some(id) });
+    ui.take_events();
+    ui.set_preedit("ni", Some((2, 2)));
+    ui.apply(Command::Focus { id: None });
+    assert_eq!(ui.take_events(), vec![Event::Change(id, "ni".into()), Event::Blur(id)]);
+    ui.apply(Command::Focus { id: Some(id) });
+    ui.set_preedit("hao", Some((3, 3)));
+    ui.apply(Command::SetText { id, text: "x".into() });
+    assert!(!ui.composing());
+    assert_eq!(value(&ui, id), "x");
+}
+
+#[test]
+fn ime_area_follows_the_composition_and_skips_passwords() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let id = input(&mut ui, "hola ");
+    assert_eq!(ui.ime_area(), None);
+    ui.apply(Command::Focus { id: Some(id) });
+    ui.key_down(Key::End, NONE, &mut FakeClipboard::default());
+    let caret = ui.ime_area().unwrap();
+    assert!(caret.x > ui.node(id).unwrap().content.x && caret.h > 0.0);
+    ui.set_preedit("nihao", Some((5, 5)));
+    let area = ui.ime_area().unwrap();
+    assert!((area.x - caret.x).abs() < 1.0 && area.w > 10.0);
+    ui.set_preedit(&"nihao".repeat(30), Some((150, 150)));
+    let (area, content) = (ui.ime_area().unwrap(), ui.node(id).unwrap().content);
+    assert!(area.x >= content.x && area.x + area.w <= content.x + content.w + 1.0);
+    ui.apply(Command::SetMask { id, mask: Some('•') });
+    assert!(!ui.composing());
+    assert_eq!(ui.ime_area(), None);
+}
+
+#[test]
 fn password_masks_and_blocks_copy() {
     let mut ui = Ui::new();
     ui.resize(400.0, 300.0);

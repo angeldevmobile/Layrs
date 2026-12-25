@@ -1,5 +1,6 @@
 mod access;
 mod dialogs;
+mod ime;
 
 pub use dialogs::{FileDialog, FileRequest, file_dialog};
 
@@ -244,6 +245,7 @@ struct App<'a> {
     error: Option<String>,
     defer_until: Option<Instant>,
     proxy: EventLoopProxy<Wake>,
+    ime: ime::ImeState,
 }
 
 pub fn run(config: WindowConfig, inbox: &Inbox, out: Sender<Outgoing>) -> Result<(), String> {
@@ -261,6 +263,7 @@ pub fn run(config: WindowConfig, inbox: &Inbox, out: Sender<Outgoing>) -> Result
         error: None,
         defer_until: None,
         proxy,
+        ime: Default::default(),
     };
     let result = event_loop.run_app(&mut app).map_err(|e| e.to_string());
     dialogs::set_parent(None);
@@ -332,6 +335,7 @@ impl App<'_> {
         self.sync();
         let changed = self.ui.needs_paint();
         self.ui.layout();
+        self.update_ime();
         self.send_events();
         if changed {
             self.update_access();
@@ -425,7 +429,14 @@ impl App<'_> {
         }
     }
 
+    fn update_ime(&mut self) {
+        if let Some(gfx) = &self.gfx {
+            self.ime.sync(&self.ui, &gfx.window);
+        }
+    }
+
     fn after_input(&mut self) {
+        self.update_ime();
         self.send_events();
         if let Some(gfx) = &self.gfx {
             let icon = match self.ui.cursor_shape() {
@@ -576,6 +587,10 @@ impl ApplicationHandler<Wake> for App<'_> {
                     self.ui.key_up(k);
                     self.after_input();
                 }
+            }
+            WindowEvent::Ime(event) => {
+                self.ime.event(&mut self.ui, event);
+                self.after_input();
             }
             WindowEvent::Focused(false) => self.modifiers = ModifiersState::empty(),
             WindowEvent::RedrawRequested => self.redraw(),

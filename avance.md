@@ -1,6 +1,6 @@
 # Avance de Layrs
 
-Última actualización: 24-12-2026 (0.3 cerrada)
+Última actualización: 25-12-2026 (IME)
 
 ## Hecho: versión 0.1 (MVP)
 
@@ -301,17 +301,26 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - Probado en ventana real: el diálogo «Abrir repositorio» sale en español, con el tema oscuro y modal (la app queda deshabilitada); al cancelar, la app vuelve a responder y el estado no cambia.
 - `examples/09_selector.py`: selector de carpetas hecho con Layrs (lugares, recientes, migas de pan, buscador, lista y estado git de la carpeta) junto al botón del diálogo del sistema, para comparar.
 
-## Dónde nos quedamos (24-12-2026)
+### IME (chino, japonés, coreano)
+
+- `ly.input` muestra el texto en composición dentro del campo, subrayado (más grueso el tramo elegido), y la ventana de candidatos sigue al cursor. `on_change` y `bind` solo cambian al confirmar. Clic fuera o cambio de foco confirma; cancelar devuelve la selección anterior. Desactivado en contraseñas. Detalles en `docs/arquitectura.md`.
+- Tests: 3 en `layrs-core`, 1 en `layrs-platform` y la composición añadida a `layrs-render/tests/damage.rs`.
+- Probado en ventana real con un IME simulado (mensajes `WM_IME_*` y funciones de `imm32` sustituidas dentro del proceso): componer, convertir, confirmar, cancelar, clic en otro campo a media composición, Tab ignorado y contraseña.
+- **Pendiente:** probarlo con un IME de verdad. El equipo solo tiene teclados en español y Windows no activa el coreano ni el japonés sin añadir su idioma.
+
+## Dónde nos quedamos (25-12-2026)
+
+Lo último: IME en `ly.input`. Antes, el 24-12:
 
 Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales, el stash en la app git, `ly.dialog`, pull/push, crear y borrar ramas, y las mejoras de rendimiento con las métricas del README.
 
 Después, camino «nativa»: dibujo por CPU con modo automático según la pantalla, repintado parcial (`d08d8e4`), scroll por CPU desplazando píxeles (`b8bbc71`), AccessKit (`026ab3a`), `alt`/`live` y cursor en campos para lectores (`5baa5e8`), correcciones tras probar con NVDA (`1394300`) y diálogos de archivo del sistema con el ejemplo `09_selector.py` (`5ed700d`). Lo último que se hizo: los diálogos nativos, probados en ventana real (modal, cancelar no cambia nada).
 
-Estado de los tests: 47 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 7 en `layrs-platform`, 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 48 en Python. Todos pasan.
+Estado de los tests: 50 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 8 en `layrs-platform`, 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 48 en Python. Todos pasan.
 
 ## Siguiente
 
-**Para mañana:** seguir el camino «nativa» con el IME (escribir en chino, japonés… dentro de `ly.input`: `Ime::Preedit`/`Commit` de winit y la posición del cursor con `set_ime_cursor_area`). Después: menús nativos y bandeja, GPU compartida entre ventanas, y opcionalmente `ly.alert`/`ly.confirm` nativos. Pendientes pequeños: el hash que se sale en la app git con la ventana estrecha, una prueba de sesión larga para detectar fugas de memoria y el anclaje de la lista al vaciar el filtro. Falta probar el diálogo eligiendo una carpeta de verdad (solo se probó cancelando).
+Probar el IME con un teclado real (añadir coreano o japonés en Windows). Después, seguir el camino «nativa»: menús nativos y bandeja, GPU compartida entre ventanas, y opcionalmente `ly.alert`/`ly.confirm` nativos. Pendientes pequeños: el hash que se sale en la app git con la ventana estrecha, una prueba de sesión larga para detectar fugas de memoria y el anclaje de la lista al vaciar el filtro. Falta probar el diálogo eligiendo una carpeta de verdad (solo se probó cancelando).
 
 La app tipo git cubre historial, cambios, ramas, stash y pull/push. Cada cosa que falte en el framework se anota y se arregla como estas 6.
 
@@ -323,7 +332,7 @@ Nota para probar en ventana real: la pantalla está al 125 %; el script de captu
 - `ly.icon`: solo Lucide; falta permitir SVG propios. Algunos símbolos Unicode no tienen glifo en la fuente del sistema y se ven como un cuadro (falta revisar el respaldo de fuentes).
 - Animación del tamaño: el tamaño final se mide una vez al empezar; si el contenido cambia mientras tanto, el ajuste llega al final. No se anima el cambio de tamaño que viene de los hijos (por ejemplo, un texto más largo), igual que en CSS.
 - Si el ratón se mueve y hace clic en el mismo instante (lo hacen los scripts de prueba, no las personas), el clic puede llegar antes que el movimiento y aplicarse en la posición anterior.
-- `ly.input`: falta deshacer/rehacer (Ctrl+Z), IME (chino, japonés…), texto multilínea (`ly.textarea`) y alineación distinta de la izquierda.
+- `ly.input`: falta deshacer/rehacer (Ctrl+Z), texto multilínea (`ly.textarea`) y alineación distinta de la izquierda.
 - `ly.scroll`: falta el desplazamiento suave (animado), las teclas (RePág, AvPág y flechas ya existen como `Key`, falta usarlas en `ly.scroll`) y que la barra se desvanezca en lugar de desaparecer de golpe.
 - `ly.list`: Una fila que se mueve más de 1000 posiciones al cambiar `items` se reconstruye en vez de reutilizarse.
 - En macOS y Linux el parpadeo del cursor y el tiempo de doble clic todavía no se leen del sistema (se usan 530 y 500 ms).

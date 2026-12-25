@@ -31,6 +31,10 @@ impl Ui {
         if node.edit.is_none() || node.state.disabled {
             return;
         }
+        if self.focused() == Some(id) {
+            self.cancel_preedit();
+        }
+        let Some(node) = self.node(id) else { return };
         let len = crate::edit::layout_text(node).len();
         let clean: String = value.chars().filter(|c| !c.is_control()).collect();
         self.replace(id, 0..len, &clean);
@@ -40,6 +44,7 @@ impl Ui {
         if self.node(id).is_none_or(|n| n.edit.is_none()) {
             return;
         }
+        self.finish_preedit();
         self.focus_from_keyboard(id);
         self.select_with(id, |_, l| {
             Selection::new(Cursor::from_byte_index(l, anchor, Affinity::Downstream), Cursor::from_byte_index(l, focus, Affinity::Downstream))
