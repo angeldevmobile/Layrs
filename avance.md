@@ -318,23 +318,24 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - **Pendiente:** ver a ojo una notificación en un Mac (los de GitHub no muestran ninguna, ni las del sistema); probar Linux con Wayland y GNOME; en macOS la barra de título no sigue el tema de la app.
 - Las pruebas con ventana real están en `tests/native/` y corren en GitHub (`.github/workflows/native.yml`) al subir una rama `native-*` o a mano.
 
-### Preparación para PyPI
+### Publicación en PyPI
 
 - Un wheel por sistema (`abi3`, Python 3.10 o posterior): Windows x86-64, macOS Apple Silicon e Intel, Linux x86-64 y ARM64 (glibc 2.17). En Linux `fontconfig` se carga al ejecutar, sin empaquetarlo.
 - `.github/workflows/release.yml` compila los wheels y el código fuente (con `vendor/`), los instala en limpio y abre una ventana (`tests/native/smoke.py`) en 12 entornos: Windows 2022 y 2025, macOS ARM e Intel, Ubuntu 22.04 y 24.04 (x86 y ARM), Debian 12 (con y sin fuentes), Fedora y Arch; Python 3.10, 3.12 y 3.14 en los de GitHub. Todo pasa.
 - Corre al subir una rama `release-*`, a mano o con una etiqueta `v*`. **Una etiqueta `v*` publica en PyPI**; a mano, con la casilla `testpypi`, sube a TestPyPI. Se autentica con Trusted Publishing (entornos `pypi` y `testpypi`), sin tokens.
 - `README.md` está en inglés (es la página de PyPI) y `README.es.md` en español. Las cifras completas están en `docs/metricas.md`. Las imágenes de `docs/images/` son capturas reales de las cuatro apps de `examples/showcase/`.
-- Los editores pendientes de PyPI y TestPyPI ya están creados. **Pendiente:** terminar el ensayo en TestPyPI y publicar la 0.1.0 (alfa). Antes de publicar, quitar de los dos README el aviso de que todavía no está en PyPI. Una versión subida no se puede reutilizar.
+- **Layrs 0.1.0 (alfa) publicada en PyPI el 25-12-2026** (https://pypi.org/project/layrs/), con ensayo previo en TestPyPI. Instalada desde PyPI en un entorno limpio de Windows: los tests pasan y la ventana abre.
+- Para la siguiente versión: subir el número en `pyproject.toml`, `Cargo.toml` y `python/layrs/__init__.py`, y crear la etiqueta `vX.Y.Z`. Una versión subida no se puede reutilizar ni editar.
 
 ## Dónde nos quedamos (25-12-2026)
 
-Lo último: la preparación para PyPI. Antes, menús, bandeja y notificaciones en los tres sistemas. Ese mismo día, el IME en `ly.input` y los menús en Windows. Antes, los diálogos de archivo del sistema, AccessKit, el dibujo por CPU y la app tipo git.
+Lo último: la 0.1.0 en PyPI. Antes, menús, bandeja y notificaciones en los tres sistemas. Ese mismo día, el IME en `ly.input` y los menús en Windows. Antes, los diálogos de archivo del sistema, AccessKit, el dibujo por CPU y la app tipo git.
 
 Estado de los tests: 52 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 18 en `layrs-platform` (17 en Linux, 11 en macOS), 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 51 en Python. Todos pasan.
 
 ## Siguiente
 
-Ensayo en TestPyPI y publicar la 0.1.0 en PyPI. Luego, probar el IME con un teclado real (añadir coreano o japonés en Windows). Después, seguir el camino «nativa»: GPU compartida entre ventanas, y opcionalmente `ly.alert`/`ly.confirm` nativos. Pendientes pequeños: el hash que se sale en la app git con la ventana estrecha, una prueba de sesión larga para detectar fugas de memoria y el anclaje de la lista al vaciar el filtro. Falta probar el diálogo eligiendo una carpeta de verdad (solo se probó cancelando).
+Traducir al inglés los mensajes de error y los ejemplos numerados (el README ya está en inglés). Luego, probar el IME con un teclado real (añadir coreano o japonés en Windows). Después, seguir el camino «nativa»: GPU compartida entre ventanas, y opcionalmente `ly.alert`/`ly.confirm` nativos. Pendientes pequeños: el hash que se sale en la app git con la ventana estrecha, una prueba de sesión larga para detectar fugas de memoria y el anclaje de la lista al vaciar el filtro. Falta probar el diálogo eligiendo una carpeta de verdad (solo se probó cancelando).
 
 La app tipo git cubre historial, cambios, ramas, stash y pull/push. Cada cosa que falte en el framework se anota y se arregla como estas 6.
 
