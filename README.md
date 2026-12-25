@@ -155,7 +155,7 @@ ly.button("Abrir…", on_click=abrir)
 
 `ly.open_file`, `ly.open_folder` y `ly.save_file(name="informe.pdf")` devuelven una ruta o `None`; `ly.open_files` devuelve una lista. Todas aceptan `title=` y `folder=` (carpeta inicial), y las de archivos, `filters=`. Si prefieres un selector con el estilo de tu app, `examples/09_selector.py` construye uno con `ly.dialog` y `ly.list`, junto al del sistema para comparar.
 
-**Menús y bandeja del sistema** (por ahora solo en Windows):
+**Menús, bandeja y notificaciones del sistema**:
 
 ```python
 ly.menu_bar([
@@ -167,9 +167,14 @@ ly.menu_bar([
 ])
 ly.row(context_menu=[ly.menu_item("Borrar", borrar)])
 ly.tray("bell", tooltip="Mi app", close_to_tray=True, menu=[ly.menu_item("Salir", ly.quit)])
+ly.notify("Copia terminada", "Se guardaron 12 archivos", on_click=abrir_copia)
 ```
 
-La etiqueta, `disabled=` y `checked=` aceptan estados y funciones. `&` marca la letra de acceso con Alt (`&&` escribe un `&`). `context_menu=` va en cualquier widget y también acepta una función que devuelva la lista. Con `close_to_tray=True`, cerrar la ventana la oculta y un clic en el icono la recupera. Ejemplo completo: `examples/10_menus.py`.
+La etiqueta, `disabled=` y `checked=` aceptan estados y funciones. `&` marca la letra de acceso con Alt (`&&` escribe un `&`). `context_menu=` va en cualquier widget y también acepta una función que devuelva la lista. Con `close_to_tray=True`, cerrar la ventana la oculta y un clic en el icono la recupera. Sin `on_click=`, pulsar una notificación muestra la ventana. Ejemplo completo: `examples/10_menus.py`.
+
+`ly.input` ya trae su menú de cortar, copiar, pegar y seleccionar todo con clic derecho; `context_menu=` lo sustituye y `context_menu=[]` lo quita.
+
+En macOS, `Ctrl` en `key=` equivale a `Cmd`, y el icono de la barra abre su menú con cualquier clic. En Linux la barra y los menús contextuales los dibuja Layrs dentro de la ventana; la bandeja necesita un escritorio que la admita (en GNOME, la extensión AppIndicator) y, si no lo hay, cerrar la ventana cierra la app.
 
 ## Ejemplo completo: app tipo git
 

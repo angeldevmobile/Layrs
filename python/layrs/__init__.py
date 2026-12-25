@@ -3,7 +3,7 @@ from .dialog import dialog
 from .files import open_file, open_files, open_folder, save_file
 from .icons import icon
 from .lists import list_view as list
-from .menus import hide_window, menu, menu_bar, menu_item, quit, show_window, tray
+from .menus import hide_window, menu, menu_bar, menu_item, notify, quit, show_window, tray
 from .nav import nav
 from .state import Signal, effect, state, untracked
 from .switch import case, dynamic, switch
@@ -36,6 +36,7 @@ __all__ = [
     "menu_bar",
     "menu_item",
     "nav",
+    "notify",
     "on_start",
     "open_file",
     "open_files",

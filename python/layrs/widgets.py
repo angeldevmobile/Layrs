@@ -135,7 +135,7 @@ def _create(kind, *, node_id=None, text=None, effects=None, events=None, content
     if context_menu is not None:
         if not callable(context_menu) and not isinstance(context_menu, (list, tuple)):
             raise TypeError("context_menu= espera una lista de ly.menu_item(...) o una función que la devuelva")
-        _layrs.set_context(node_id, True)
+        _layrs.set_context(node_id, bool(context_menu))
         events = {**(events or {}), "context": lambda: _open_context(context_menu)}
     own = {"click": _handler("on_click", on_click), "focus": _handler("on_focus", on_focus),
            "blur": _handler("on_blur", on_blur)}

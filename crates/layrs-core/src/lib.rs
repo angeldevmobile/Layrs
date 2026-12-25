@@ -242,7 +242,7 @@ impl Ui {
             }
             Command::SetContext { id, on } => {
                 if let Some(node) = self.node_mut(id) {
-                    node.context = on;
+                    node.context = Some(on);
                 }
             }
             Command::SetAlt { id, text } => self.set_access(id, |a| a.alt = text),
@@ -298,7 +298,7 @@ impl Ui {
             clickable,
             arrows: false,
             focusable: true,
-            context: false,
+            context: None,
             state: Interaction::default(),
             style,
             rect: Rect::default(),

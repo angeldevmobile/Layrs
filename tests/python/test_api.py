@@ -731,3 +731,32 @@ def test_menus_build_update_and_clean_up(monkeypatch):
         ly.text("x", context_menu="x")
     node.remove()
     _layrs.flush()
+
+
+def test_notify_routes_clicks_and_forgets_old_ones(monkeypatch):
+    from layrs import menus, widgets
+
+    sent, clicks = [], []
+    monkeypatch.setattr(menus._layrs, "notify", lambda *a: sent.append(a))
+    ly.notify("Listo", 3, on_click=lambda: clicks.append(1))
+    first = sent[0][0]
+    assert sent[0][1:] == ("Listo", "3")
+    widgets.handlers[first]["click"]()
+    assert clicks == [1]
+    for _ in range(menus._NOTICES_KEPT):
+        ly.notify("Otra")
+    assert first not in widgets.handlers
+    assert widgets.handlers[sent[-1][0]]["click"] is ly.show_window
+    with pytest.raises(TypeError, match="on_click"):
+        ly.notify("x", on_click=3)
+
+
+def test_an_empty_context_menu_turns_off_the_edit_menu(monkeypatch):
+    from layrs import widgets
+
+    sent = []
+    monkeypatch.setattr(widgets._layrs, "set_context", lambda i, on: sent.append(on))
+    ly.input()
+    ly.input(context_menu=[])
+    ly.input(context_menu=lambda: [ly.menu_item("Limpiar")])
+    assert sent == [False, True]

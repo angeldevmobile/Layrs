@@ -158,7 +158,7 @@ impl Builder<'_> {
         if interactive && node.clickable && !node.state.disabled {
             a.add_action(Action::Click);
         }
-        if node.context && !node.state.disabled {
+        if self.ui.opens_context(id) {
             a.add_action(Action::ShowContextMenu);
         }
         if ui.can_focus(id) {

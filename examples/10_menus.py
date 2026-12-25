@@ -14,6 +14,15 @@ def remove(note):
     ui.status = f"Se borró «{note}»"
 
 
+def announce():
+    ly.notify("Notas", f"Tienes {len(ui.notes())} notas", on_click=notice_clicked)
+
+
+def notice_clicked():
+    ui.status = "Se abrió desde la notificación"
+    ly.show_window()
+
+
 def set_dark(on):
     ui.dark = on
     ly.theme(mode="dark" if on else "light")
@@ -39,6 +48,7 @@ def main():
     ly.menu_bar([
         ly.menu("&Archivo", [
             ly.menu_item("&Abrir…", open_notes, key="Ctrl+O"),
+            ly.menu_item("&Notificar", announce),
             ly.menu_item("&Vaciar", lambda: ui.notes.set([]), disabled=lambda: not ui.notes()),
             "-",
             ly.menu_item("&Salir", ly.quit, key="Ctrl+Q"),

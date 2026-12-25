@@ -159,7 +159,12 @@ El nodo `Input` guarda su valor en `text` y su estado de edición en `edit` (`Ed
 
 ## Menús y bandeja (`ly.menu_bar`, `context_menu=`, `ly.tray`)
 
-Son los del sistema, con `muda` y `tray-icon`, solo en Windows (`layrs-platform/src/native.rs`; en otros sistemas `native_stub.rs` avisa una vez y no hace nada). Python (`menus.py`) describe el menú con tuplas y manda órdenes `Shell` por una cola aparte de los `Command`.
+Python (`menus.py`) describe el menú con tuplas y manda órdenes `Shell` por una cola aparte de los `Command`. `layrs-platform/src/menus.rs` tiene lo común (construir menús con `muda`, bandeja con `tray-icon`) y `native/` lo propio de cada sistema:
+
+- **Windows** (`windows.rs`) y **macOS** (`macos.rs`): menús del sistema. En macOS se antepone el menú de la app (ocultar, salir) y el contextual se abre desde la cola principal, fuera del manejador de winit.
+- **Linux** (`linux.rs` y `drawn.rs`): la barra es el primer hijo de la raíz y los menús son una `Layer` con sus filas, sin GTK. Los ids de los elementos son también los de sus nodos. `intercept` se queda con sus clics antes de que lleguen a Python. Los submenús se despliegan en el sitio. La bandeja usa StatusNotifierItem por D-Bus (`ksni`); `close_to_tray` pregunta antes si hay quien la muestre.
+
+En todos:
 
 - **Clics.** Cada elemento tiene un id de `new_id`, así que su clic llega a Python como un `Click` normal.
 - **Cambios.** Un estado en `label`, `disabled=` o `checked=` actualiza solo ese elemento (`Shell::Update`). Si la lista entera es una función, se rehace el menú. Windows cambia la marca de un elemento al pulsarlo; se restaura y manda siempre el estado de la app.
@@ -168,6 +173,9 @@ Son los del sistema, con `muda` y `tray-icon`, solo en Windows (`layrs-platform/
 - **Atajos.** Se traducen en el `msg_hook` de winit. Con un campo enfocado se respetan las teclas de edición (letras, Supr, flechas, Ctrl+A/C/V/X); con un `ly.dialog` abierto no actúan.
 - **Letras de acceso.** winit responde a `WM_MENUCHAR` cerrando el menú; se intercepta para que funcionen. Alt+letra ya no escribe en el campo enfocado.
 - **Tema.** Siguen el tema de la app, no el del sistema (`SetPreferredAppMode`, una función de Windows sin documentar; si falta, quedan claros).
+- **Menú de `ly.input`.** Sin `context_menu=`, el clic derecho emite `EditMenu`, que no llega a Python: `lib.rs` abre el menú, guarda la selección y al elegir la restaura y simula la tecla (Ctrl+X/C/V/A). El clic coloca el cursor salvo que caiga dentro de la selección.
+- **Notificaciones** (`notify.rs`). Cada una va en su hilo y su clic vuelve como el de un menú. Windows exige que la app esté registrada: se escribe su nombre en `HKCU\Software\Classes\AppUserModelId\Layrs.<título>`. Python guarda los `on_click` de las últimas 50.
+- **Pruebas en ventana real.** `tests/native/` maneja `examples/10_menus.py` con ratón y teclado en Linux (Xvfb con XFCE) y macOS; corren en GitHub con `.github/workflows/native.yml`. En Linux cada fotograma se presenta entero: el servidor X puede perder el contenido de la ventana y pedirlo de nuevo.
 - **Icono.** Un nombre de Lucide se dibuja a 32 px con el pintor por CPU y se tiñe con `color=`; también vale un `.png`.
 
 ## Spinner (`ly.spinner`)

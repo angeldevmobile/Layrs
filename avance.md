@@ -308,22 +308,21 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - Probado en ventana real con un IME simulado (mensajes `WM_IME_*` y funciones de `imm32` sustituidas dentro del proceso): componer, convertir, confirmar, cancelar, clic en otro campo a media composición, Tab ignorado y contraseña.
 - **Pendiente:** probarlo con un IME de verdad. El equipo solo tiene teclados en español y Windows no activa el coreano ni el japonés sin añadir su idioma.
 
-### Menús y bandeja (Windows)
+### Menús, bandeja y notificaciones (Windows, Linux y macOS)
 
-- `ly.menu_bar`, `ly.menu`, `ly.menu_item`, `context_menu=` en cualquier widget, `ly.tray` (con `close_to_tray=True`), `ly.show_window`, `ly.hide_window` y `ly.quit`. Detalles en `docs/arquitectura.md`. Ejemplo: `examples/10_menus.py`. La app git tiene menú contextual en cambios y ramas.
-- Probado en ventana real: atajos, Alt+letra, submenús, marcas, clic derecho, tecla Menú, Shift+F10, tema claro y oscuro, cerrar a la bandeja, volver con un clic (simulado con su mensaje) y salir.
-- Arreglado de paso: Alt+letra escribía la letra en el campo enfocado.
-- Falta: macOS y Linux, copiar/pegar como menú contextual de `ly.input`, notificaciones, y ver a ojo el icono en la bandeja.
+- `ly.menu_bar`, `ly.menu`, `ly.menu_item`, `context_menu=`, `ly.tray` (con `close_to_tray=True`), `ly.notify(título, texto, on_click=)`, `ly.show_window`, `ly.hide_window` y `ly.quit`. `ly.input` trae cortar, copiar, pegar y seleccionar todo con clic derecho. Detalles en `docs/arquitectura.md`. Ejemplo: `examples/10_menus.py`.
+- **Windows**, probado en ventana real: el icono de la bandeja visto y pulsado, su menú, el menú de edición y el clic en la notificación. Atajos, submenús y temas ya estaban probados.
+- **Linux**, probado en XFCE con X11 (Docker y Ubuntu en GitHub): todo lo anterior, y cerrar sin bandeja sale de la app. La barra y los menús los dibuja Layrs.
+- **macOS**, probado en un Mac de GitHub: barra, atajos con Cmd, menú de edición, contextual, bandeja, cerrar y salir. El sistema acepta la notificación y su clic (simulado) llega a la app.
+- Arreglado de paso: un clic sin mover el ratón después de cerrar un menú no hacía nada, y en Linux la ventana no se redibujaba al volver a la pantalla.
+- **Pendiente:** ver a ojo una notificación en un Mac (los de GitHub no muestran ninguna, ni las del sistema); probar Linux con Wayland y GNOME; en macOS la barra de título no sigue el tema de la app.
+- Las pruebas con ventana real están en `tests/native/` y corren en GitHub (`.github/workflows/native.yml`) al subir una rama `native-*` o a mano.
 
 ## Dónde nos quedamos (25-12-2026)
 
-Lo último: menús y bandeja, y antes el IME en `ly.input`. Antes, el 24-12:
+Lo último: menús, bandeja y notificaciones en los tres sistemas. Ese mismo día, el IME en `ly.input` y los menús en Windows. Antes, los diálogos de archivo del sistema, AccessKit, el dibujo por CPU y la app tipo git.
 
-Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales, el stash en la app git, `ly.dialog`, pull/push, crear y borrar ramas, y las mejoras de rendimiento con las métricas del README.
-
-Después, camino «nativa»: dibujo por CPU con modo automático según la pantalla, repintado parcial (`d08d8e4`), scroll por CPU desplazando píxeles (`b8bbc71`), AccessKit (`026ab3a`), `alt`/`live` y cursor en campos para lectores (`5baa5e8`), correcciones tras probar con NVDA (`1394300`) y diálogos de archivo del sistema con el ejemplo `09_selector.py` (`5ed700d`). Lo último que se hizo: los diálogos nativos, probados en ventana real (modal, cancelar no cambia nada).
-
-Estado de los tests: 51 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 11 en `layrs-platform`, 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 49 en Python. Todos pasan.
+Estado de los tests: 52 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 18 en `layrs-platform` (17 en Linux, 11 en macOS), 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 51 en Python. Todos pasan.
 
 ## Siguiente
 

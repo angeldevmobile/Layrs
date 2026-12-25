@@ -294,6 +294,11 @@ fn tray_menu(items: Vec<Bound<'_, PyAny>>) -> PyResult<()> {
 }
 
 #[pyfunction]
+fn notify(id: u64, title: String, body: String) {
+    INBOX.shell(Shell::Notify { id, title, body });
+}
+
+#[pyfunction]
 fn window(action: &str) -> PyResult<()> {
     INBOX.shell(match action {
         "show" => Shell::Show,
@@ -382,6 +387,7 @@ fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<PyEvent> {
         Outgoing::Event(Event::Focus(id)) => Some(("focus", Some(id), None)),
         Outgoing::Event(Event::Blur(id)) => Some(("blur", Some(id), None)),
         Outgoing::Event(Event::Context(id)) => Some(("context", Some(id), None)),
+        Outgoing::Event(Event::EditMenu(_)) => None,
         Outgoing::Event(Event::Dismiss(id)) => Some(("dismiss", Some(id), None)),
         Outgoing::Closed => Some(("closed", None, None)),
     }
@@ -421,6 +427,7 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tray_tooltip, m)?)?;
     m.add_function(wrap_pyfunction!(tray_menu, m)?)?;
     m.add_function(wrap_pyfunction!(window, m)?)?;
+    m.add_function(wrap_pyfunction!(notify, m)?)?;
     m.add_function(wrap_pyfunction!(icon_names, m)?)?;
     m.add_function(wrap_pyfunction!(icon_license, m)?)?;
     m.add_function(wrap_pyfunction!(remove, m)?)?;

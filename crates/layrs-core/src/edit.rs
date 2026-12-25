@@ -153,6 +153,10 @@ impl Ui {
         }
     }
 
+    pub fn use_keyboard(&mut self) {
+        self.set_keyboard_mode(true);
+    }
+
     pub fn focus(&mut self, id: Option<NodeId>) {
         if id.is_some_and(|id| !self.focusable(id)) {
             return;
@@ -311,6 +315,39 @@ impl Ui {
         let Some(id) = self.focus.node.filter(|_| self.focus.dragging) else { return };
         let (x, y) = self.local_point(id, x, y);
         self.select_with(id, |sel, layout| sel.extend_to_point(layout, x, y));
+    }
+
+    pub(crate) fn context_caret(&mut self, id: NodeId, x: f32, y: f32) {
+        if !self.focusable(id) {
+            return;
+        }
+        let kept = self.focused() == Some(id);
+        if kept {
+            self.finish_preedit();
+        }
+        self.focus(Some(id));
+        let (x, y) = self.local_point(id, x, y);
+        self.select_with(id, |sel, layout| {
+            let at = Selection::from_point(layout, x, y);
+            if kept && sel.text_range().contains(&at.focus().index()) { *sel } else { at }
+        });
+    }
+
+    pub fn selection(&self) -> Option<(NodeId, Range<usize>)> {
+        let id = self.focus.node?;
+        Some((id, self.node(id)?.edit.as_ref()?.selection.text_range()))
+    }
+
+    pub fn select(&mut self, id: NodeId, range: Range<usize>) {
+        self.focus(Some(id));
+        if self.focused() == Some(id) {
+            self.select_with(id, |_, l| {
+                Selection::new(
+                    Cursor::from_byte_index(l, range.start, Affinity::Downstream),
+                    Cursor::from_byte_index(l, range.end, Affinity::Upstream),
+                )
+            });
+        }
     }
 
     pub(crate) fn input_pointer_up(&mut self) {

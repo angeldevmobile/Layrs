@@ -128,8 +128,17 @@ impl Ui {
         self.context_origin
     }
 
-    fn opens_context(&self, id: NodeId) -> bool {
-        self.node(id).is_some_and(|n| n.context && !n.state.disabled)
+    pub fn pointer(&self) -> Option<(f32, f32)> {
+        self.pointer
+    }
+
+    pub fn opens_context(&self, id: NodeId) -> bool {
+        self.node(id).is_some_and(|n| n.context.unwrap_or(n.kind == Kind::Input) && !n.state.disabled)
+    }
+
+    fn context_event(&mut self, id: NodeId) {
+        let own = self.node(id).is_some_and(|n| n.context == Some(true));
+        self.events.push(if own { Event::Context(id) } else { Event::EditMenu(id) });
     }
 
     pub fn context_click(&mut self) -> bool {
@@ -137,11 +146,14 @@ impl Ui {
         let path = self.hit_path(x, y);
         let Some(id) = path.iter().rev().copied().find(|id| self.opens_context(*id)) else { return false };
         self.set_keyboard_mode(false);
-        if let Some(target) = self.click_target(&path).filter(|t| self.focusable(*t)) {
+        let input = path.iter().rev().copied().find(|id| self.node(*id).is_some_and(|n| n.kind == Kind::Input));
+        if let Some(input) = input {
+            self.context_caret(input, x, y);
+        } else if let Some(target) = self.click_target(&path).filter(|t| self.focusable(*t)) {
             self.focus(Some(target));
         }
         self.context_origin = (x, y);
-        self.events.push(Event::Context(id));
+        self.context_event(id);
         true
     }
 
@@ -156,7 +168,7 @@ impl Ui {
             if self.opens_context(id) {
                 let (width, height) = self.size;
                 self.context_origin = (rect.x.clamp(0.0, width), (rect.y + rect.h).clamp(0.0, height));
-                self.events.push(Event::Context(id));
+                self.context_event(id);
                 return true;
             }
             at = self.node(id).and_then(|n| n.parent);

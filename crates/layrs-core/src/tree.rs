@@ -61,7 +61,7 @@ pub struct Node {
     pub clickable: bool,
     pub arrows: bool,
     pub focusable: bool,
-    pub context: bool,
+    pub context: Option<bool>,
     pub state: Interaction,
     pub style: Resolved,
     pub rect: Rect,
@@ -234,6 +234,7 @@ pub enum Event {
     Blur(NodeId),
     Dismiss(NodeId),
     Context(NodeId),
+    EditMenu(NodeId),
     Scroll(NodeId, [f32; 4]),
     ListRange(NodeId, usize, usize, Option<usize>),
 }

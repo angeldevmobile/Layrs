@@ -1277,3 +1277,28 @@ fn right_click_and_the_menu_key_ask_for_the_nearest_context_menu() {
     ui.apply(Command::SetDisabled { id: row, disabled: true });
     assert!(!ui.context_click());
 }
+
+#[test]
+fn inputs_offer_an_edit_menu_and_keep_the_clicked_selection() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let input = create(&mut ui, ROOT, Kind::Input, decl(&[("w", 200.0.into())]), Some("hola mundo"), false);
+    ui.layout();
+    ui.pointer_moved(15.0, 10.0);
+    assert!(ui.context_click());
+    let (id, caret) = ui.selection().unwrap();
+    assert!(id == input && caret.is_empty() && caret.start < 3, "the click places the caret: {caret:?}");
+    assert_eq!(ui.take_events(), vec![Event::Focus(input), Event::EditMenu(input)]);
+    ui.select(input, 0..4);
+    assert!(ui.context_click());
+    assert_eq!(ui.selection(), Some((input, 0..4)), "a click inside the selection keeps it");
+    ui.pointer_moved(190.0, 10.0);
+    ui.context_click();
+    assert_eq!(ui.selection(), Some((input, 10..10)));
+    ui.take_events();
+    ui.apply(Command::SetContext { id: input, on: true });
+    ui.context_from_keyboard();
+    assert_eq!(ui.take_events(), vec![Event::Context(input)], "context_menu= replaces it");
+    ui.apply(Command::SetContext { id: input, on: false });
+    assert!(!ui.context_click() && !ui.context_from_keyboard());
+}

@@ -1,24 +1,27 @@
 mod access;
 mod dialogs;
+#[cfg(not(any(target_os = "macos", all(windows, not(test)))))]
+mod drawn;
 mod ime;
-mod shell;
-#[cfg_attr(windows, path = "native.rs")]
-#[cfg_attr(not(windows), path = "native_stub.rs")]
+mod menus;
 mod native;
+mod notify;
+mod shell;
 
 pub use dialogs::{FileDialog, FileRequest, file_dialog};
-pub use native::check_key;
+pub use menus::check_key;
 pub use shell::{Image, MenuEntry, MenuUpdate, Shell};
 
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use layrs_core::{Clipboard, Command, CursorShape, Event, Key, Mods, ROOT, Ui};
+use layrs_core::{Clipboard, Command, CursorShape, Event, Key, Mods, NodeId, ROOT, Ui, next_id};
 use layrs_render::vello::util::{RenderContext, RenderSurface};
 use layrs_render::vello::wgpu::{self, CurrentSurfaceTexture};
 use layrs_render::CpuRenderer;
 use layrs_render::vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene};
+use native::Flow;
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause, WindowEvent};
@@ -47,6 +50,12 @@ pub enum Render {
     Auto,
     Cpu,
     Gpu,
+}
+
+pub(crate) const QUIT: u64 = u64::MAX;
+
+pub(crate) fn spanish() -> bool {
+    sys_locale::get_locale().is_some_and(|l| l.to_lowercase().starts_with("es"))
 }
 
 pub const CPU_MAX_PIXELS: u64 = 2560 * 1440;
@@ -252,6 +261,12 @@ fn key(event: &KeyEvent) -> Option<Key> {
     })
 }
 
+struct EditMenu {
+    input: NodeId,
+    range: std::ops::Range<usize>,
+    keys: [(u64, char); 4],
+}
+
 struct App<'a> {
     config: WindowConfig,
     ui: Ui,
@@ -265,6 +280,8 @@ struct App<'a> {
     proxy: EventLoopProxy<Wake>,
     ime: ime::ImeState,
     native: native::Native,
+    edit_menu: Option<EditMenu>,
+    cursor: Option<(f32, f32)>,
 }
 
 pub fn run(config: WindowConfig, inbox: &Inbox, out: Sender<Outgoing>) -> Result<(), String> {
@@ -287,6 +304,8 @@ pub fn run(config: WindowConfig, inbox: &Inbox, out: Sender<Outgoing>) -> Result
         proxy,
         ime: Default::default(),
         native,
+        edit_menu: None,
+        cursor: None,
     };
     let result = event_loop.run_app(&mut app).map_err(|e| e.to_string());
     dialogs::set_parent(None);
@@ -434,7 +453,10 @@ impl App<'_> {
                         })
                     })
                     .collect();
-                if !damage.is_empty() {
+                if cfg!(not(any(windows, target_os = "macos"))) {
+                    gfx.window.pre_present_notify();
+                    let _ = buffer.present();
+                } else if !damage.is_empty() {
                     gfx.window.pre_present_notify();
                     let _ = buffer.present_with_damage(&damage);
                 }
@@ -450,9 +472,60 @@ impl App<'_> {
     }
 
     fn send_events(&mut self) {
-        for event in self.ui.take_events() {
-            let _ = self.out.send(Outgoing::Event(event));
+        loop {
+            let events = self.ui.take_events();
+            if events.is_empty() {
+                return;
+            }
+            for event in events {
+                match (self.native.intercept(&mut self.ui, &event), event) {
+                    (Flow::Clicked(id), _) => self.shell_click(id),
+                    (Flow::Taken, _) => {}
+                    (Flow::Pass, Event::EditMenu(id)) => self.open_edit_menu(id),
+                    (Flow::Pass, event) => {
+                        let _ = self.out.send(Outgoing::Event(event));
+                    }
+                }
+            }
         }
+    }
+
+    fn open_edit_menu(&mut self, input: NodeId) {
+        let Some((id, range)) = self.ui.selection().filter(|(id, _)| *id == input) else { return };
+        let Some(node) = self.ui.node(id) else { return };
+        let empty = node.text.as_deref().unwrap_or("").is_empty();
+        let copies = !range.is_empty() && node.edit.as_ref().is_some_and(|e| e.mask.is_none());
+        let pastes = !cfg!(any(windows, target_os = "macos")) || self.clipboard.get().is_some_and(|t| !t.is_empty());
+        let labels =
+            if spanish() { ["Cortar", "Copiar", "Pegar", "Seleccionar todo"] } else { ["Cut", "Copy", "Paste", "Select All"] };
+        let keys = ['x', 'c', 'v', 'a'].map(|key| (next_id(), key));
+        let mut entries: Vec<MenuEntry> = std::iter::zip(keys, labels)
+            .zip([copies, copies, pastes, !empty])
+            .map(|(((id, _), label), enabled)| MenuEntry::Item { id, label: label.into(), key: None, enabled, checked: None })
+            .collect();
+        entries.insert(3, MenuEntry::Separator);
+        self.edit_menu = Some(EditMenu { input, range, keys });
+        if let Err(e) = self.native.apply(Shell::Popup(entries), &mut self.ui) {
+            eprintln!("layrs: {e}");
+        }
+    }
+
+    fn shell_click(&mut self, id: u64) {
+        if id == QUIT {
+            self.inbox.shell(Shell::Quit);
+            return;
+        }
+        let edit = self.edit_menu.as_ref().and_then(|m| Some((m.input, m.range.clone(), m.keys.iter().find(|k| k.0 == id)?.1)));
+        if let Some((input, range, key)) = edit {
+            self.edit_menu = None;
+            self.ui.select(input, range);
+            if self.ui.focused() == Some(input) {
+                self.ui.key_down(Key::Char(key), Mods { command: true, ..Default::default() }, &mut self.clipboard);
+            }
+            return;
+        }
+        self.native.clicked(id);
+        let _ = self.out.send(Outgoing::Event(Event::Click(id)));
     }
 
     fn update_ime(&mut self) {
@@ -471,8 +544,12 @@ impl App<'_> {
                 Shell::Quit => event_loop.exit(),
                 Shell::Show => self.show(),
                 Shell::Hide => self.hide(),
+                Shell::Notify { id, title, body } => {
+                    let app = self.config.title.clone();
+                    notify::show(notify::Notice { id, app, title, body }, self.proxy.clone());
+                }
                 other => {
-                    if let Err(e) = self.native.apply(other, &self.ui) {
+                    if let Err(e) = self.native.apply(other, &mut self.ui) {
                         eprintln!("layrs: {e}");
                     }
                 }
@@ -542,10 +619,11 @@ impl ApplicationHandler<Wake> for App<'_> {
                 self.ui.reply_received();
                 self.sync();
                 self.run_shell(event_loop);
+                self.sync();
             }
             Wake::Shell(id) => {
-                self.native.clicked(id);
-                let _ = self.out.send(Outgoing::Event(Event::Click(id)));
+                self.shell_click(id);
+                self.after_input();
             }
             Wake::Frame => {
                 if self.ui.needs_paint() || self.ui.animating(Instant::now()) {
@@ -595,6 +673,9 @@ impl ApplicationHandler<Wake> for App<'_> {
             }
             None => return,
         };
+        if let (WindowEvent::MouseInput { .. }, None, Some((x, y))) = (&event, self.ui.pointer(), self.cursor) {
+            self.ui.pointer_moved(x, y);
+        }
         match event {
             WindowEvent::CloseRequested if self.native.close_to_tray() => self.hide(),
             WindowEvent::CloseRequested => event_loop.exit(),
@@ -623,12 +704,22 @@ impl ApplicationHandler<Wake> for App<'_> {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let p = position.to_logical::<f32>(scale);
+                self.cursor = Some((p.x, p.y));
                 self.ui.pointer_moved(p.x, p.y);
+                self.native.pointer_moved(&mut self.ui);
                 self.after_input();
             }
             WindowEvent::CursorLeft { .. } => {
                 self.ui.pointer_left();
                 self.after_input();
+            }
+            WindowEvent::MouseInput { state, button: MouseButton::Left, .. }
+                if cfg!(target_os = "macos") && self.modifiers.control_key() =>
+            {
+                if state == ElementState::Released {
+                    self.ui.context_click();
+                    self.after_input();
+                }
             }
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {
                 match state {
@@ -638,6 +729,7 @@ impl ApplicationHandler<Wake> for App<'_> {
                 self.after_input();
             }
             WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Right, .. } => {
+                self.native.dismiss(&mut self.ui);
                 self.ui.context_click();
                 self.after_input();
             }
@@ -656,6 +748,16 @@ impl ApplicationHandler<Wake> for App<'_> {
             }
             WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                match self.native.key(&mut self.ui, &event, self.modifiers) {
+                    Flow::Pass => {}
+                    flow => {
+                        if let Flow::Clicked(id) = flow {
+                            self.shell_click(id);
+                        }
+                        self.after_input();
+                        return;
+                    }
+                }
                 if event.logical_key == WinitKey::Named(NamedKey::ContextMenu)
                     || event.logical_key == WinitKey::Named(NamedKey::F10) && self.modifiers.shift_key()
                 {

@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use layrs_core::{Command, Kind, ROOT, Ui, next_id};
 use layrs_render::CpuRenderer;
-use layrs_style::{Color, Decl};
+use layrs_style::{Color, Decl, Value};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum MenuEntry {
@@ -30,9 +30,14 @@ pub enum Shell {
     TrayTooltip(String),
     TrayMenu(Vec<MenuEntry>),
     RemoveTray,
+    Notify { id: u64, title: String, body: String },
     Show,
     Hide,
     Quit,
+}
+
+pub fn decl(pairs: &[(&str, Value)]) -> Decl {
+    Decl::parse(&pairs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect::<Vec<_>>()).expect("valid style")
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -63,13 +68,10 @@ impl Image {
 
     pub fn icon(name: &str, color: Color) -> Image {
         const SIZE: u32 = 32;
-        let style = |pairs: &[(&str, layrs_style::Value)]| {
-            Decl::parse(&pairs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect::<Vec<_>>()).expect("icon style")
-        };
         let side = SIZE as f64;
         let mut ui = Ui::new();
         ui.resize(SIZE as f32, SIZE as f32);
-        let decl = style(&[("w", side.into()), ("h", side.into()), ("bg", "black".into()), ("color", "white".into()), ("stroke", 2.5.into())]);
+        let decl = decl(&[("w", side.into()), ("h", side.into()), ("bg", "black".into()), ("color", "white".into()), ("stroke", 2.5.into())]);
         ui.apply(Command::Create { id: next_id(), parent: Some(ROOT), index: None, kind: Kind::Icon, decl, text: Some(name.into()), clickable: false });
         ui.layout();
         let mut pixels = vec![0u32; (SIZE * SIZE) as usize];

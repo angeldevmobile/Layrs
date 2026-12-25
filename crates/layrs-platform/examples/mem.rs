@@ -2,34 +2,46 @@ use layrs_render::vello::{
     AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene, wgpu,
 };
 
-#[repr(C)]
-#[derive(Default)]
-struct Pmc {
-    cb: u32,
-    faults: u32,
-    peak_ws: usize,
-    ws: usize,
-    a: usize,
-    b: usize,
-    c: usize,
-    d: usize,
-    pagefile: usize,
-    peak_pf: usize,
-    private: usize,
+#[cfg(windows)]
+mod memory {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Pmc {
+        cb: u32,
+        faults: u32,
+        peak_ws: usize,
+        ws: usize,
+        a: usize,
+        b: usize,
+        c: usize,
+        d: usize,
+        pagefile: usize,
+        peak_pf: usize,
+        private: usize,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn K32GetProcessMemoryInfo(h: isize, p: *mut Pmc, cb: u32) -> i32;
+        fn GetCurrentProcess() -> isize;
+    }
+    pub fn mb() -> f64 {
+        let mut p = Pmc {
+            cb: std::mem::size_of::<Pmc>() as u32,
+            ..Default::default()
+        };
+        unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut p, p.cb) };
+        p.private as f64 / 1048576.0
+    }
 }
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn K32GetProcessMemoryInfo(h: isize, p: *mut Pmc, cb: u32) -> i32;
-    fn GetCurrentProcess() -> isize;
+#[cfg(not(windows))]
+mod memory {
+    pub fn mb() -> f64 {
+        let status = std::fs::read_to_string("/proc/self/statm").unwrap_or_default();
+        status.split(' ').nth(1).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0) * 4096.0 / 1048576.0
+    }
 }
-fn mb() -> f64 {
-    let mut p = Pmc {
-        cb: std::mem::size_of::<Pmc>() as u32,
-        ..Default::default()
-    };
-    unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut p, p.cb) };
-    p.private as f64 / 1048576.0
-}
+use memory::mb;
+
 fn main() {
     let mut last = mb();
     let mut t = std::time::Instant::now();

@@ -92,6 +92,8 @@ _bar = _Slot()
 _popup = _Slot(live=False)
 _tray_menu = _Slot()
 _tray = {"id": None, "effects": []}
+_notices = []
+_NOTICES_KEPT = 50
 
 
 def menu_bar(items):
@@ -143,6 +145,16 @@ def tray(icon, *, tooltip=None, menu=None, on_click=None, color="primary", close
     handlers[node_id] = {"click": on_click}
     if menu is not None:
         _tray_menu.show(menu, _layrs.tray_menu)
+
+
+def notify(title, body="", *, on_click=None):
+    on_click = _handler("on_click", on_click) or show_window
+    node_id = _layrs.new_id()
+    handlers[node_id] = {"click": on_click}
+    _notices.append(node_id)
+    if len(_notices) > _NOTICES_KEPT:
+        handlers.pop(_notices.pop(0), None)
+    _layrs.notify(node_id, _as_text(title), _as_text(body))
 
 
 def show_window():

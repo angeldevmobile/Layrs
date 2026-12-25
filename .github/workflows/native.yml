@@ -1,0 +1,85 @@
+name: native
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["native-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: Build
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -q maturin pytest pyobjc-framework-Quartz
+          source .venv/bin/activate
+          maturin develop
+      - name: Rust tests
+        run: cargo test -p layrs-platform
+      - name: Python tests
+        if: ${{ !cancelled() }}
+        run: .venv/bin/python -m pytest -q tests/python
+      - name: Drive the menus example
+        if: ${{ !cancelled() }}
+        run: OUT=native-out .venv/bin/python -u tests/native/mac.py
+        timeout-minutes: 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos
+          path: native-out
+          if-no-files-found: ignore
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: System packages
+        run: >
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          xvfb xdotool dbus-x11 xclip imagemagick xfce4-panel xfce4-notifyd xfwm4 x11-utils
+          libxkbcommon-x11-0 libfontconfig-dev fonts-dejavu-core
+      - name: Build
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -q maturin pytest
+          source .venv/bin/activate
+          maturin develop
+      - name: Rust tests
+        run: cargo test -p layrs-platform
+      - name: Python tests
+        if: ${{ !cancelled() }}
+        run: .venv/bin/python -m pytest -q tests/python
+      - name: Drive the menus example
+        if: ${{ !cancelled() }}
+        run: PYTHON=$PWD/.venv/bin/python bash tests/native/linux.sh
+        timeout-minutes: 3
+      - name: Closing without a tray quits
+        if: ${{ !cancelled() }}
+        run: NO_TRAY=1 PYTHON=$PWD/.venv/bin/python bash tests/native/linux.sh
+        timeout-minutes: 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux
+          path: native-out
+          if-no-files-found: ignore

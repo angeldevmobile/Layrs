@@ -4,7 +4,6 @@ import time
 import layrs as ly
 from layrs import _layrs
 
-
 def median_ms(fn, runs=9):
     times = []
     for _ in range(runs):
@@ -12,7 +11,6 @@ def median_ms(fn, runs=9):
         fn()
         times.append((time.perf_counter() - start) * 1000)
     return statistics.median(times)
-
 
 def build(rows):
     def run():
@@ -26,7 +24,6 @@ def build(rows):
         root.remove()
         _layrs.flush()
     return run
-
 
 def update(bound):
     count = ly.state(0)
@@ -43,7 +40,6 @@ def update(bound):
     _layrs.flush()
     return ms
 
-
 def signals(n):
     values = [ly.state(i) for i in range(n)]
     total = []
@@ -52,7 +48,6 @@ def signals(n):
     def run():
         values[n // 2].set(values[n // 2].peek() + 1)
     return median_ms(run, 31)
-
 
 if __name__ == "__main__":
     for rows in (250, 2500):
