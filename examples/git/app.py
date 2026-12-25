@@ -4,7 +4,7 @@ import sys
 import time
 
 import layrs as ly
-from repo import FileStat, GitError, Repo
+from repo import FileStat, GitError, Repo, Unmerged
 
 POLL_SECONDS = 2.5
 FETCH_SECONDS = 180
@@ -16,6 +16,7 @@ st = ly.state(
     branches=[], log_diff=[], log_title="", work_diff=[], work_title="",
     stashes=[], stash=None, stash_files=[], stash_file=None, stash_diff=[], stash_title="",
     notice="", sync=None, has_remote=False, remote_busy="", merging=False, ask=None,
+    creating=None, new_branch="",
 )
 stash_patch = {}
 repo = [None]
@@ -243,6 +244,65 @@ async def commit():
         await attempt(refresh_status())
     finally:
         st.busy = False
+
+
+BAD_IN_NAME = (" ", "..", "~", "^", ":", "?", "*", "[", "\\", "@{", "//")
+
+
+def branch_problem(name):
+    name = name.strip()
+    if not name:
+        return ""
+    if any(bad in name for bad in BAD_IN_NAME) or any(ord(c) < 32 for c in name):
+        return "No puede tener espacios ni ~ ^ : ? * [ \\ .. @{ //"
+    if name.startswith(("-", "/", ".")) or name.endswith(("/", ".", ".lock")) or name == "@":
+        return "No puede empezar con - / . ni terminar con / . .lock"
+    if any(b.name == name for b in st.branches() if not b.remote):
+        return f"Ya hay una rama {name}"
+    return ""
+
+
+def start_branch(base=None, remote=False):
+    st.new_branch = base.split("/", 1)[1] if remote and base else ""
+    st.creating = {"base": base, "remote": remote}
+
+
+async def create_branch(switch):
+    plan = st.creating.peek()
+    name = st.new_branch.peek().strip()
+    if plan is None or not name or branch_problem(name):
+        return
+    st.creating = None
+    st.busy = True
+    st.error = ""
+    st.notice = ""
+    try:
+        await attempt(repo[0].create_branch(name, plan["base"], plan["remote"], switch))
+        await attempt(refresh_status())
+    finally:
+        st.busy = False
+
+
+async def delete_branch(name, force=False):
+    st.busy = True
+    st.error = ""
+    st.notice = ""
+    try:
+        await repo[0].delete_branch(name, force)
+    except Unmerged:
+        ask(f"¿Borrar {name} de todos modos?",
+            f"{name} tiene commits que no están en ninguna otra rama ni en el remoto. Si la borras, se pierden.",
+            "Borrar igual", lambda: delete_branch(name, force=True), danger=True)
+    except GitError as e:
+        st.error = str(e)
+    finally:
+        st.busy = False
+    await attempt(refresh_status())
+
+
+def ask_delete_branch(name):
+    ask(f"¿Borrar la rama {name}?", "Se borra solo la rama local; el remoto no se toca.", "Borrar",
+        lambda: delete_branch(name), danger=True)
 
 
 async def switch_branch(name):
@@ -523,9 +583,19 @@ def branch_row(item):
             if item.upstream:
                 details.append(f"sigue a {item.upstream}" + (f" ({item.track})" if item.track else ""))
             ly.text(" · ".join(details), size="sm", color="muted", truncate=True)
-        if not item.remote and not item.current:
+        small = {"bg": "subtle", "color": "text", "h": 30, "px": 12, "size": "sm"}
+        if item.remote:
+            local_name = item.name.split("/", 1)[-1]
+            ly.button("Crear local", on_click=lambda: start_branch(item.name, remote=True),
+                      disabled=lambda: st.busy() or st.merging(), **small,
+                      visible=lambda: not any(b.name == local_name for b in st.branches() if not b.remote))
+            return
+        ly.button("Rama desde aquí", on_click=lambda: start_branch(item.name), disabled=st.busy, **small)
+        if not item.current:
             ly.button("Cambiar", on_click=lambda: switch_branch(item.name), disabled=lambda: st.busy() or st.merging(),
-                      bg="subtle", color="text", h=30, px=12, size="sm")
+                      **small)
+            ly.button("Borrar…", on_click=lambda: ask_delete_branch(item.name), disabled=st.busy,
+                      bg="transparent", color="danger", h=30, px=10, size="sm")
 
 
 def stash_title(stash):
@@ -662,7 +732,38 @@ def stashes_view():
 
 
 def branches_view():
-    ly.list(branch_items, row=branch_row, key=lambda b: b if isinstance(b, tuple) else b.name, grow=True)
+    with ly.column(grow=True, min_h=0):
+        with ly.row(gap=10, px=20, py=12, align="center", border_b="1 subtle", shrink=0):
+            ly.text("Ramas", weight="bold", size="lg", grow=True)
+            ly.button("Nueva rama", on_click=lambda: start_branch(), disabled=lambda: st.busy() or st.merging(),
+                      h=32, px=14, size="sm")
+        ly.list(branch_items, row=branch_row, key=lambda b: b if isinstance(b, tuple) else b.name, grow=True)
+    new_branch_dialog()
+
+
+def new_branch_dialog():
+    def base():
+        plan = st.creating()
+        if plan is None:
+            return ""
+        return f"Desde {plan['base']}" + (" (seguirá a esa rama remota)" if plan["remote"] else "") \
+            if plan["base"] else f"Desde {st.head()}, la rama actual"
+
+    def can_create():
+        return bool(st.new_branch().strip()) and not branch_problem(st.new_branch()) and not st.busy()
+
+    with ly.dialog(lambda: st.creating() is not None, on_close=lambda: st.creating.set(None), w=460):
+        ly.text("Nueva rama", size="lg", weight="bold")
+        ly.text(base, color="muted", size="sm")
+        ly.input(bind=st.new_branch, placeholder="nombre-de-la-rama", w="100%",
+                 on_submit=lambda: create_branch(True))
+        ly.text(lambda: branch_problem(st.new_branch()), color="danger", size="sm",
+                visible=lambda: bool(branch_problem(st.new_branch())))
+        with ly.row(gap=8, justify="end", pt=8):
+            ly.button("Cancelar", on_click=lambda: st.creating.set(None), bg="subtle", color="text")
+            ly.button("Solo crear", on_click=lambda: create_branch(False), bg="subtle", color="text",
+                      disabled=lambda: not can_create())
+            ly.button("Crear y cambiar", on_click=lambda: create_branch(True), disabled=lambda: not can_create())
 
 
 @ly.app(title="Layrs Git", size=(1180, 720))

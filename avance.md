@@ -249,6 +249,13 @@ Diferencias del README que no son de la 0.3 (quedan para más adelante):
 - Arreglado en el framework: tras cerrar un diálogo con Esc, un clic sin mover el ratón se perdía porque la lista de nodos bajo el ratón seguía apuntando a la capa oculta. Ahora se recalcula después de cada `layout`. Test: 1 en `layrs-core/tests`.
 - Verificado en ventana real con un remoto de prueba (repositorio vacío + un segundo clon como «otra persona»): traer en avance rápido, envío rechazado, ramas separadas, unión con conflicto, abandonar la unión, aviso de marcas, resolver, confirmar la unión, enviar y publicar una rama nueva. El límite de tiempo se probó aparte.
 
+## Crear y borrar ramas en la app git (24-12-2026)
+
+- Vista «Ramas» con «Nueva rama» (desde la rama actual) y, por fila, «Rama desde aquí». Un diálogo pide el nombre con validación mientras se escribe (caracteres no permitidos, nombre repetido) y ofrece «Solo crear» o «Crear y cambiar» (Enter). git valida el nombre otra vez con `check-ref-format --branch`.
+- Ramas remotas sin rama local: «Crear local» rellena el nombre y crea la rama siguiendo a la remota (`--track`).
+- «Borrar…» en ramas locales (no la actual) con confirmación. Si tiene commits que no están en otra rama, un segundo diálogo lo explica y ofrece «Borrar igual» (`-D`).
+- Verificado en ventana real: validación, crear y cambiar con Enter, crear desde una remota, borrar con y sin commits propios.
+
 ## Dónde nos quedamos (24-12-2026)
 
 Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales, el stash en la app git, `ly.dialog` y pull/push.
@@ -257,7 +264,7 @@ Estado de los tests: 45 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `
 
 ## Siguiente
 
-Seguir con la app tipo git: crear ramas. Cada cosa que falte en el framework se anota y se arregla como estas 6.
+La app tipo git cubre historial, cambios, ramas, stash y pull/push. Cada cosa que falte en el framework se anota y se arregla como estas 6.
 
 Nota para probar en ventana real: la pantalla está al 125 %; el script de capturas tiene que llamar a `SetProcessDPIAware` o las capturas salen cortadas.
 

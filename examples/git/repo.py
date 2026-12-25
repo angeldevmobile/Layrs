@@ -25,6 +25,12 @@ class GitError(Exception):
         self.output = output or message
 
 
+class Unmerged(GitError):
+    def __init__(self, name):
+        super().__init__(f"La rama {name} tiene commits que no están en ninguna otra rama.")
+        self.name = name
+
+
 @dataclass(frozen=True)
 class Commit:
     hash: str
@@ -255,6 +261,22 @@ class Repo:
 
     async def switch(self, branch):
         await self.git("switch", branch)
+
+    async def create_branch(self, name, start=None, remote=False, switch=True):
+        name = (await self.git("check-ref-format", "--branch", name)).strip()
+        args = (["switch", "-c", name] if switch else ["branch", name]) + ([start] if start else [])
+        if remote:
+            args.append("--track")
+        await self.git(*args)
+        return name
+
+    async def delete_branch(self, name, force=False):
+        try:
+            await self.git("branch", "-D" if force else "-d", name)
+        except GitError as e:
+            if "not fully merged" in e.output:
+                raise Unmerged(name) from None
+            raise
 
     async def stashes(self):
         out = await self.git("stash", "list", f"--format=%gd{FS}%H{FS}%ct{FS}%gs")
