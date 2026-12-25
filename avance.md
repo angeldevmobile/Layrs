@@ -325,6 +325,7 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - Corre al subir una rama `release-*`, a mano o con una etiqueta `v*`. **Una etiqueta `v*` publica en PyPI**; a mano, con la casilla `testpypi`, sube a TestPyPI. Se autentica con Trusted Publishing (entornos `pypi` y `testpypi`), sin tokens.
 - `README.md` está en inglés (es la página de PyPI) y `README.es.md` en español. Las cifras completas están en `docs/metricas.md`. Las imágenes de `docs/images/` son capturas reales de las cuatro apps de `examples/showcase/`.
 - **Layrs 0.1.0 (alfa) publicada en PyPI el 25-12-2026** (https://pypi.org/project/layrs/), con ensayo previo en TestPyPI. Instalada desde PyPI en un entorno limpio de Windows: los tests pasan y la ventana abre.
+- `examples/showcase/dashboard.py` es funcional: 100 000 pedidos ficticios en SQLite en memoria, búsqueda, filtros, pedidos nuevos, devoluciones, stock, modo Live y tiempos medidos en Settings. Con 100 000 pedidos, el resumen del mes tarda 7 ms y listar todos 62 ms; con 500 000, 26 y 324 ms (consulta y actualización en Python, sin el dibujo). Falta probarlo escribiendo con el teclado.
 - Para la siguiente versión: subir el número en `pyproject.toml`, `Cargo.toml` y `python/layrs/__init__.py`, y crear la etiqueta `vX.Y.Z`. Una versión subida no se puede reutilizar ni editar.
 
 ## Dónde nos quedamos (25-12-2026)
@@ -335,7 +336,18 @@ Estado de los tests: 52 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `
 
 ## Siguiente
 
-Traducir al inglés los mensajes de error y los ejemplos numerados (el README ya está en inglés). Luego, probar el IME con un teclado real (añadir coreano o japonés en Windows). Después, seguir el camino «nativa»: GPU compartida entre ventanas, y opcionalmente `ly.alert`/`ly.confirm` nativos. Pendientes pequeños: el hash que se sale en la app git con la ventana estrecha, una prueba de sesión larga para detectar fugas de memoria y el anclaje de la lista al vaciar el filtro. Falta probar el diálogo eligiendo una carpeta de verdad (solo se probó cancelando).
+**0.1.1 (lo próximo; preparar sin publicar hasta que se confirme):**
+
+1. Mensajes de error en inglés (Python y Rust; los tests que comprueban textos cambian con ellos).
+2. Ejemplos numerados (`00` a `10`) en inglés.
+3. Tipos en la API pública: el paquete lleva `py.typed`, pero `ly.button`, `ly.row`, etc. no tienen anotaciones.
+4. Tests en GitHub en cada subida a `main` (hoy solo corren en ramas `native-*` y `release-*`, a mano o con etiquetas).
+
+**0.2.0:** `ly.image`, `ly.textarea` y deshacer/rehacer en los campos de texto.
+
+**Después:** guía de la API en inglés y probar Linux con Wayland.
+
+**Más adelante:** probar el IME con un teclado real (añadir coreano o japonés en Windows). Después, seguir el camino «nativa»: GPU compartida entre ventanas, y opcionalmente `ly.alert`/`ly.confirm` nativos. Pendientes pequeños: el hash que se sale en la app git con la ventana estrecha, una prueba de sesión larga para detectar fugas de memoria y el anclaje de la lista al vaciar el filtro. Falta probar el diálogo eligiendo una carpeta de verdad (solo se probó cancelando).
 
 La app tipo git cubre historial, cambios, ramas, stash y pull/push. Cada cosa que falte en el framework se anota y se arregla como estas 6.
 
