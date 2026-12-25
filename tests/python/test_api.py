@@ -642,3 +642,34 @@ def test_app_render_accepts_auto_cpu_gpu():
         ly.app(render="vulkan")
     ly.app()(lambda: None)
     assert app._app["render"] == "auto"
+
+
+def test_file_dialogs_pass_options_and_return_paths(monkeypatch):
+    import asyncio
+    from layrs import files
+
+    calls = []
+
+    def fake(mode, title=None, filters=(), folder=None, name=None):
+        calls.append((mode, title, filters, folder, name))
+        return {"open": ["C:/a.png"], "open_many": ["C:/a.png", "C:/b.jpg"], "folder": [], "save": ["C:/informe.csv"]}[mode]
+
+    monkeypatch.setattr(files._layrs, "file_dialog", fake)
+
+    async def flow():
+        one = await ly.open_file(title="Abrir imagen", filters={"Imágenes": ["*.png", ".jpg", "gif"], "Todo": []})
+        many = await ly.open_files(folder="C:/fotos")
+        folder = await ly.open_folder(title="Elige el repositorio")
+        saved = await ly.save_file(name="informe.csv", filters={"CSV": "csv"})
+        return one, many, folder, saved
+
+    one, many, folder, saved = asyncio.run(flow())
+    assert one == "C:/a.png" and many == ["C:/a.png", "C:/b.jpg"] and saved == "C:/informe.csv"
+    assert folder is None, "cancelar devuelve None"
+    assert calls[0] == ("open", "Abrir imagen", [("Imágenes", ["png", "jpg", "gif"]), ("Todo", ["*"])], None, None)
+    assert calls[1][3] == "C:/fotos"
+    assert calls[3] == ("save", None, [("CSV", ["csv"])], None, "informe.csv")
+    with pytest.raises(TypeError, match="filters"):
+        asyncio.run(ly.open_file(filters=["png"]))
+    with pytest.raises(TypeError, match="title"):
+        asyncio.run(ly.open_folder(title=3))

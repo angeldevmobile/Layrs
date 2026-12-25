@@ -149,6 +149,13 @@ El nodo `Input` guarda su valor en `text` y su estado de edición en `edit` (`Ed
 - **Modal.** `Ui::modal()` es la última capa visible. Tab recorre solo lo enfocable de esa capa. Esc emite `Event::Dismiss(capa)`, igual que un clic que termina sobre el fondo mismo; un clic en un hueco del panel no cierra (`click_target` corta en la capa si el clic no fue sobre ella).
 - **Foco.** Al abrirse, la capa recuerda el foco que había y, al final del siguiente `layout` (cuando sus hijos ya son visibles), enfoca lo primero enfocable que tenga. Al cerrarse, devuelve el foco a donde estaba si ese nodo sigue visible.
 
+## Diálogos de archivo (`ly.open_file`…)
+
+- **rfd.** `layrs-platform/src/dialogs.rs` envuelve `rfd::AsyncFileDialog` (0.18): en Windows el `IFileDialog` del sistema, en macOS `NSOpenPanel`/`NSSavePanel`, en Linux el portal XDG. `file_dialog(FileDialog, FileRequest)` devuelve las rutas elegidas, vacío si se cancela.
+- **Modal.** Al crear la ventana se guarda en `PARENT` (y se borra al salir de `run_app`); el diálogo la usa como padre, así que el sistema la deshabilita mientras está abierto.
+- **Sin bloquear la UI.** El diálogo se espera con `pollster::block_on` en el hilo que lo pide. En Python, `files.py` lo lanza con `asyncio.to_thread` y `_layrs.file_dialog` suelta el GIL (`py.detach`), así que ni el bucle de asyncio ni el de winit se paran.
+- **Filtros.** `files.py` acepta `{"Imágenes": ["png", ".jpg", "*.gif"]}` y deja solo la extensión; una lista vacía se convierte en `*`.
+
 ## Spinner (`ly.spinner`)
 
 `ly.spinner(size=20, stroke=2, **estilos)` crea un nodo `Spinner` de `size`×`size` px, con color `primary` por defecto. `layrs-render` pinta un círculo tenue (el color al 20 %) y encima un arco de un 28 % de vuelta que da una vuelta cada 0,8 s. El ángulo sale de la hora del frame, medida desde un instante común, así que todos los spinners giran sincronizados.

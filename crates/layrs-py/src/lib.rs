@@ -3,7 +3,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 use layrs_core::{Command, Event, Kind, Live, next_id};
-use layrs_platform::{Inbox, Outgoing, Render, WindowConfig};
+use layrs_platform::{FileDialog, FileRequest, Inbox, Outgoing, Render, WindowConfig};
 use layrs_style::{Decl, Theme, Value};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -195,6 +195,22 @@ fn set_live(id: u64, live: &str) -> PyResult<()> {
 }
 
 #[pyfunction]
+#[pyo3(signature = (mode, title=None, filters=Vec::new(), folder=None, name=None))]
+fn file_dialog(
+    py: Python<'_>,
+    mode: &str,
+    title: Option<String>,
+    filters: Vec<(String, Vec<String>)>,
+    folder: Option<std::path::PathBuf>,
+    name: Option<String>,
+) -> PyResult<Vec<String>> {
+    let mode = FileDialog::parse(mode).ok_or_else(|| PyValueError::new_err(format!("modo de diálogo desconocido: '{mode}'")))?;
+    let request = FileRequest { title, filters, folder, name };
+    let paths = py.detach(move || layrs_platform::file_dialog(mode, request));
+    Ok(paths.into_iter().map(|p| p.to_string_lossy().into_owned()).collect())
+}
+
+#[pyfunction]
 fn icon_names() -> Vec<&'static str> {
     layrs_icons::names()
 }
@@ -296,6 +312,7 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_arrows, m)?)?;
     m.add_function(wrap_pyfunction!(set_focusable, m)?)?;
     m.add_function(wrap_pyfunction!(set_alt, m)?)?;
+    m.add_function(wrap_pyfunction!(file_dialog, m)?)?;
     m.add_function(wrap_pyfunction!(set_live, m)?)?;
     m.add_function(wrap_pyfunction!(has_pending, m)?)?;
     m.add_function(wrap_pyfunction!(icon_names, m)?)?;

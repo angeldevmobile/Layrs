@@ -295,11 +295,17 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - Cursor y selección dentro de los campos: `TextRun` con posiciones por carácter; probado con el TextPattern de UI Automation (texto, cursor en la posición 10, seleccionar «la » desde el lector, rectángulo del texto).
 - Probado con NVDA 2026.3.3 portable (hash y firma de NV Access verificados; sintetizador en silencio y registro de lo que dice) en la app git: «lista, Historial, 1 de 4», «Obtener, botón», «Buscar mensaje, autor o hash…, edición, en blanco», eco de cada letra, «12 commits» y «4 commits» al filtrar, la letra o palabra bajo el cursor con flechas y Ctrl+←, y los commits con «3 de 4». Destapó tres fallos ya corregidos: la fila seleccionada se volvía otra lista (se oía «lista, lista»), el total va en la lista contenedora (Windows lo toma de ahí) y la posición de AccessKit empieza en 0.
 
+### Diálogos del sistema
+
+- `ly.open_file`, `ly.open_files`, `ly.open_folder` y `ly.save_file` (async; `title=`, `filters=`, `folder=`, `name=`) sobre `rfd` 0.18, con la ventana de la app como padre. En Python van por `asyncio.to_thread` y sin GIL. Test en `tests/python/test_api.py`.
+- Probado en ventana real: el diálogo «Abrir repositorio» sale en español, con el tema oscuro y modal (la app queda deshabilitada); al cancelar, la app vuelve a responder y el estado no cambia.
+- `examples/09_selector.py`: selector de carpetas hecho con Layrs (lugares, recientes, migas de pan, buscador, lista y estado git de la carpeta) junto al botón del diálogo del sistema, para comparar.
+
 ## Dónde nos quedamos (24-12-2026)
 
 Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales, el stash en la app git, `ly.dialog`, pull/push, crear y borrar ramas, y las mejoras de rendimiento con las métricas del README.
 
-Estado de los tests: 47 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 7 en `layrs-platform`, 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 47 en Python. Todos pasan.
+Estado de los tests: 47 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 7 en `layrs-platform`, 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 48 en Python. Todos pasan.
 
 ## Siguiente
 

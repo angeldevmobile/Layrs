@@ -1,4 +1,7 @@
 mod access;
+mod dialogs;
+
+pub use dialogs::{FileDialog, FileRequest, file_dialog};
 
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
@@ -260,6 +263,7 @@ pub fn run(config: WindowConfig, inbox: &Inbox, out: Sender<Outgoing>) -> Result
         proxy,
     };
     let result = event_loop.run_app(&mut app).map_err(|e| e.to_string());
+    dialogs::set_parent(None);
     *inbox.proxy.lock().unwrap() = None;
     let _ = app.out.send(Outgoing::Closed);
     match app.error {
@@ -319,6 +323,7 @@ impl App<'_> {
         self.ui.resize(logical.width, logical.height);
         window.request_redraw();
         let access = accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &window, self.proxy.clone());
+        dialogs::set_parent(Some(window.clone()));
         self.gfx = Some(Gfx { window, access, backend, shown: false });
         Ok(())
     }

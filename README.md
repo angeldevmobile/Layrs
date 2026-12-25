@@ -140,6 +140,21 @@ ly.text(lambda: str(len(resultados())),                # se anuncia cada vez que
 
 `alt` (texto o signal) reemplaza el nombre que el lector diría. `live=True` (o `"assertive"` para interrumpir) anuncia el elemento cuando su texto cambia.
 
+## Diálogos de archivo
+
+Para abrir y guardar se usan los diálogos del sistema (el explorador de Windows, el panel de macOS, el portal de Linux), modales sobre la ventana de la app. Son funciones `async`: la interfaz sigue viva mientras el diálogo está abierto.
+
+```python
+async def abrir():
+    ruta = await ly.open_file(title="Abrir imagen", filters={"Imágenes": ["png", "jpg"]})
+    if ruta:                                   # None si se cancela
+        archivo.set(ruta)
+
+ly.button("Abrir…", on_click=abrir)
+```
+
+`ly.open_file`, `ly.open_folder` y `ly.save_file(name="informe.pdf")` devuelven una ruta o `None`; `ly.open_files` devuelve una lista. Todas aceptan `title=` y `folder=` (carpeta inicial), y las de archivos, `filters=`. Si prefieres un selector con el estilo de tu app, `examples/09_selector.py` construye uno con `ly.dialog` y `ly.list`, junto al del sistema para comparar.
+
 ## Ejemplo completo: app tipo git
 
 Sidebar que colapsa a iconos en pantallas chicas, vistas que se crean una sola vez, lista virtualizada y carga asíncrona.

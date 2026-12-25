@@ -1,5 +1,6 @@
 from .app import app, call_soon, on_start, run
 from .dialog import dialog
+from .files import open_file, open_files, open_folder, save_file
 from .icons import icon
 from .lists import list_view as list
 from .nav import nav
@@ -31,9 +32,13 @@ __all__ = [
     "list",
     "nav",
     "on_start",
+    "open_file",
+    "open_files",
+    "open_folder",
     "pop",
     "row",
     "run",
+    "save_file",
     "scroll",
     "slide",
     "spinner",
