@@ -1256,3 +1256,24 @@ fn text_rewraps_when_width_changes_back_and_forth() {
     ui.layout();
     assert_eq!(ui.node(wrap).unwrap().rect.h, one_line);
 }
+
+#[test]
+fn right_click_and_the_menu_key_ask_for_the_nearest_context_menu() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let row = create(&mut ui, ROOT, Kind::Box, decl(&[("w", 200.0.into()), ("h", 40.0.into())]), None, true);
+    let label = create(&mut ui, row, Kind::Text, Decl::default(), Some("fila"), false);
+    ui.layout();
+    ui.pointer_moved(10.0, 10.0);
+    assert!(!ui.context_click(), "no node offers a menu yet");
+    ui.apply(Command::SetContext { id: row, on: true });
+    assert!(ui.node(label).unwrap().rect.contains(10.0, 10.0));
+    assert!(ui.context_click());
+    assert_eq!(ui.context_origin(), (10.0, 10.0));
+    assert_eq!(ui.take_events(), vec![Event::Focus(row), Event::Context(row)], "it focuses but does not click");
+    assert!(ui.context_from_keyboard());
+    assert_eq!(ui.context_origin(), (0.0, 40.0));
+    assert_eq!(ui.take_events(), vec![Event::Context(row)]);
+    ui.apply(Command::SetDisabled { id: row, disabled: true });
+    assert!(!ui.context_click());
+}

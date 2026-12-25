@@ -43,6 +43,7 @@ pub struct Ui {
     list_target: Option<vlist::Target>,
     modal_return: Vec<(NodeId, Option<NodeId>)>,
     modal_focus: Option<NodeId>,
+    context_origin: (f32, f32),
 }
 
 impl Default for Ui {
@@ -74,6 +75,7 @@ impl Ui {
             list_target: None,
             modal_return: Vec::new(),
             modal_focus: None,
+            context_origin: (0.0, 0.0),
         };
         ui.insert(ROOT, None, None, Kind::Box, defaults::root(), None, false);
         ui
@@ -238,6 +240,11 @@ impl Ui {
                     node.arrows = on;
                 }
             }
+            Command::SetContext { id, on } => {
+                if let Some(node) = self.node_mut(id) {
+                    node.context = on;
+                }
+            }
             Command::SetAlt { id, text } => self.set_access(id, |a| a.alt = text),
             Command::SetLive { id, live } => self.set_access(id, |a| a.live = live),
             Command::SetFocusable { id, focusable } => {
@@ -291,6 +298,7 @@ impl Ui {
             clickable,
             arrows: false,
             focusable: true,
+            context: false,
             state: Interaction::default(),
             style,
             rect: Rect::default(),

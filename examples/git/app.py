@@ -516,6 +516,12 @@ def change_key(item):
     return item if isinstance(item, tuple) else (item.path, item.staged, item.code)
 
 
+def change_menu(item):
+    if item.code == "!":
+        return [ly.menu_item("Marcar como resuelto", lambda: resolve(item))]
+    return [ly.menu_item("Quitar de preparados" if item.staged else "Preparar", lambda: toggle(item))]
+
+
 def change_row(item):
     if isinstance(item, tuple):
         title, count = item
@@ -525,7 +531,8 @@ def change_row(item):
         return
     code = item.code
     with ly.row(gap=10, px=16, py=6, align="center", transition=80,
-                selected=lambda: st.change() == item, hover={"bg": "subtle"}, on_click=lambda: select_change(item), on_focus=lambda: select_change(item)):
+                selected=lambda: st.change() == item, hover={"bg": "subtle"}, on_click=lambda: select_change(item), on_focus=lambda: select_change(item),
+                context_menu=lambda: change_menu(item)):
         ly.text("U" if code == "?" else code, mono=True, size="sm", weight="bold", color=CODE_COLORS.get(code, "muted"),
                 w=14, shrink=0)
         ly.text(item.path, size="sm", truncate=True, grow=True)
@@ -566,6 +573,18 @@ def branch_items():
     return items
 
 
+def branch_menu(item):
+    blocked = lambda: st.busy() or st.merging()
+    if item.remote:
+        return [ly.menu_item("Crear rama local…", lambda: start_branch(item.name, remote=True), disabled=blocked)]
+    return [
+        ly.menu_item("Cambiar a esta rama", lambda: switch_branch(item.name), disabled=lambda: item.current or blocked()),
+        ly.menu_item("Nueva rama desde aquí…", lambda: start_branch(item.name), disabled=st.busy),
+        "-",
+        ly.menu_item("Borrar…", lambda: ask_delete_branch(item.name), disabled=lambda: item.current or st.busy()),
+    ]
+
+
 def branch_row(item):
     if isinstance(item, tuple):
         title, count = item
@@ -573,7 +592,7 @@ def branch_row(item):
             ly.text(title.upper(), size="xs", weight="bold", color="muted", grow=True)
             ly.text(str(count), size="xs", color="muted")
         return
-    with ly.row(gap=10, px=20, py=10, align="center", border_b="1 subtle"):
+    with ly.row(gap=10, px=20, py=10, align="center", border_b="1 subtle", context_menu=lambda: branch_menu(item)):
         ly.icon("cloud" if item.remote else "git-branch", size=16, color="primary" if item.current else "muted")
         with ly.column(gap=2, grow=True, min_w=0):
             with ly.row(gap=8, align="center"):

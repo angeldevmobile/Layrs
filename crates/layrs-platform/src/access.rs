@@ -50,6 +50,9 @@ pub(crate) fn act(ui: &mut Ui, request: ActionRequest) {
             let (anchor, focus) = (byte(sel.anchor), byte(sel.focus));
             ui.select_text(id, anchor, focus);
         }
+        Action::ShowContextMenu => {
+            ui.open_context(id);
+        }
         Action::ScrollIntoView => ui.reveal(id),
         Action::ScrollUp | Action::ScrollDown | Action::ScrollLeft | Action::ScrollRight => {
             let Some(sc) = ui.node(id).and_then(|n| n.scroller) else { return };
@@ -154,6 +157,9 @@ impl Builder<'_> {
         }
         if interactive && node.clickable && !node.state.disabled {
             a.add_action(Action::Click);
+        }
+        if node.context && !node.state.disabled {
+            a.add_action(Action::ShowContextMenu);
         }
         if ui.can_focus(id) {
             a.add_action(Action::Focus);

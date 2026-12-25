@@ -61,6 +61,7 @@ pub struct Node {
     pub clickable: bool,
     pub arrows: bool,
     pub focusable: bool,
+    pub context: bool,
     pub state: Interaction,
     pub style: Resolved,
     pub rect: Rect,
@@ -206,6 +207,7 @@ pub enum Command {
     SetActive { id: NodeId, active: bool },
     SetArrows { id: NodeId, on: bool },
     SetFocusable { id: NodeId, focusable: bool },
+    SetContext { id: NodeId, on: bool },
     SetAlt { id: NodeId, text: Option<String> },
     SetLive { id: NodeId, live: Live },
     SetPlaceholder { id: NodeId, text: Option<String> },
@@ -231,6 +233,7 @@ pub enum Event {
     Focus(NodeId),
     Blur(NodeId),
     Dismiss(NodeId),
+    Context(NodeId),
     Scroll(NodeId, [f32; 4]),
     ListRange(NodeId, usize, usize, Option<usize>),
 }

@@ -1,8 +1,14 @@
 mod access;
 mod dialogs;
 mod ime;
+mod shell;
+#[cfg_attr(windows, path = "native.rs")]
+#[cfg_attr(not(windows), path = "native_stub.rs")]
+mod native;
 
 pub use dialogs::{FileDialog, FileRequest, file_dialog};
+pub use native::check_key;
+pub use shell::{Image, MenuEntry, MenuUpdate, Shell};
 
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
@@ -69,6 +75,8 @@ impl Render {
 pub enum Wake {
     Inbox,
     Access(accesskit_winit::Event),
+    Shell(u64),
+    Frame,
 }
 
 impl From<accesskit_winit::Event> for Wake {
@@ -80,12 +88,22 @@ impl From<accesskit_winit::Event> for Wake {
 #[derive(Default)]
 pub struct Inbox {
     queue: Mutex<Vec<Command>>,
+    shell: Mutex<Vec<Shell>>,
     proxy: Mutex<Option<EventLoopProxy<Wake>>>,
 }
 
 impl Inbox {
     pub fn push(&self, batch: Vec<Command>) {
         self.queue.lock().unwrap().extend(batch);
+        self.wake();
+    }
+
+    pub fn shell(&self, command: Shell) {
+        self.shell.lock().unwrap().push(command);
+        self.wake();
+    }
+
+    fn wake(&self) {
         if let Some(proxy) = self.proxy.lock().unwrap().as_ref() {
             let _ = proxy.send_event(Wake::Inbox);
         }
@@ -246,10 +264,14 @@ struct App<'a> {
     defer_until: Option<Instant>,
     proxy: EventLoopProxy<Wake>,
     ime: ime::ImeState,
+    native: native::Native,
 }
 
 pub fn run(config: WindowConfig, inbox: &Inbox, out: Sender<Outgoing>) -> Result<(), String> {
-    let event_loop = EventLoop::<Wake>::with_user_event().build().map_err(|e| e.to_string())?;
+    let native = native::Native::default();
+    let mut builder = EventLoop::<Wake>::with_user_event();
+    native.hook(&mut builder);
+    let event_loop = builder.build().map_err(|e| e.to_string())?;
     *inbox.proxy.lock().unwrap() = Some(event_loop.create_proxy());
     let proxy = event_loop.create_proxy();
     let mut app = App {
@@ -264,9 +286,11 @@ pub fn run(config: WindowConfig, inbox: &Inbox, out: Sender<Outgoing>) -> Result
         defer_until: None,
         proxy,
         ime: Default::default(),
+        native,
     };
     let result = event_loop.run_app(&mut app).map_err(|e| e.to_string());
     dialogs::set_parent(None);
+    app.native.close();
     *inbox.proxy.lock().unwrap() = None;
     let _ = app.out.send(Outgoing::Closed);
     match app.error {
@@ -327,6 +351,7 @@ impl App<'_> {
         window.request_redraw();
         let access = accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &window, self.proxy.clone());
         dialogs::set_parent(Some(window.clone()));
+        self.native.attach(&window, self.proxy.clone());
         self.gfx = Some(Gfx { window, access, backend, shown: false });
         Ok(())
     }
@@ -336,6 +361,7 @@ impl App<'_> {
         let changed = self.ui.needs_paint();
         self.ui.layout();
         self.update_ime();
+        self.native.sync(&self.ui);
         self.send_events();
         if changed {
             self.update_access();
@@ -435,8 +461,48 @@ impl App<'_> {
         }
     }
 
+    fn run_shell(&mut self, event_loop: &ActiveEventLoop) {
+        if self.gfx.is_none() {
+            return;
+        }
+        let commands = std::mem::take(&mut *self.inbox.shell.lock().unwrap());
+        for command in commands {
+            match command {
+                Shell::Quit => event_loop.exit(),
+                Shell::Show => self.show(),
+                Shell::Hide => self.hide(),
+                other => {
+                    if let Err(e) = self.native.apply(other, &self.ui) {
+                        eprintln!("layrs: {e}");
+                    }
+                }
+            }
+        }
+    }
+
+    fn show(&mut self) {
+        let Some(gfx) = self.gfx.as_mut() else { return };
+        if let Backend::Cpu(c) = &mut gfx.backend {
+            let (width, height) = c.renderer.size();
+            c.renderer = CpuRenderer::new(width, height);
+        }
+        gfx.shown = true;
+        gfx.window.set_visible(true);
+        gfx.window.set_minimized(false);
+        gfx.window.focus_window();
+        gfx.window.request_redraw();
+    }
+
+    fn hide(&mut self) {
+        if let Some(gfx) = self.gfx.as_mut() {
+            gfx.shown = true;
+            gfx.window.set_visible(false);
+        }
+    }
+
     fn after_input(&mut self) {
         self.update_ime();
+        self.native.sync(&self.ui);
         self.send_events();
         if let Some(gfx) = &self.gfx {
             let icon = match self.ui.cursor_shape() {
@@ -459,7 +525,10 @@ impl ApplicationHandler<Wake> for App<'_> {
         }
         self.sync();
         match self.init(event_loop) {
-            Ok(()) => self.redraw(),
+            Ok(()) => {
+                self.run_shell(event_loop);
+                self.redraw();
+            }
             Err(e) => {
                 self.error = Some(e);
                 event_loop.exit();
@@ -467,11 +536,21 @@ impl ApplicationHandler<Wake> for App<'_> {
         }
     }
 
-    fn user_event(&mut self, _: &ActiveEventLoop, wake: Wake) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, wake: Wake) {
         match wake {
             Wake::Inbox => {
                 self.ui.reply_received();
                 self.sync();
+                self.run_shell(event_loop);
+            }
+            Wake::Shell(id) => {
+                self.native.clicked(id);
+                let _ = self.out.send(Outgoing::Event(Event::Click(id)));
+            }
+            Wake::Frame => {
+                if self.ui.needs_paint() || self.ui.animating(Instant::now()) {
+                    native::repaint_under_menu();
+                }
             }
             Wake::Access(event) => match event.window_event {
                 accesskit_winit::WindowEvent::InitialTreeRequested => {
@@ -517,6 +596,7 @@ impl ApplicationHandler<Wake> for App<'_> {
             None => return,
         };
         match event {
+            WindowEvent::CloseRequested if self.native.close_to_tray() => self.hide(),
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(size) => {
                 let gfx = self.gfx.as_mut().unwrap();
@@ -557,6 +637,10 @@ impl ApplicationHandler<Wake> for App<'_> {
                 }
                 self.after_input();
             }
+            WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Right, .. } => {
+                self.ui.context_click();
+                self.after_input();
+            }
             WindowEvent::MouseWheel { delta, .. } => {
                 let line = self.ui.theme().scroll_step;
                 let (dx, dy) = match delta {
@@ -572,10 +656,18 @@ impl ApplicationHandler<Wake> for App<'_> {
             }
             WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                if event.logical_key == WinitKey::Named(NamedKey::ContextMenu)
+                    || event.logical_key == WinitKey::Named(NamedKey::F10) && self.modifiers.shift_key()
+                {
+                    self.ui.context_from_keyboard();
+                    self.after_input();
+                    return;
+                }
                 let mods = mods(self.modifiers);
                 let handled = key(&event).is_some_and(|k| self.ui.key_down(k, mods, &mut self.clipboard));
                 if !handled
                     && !mods.command
+                    && (cfg!(target_os = "macos") || self.modifiers.control_key() || !self.modifiers.alt_key())
                     && let Some(text) = &event.text
                 {
                     self.ui.insert_text(text);

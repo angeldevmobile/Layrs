@@ -155,6 +155,22 @@ ly.button("Abrir…", on_click=abrir)
 
 `ly.open_file`, `ly.open_folder` y `ly.save_file(name="informe.pdf")` devuelven una ruta o `None`; `ly.open_files` devuelve una lista. Todas aceptan `title=` y `folder=` (carpeta inicial), y las de archivos, `filters=`. Si prefieres un selector con el estilo de tu app, `examples/09_selector.py` construye uno con `ly.dialog` y `ly.list`, junto al del sistema para comparar.
 
+**Menús y bandeja del sistema** (por ahora solo en Windows):
+
+```python
+ly.menu_bar([
+    ly.menu("&Archivo", [
+        ly.menu_item("&Abrir…", abrir, key="Ctrl+O"),
+        "-",
+        ly.menu_item("&Salir", ly.quit, key="Ctrl+Q"),
+    ]),
+])
+ly.row(context_menu=[ly.menu_item("Borrar", borrar)])
+ly.tray("bell", tooltip="Mi app", close_to_tray=True, menu=[ly.menu_item("Salir", ly.quit)])
+```
+
+La etiqueta, `disabled=` y `checked=` aceptan estados y funciones. `&` marca la letra de acceso con Alt (`&&` escribe un `&`). `context_menu=` va en cualquier widget y también acepta una función que devuelva la lista. Con `close_to_tray=True`, cerrar la ventana la oculta y un clic en el icono la recupera. Ejemplo completo: `examples/10_menus.py`.
+
 ## Ejemplo completo: app tipo git
 
 Sidebar que colapsa a iconos en pantallas chicas, vistas que se crean una sola vez, lista virtualizada y carga asíncrona.

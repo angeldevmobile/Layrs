@@ -96,7 +96,7 @@ SELECTED = {"active": {"bg": "primary/15"}}
 
 def _create(kind, *, node_id=None, text=None, effects=None, events=None, content=None, style=None,
             on_click=None, on_focus=None, on_blur=None, disabled=None, focusable=None, selected=None, alt=None, live=None,
-            index=None, cls=None, **props):
+            context_menu=None, index=None, cls=None, **props):
     node_id = node_id or _layrs.new_id()
     effects = effects if effects is not None else []
     base = as_dicts(style)
@@ -132,12 +132,22 @@ def _create(kind, *, node_id=None, text=None, effects=None, events=None, content
             _layrs.set_alt(node_id, _alt(first))
     if live is not None:
         _layrs.set_live(node_id, _live(live))
+    if context_menu is not None:
+        if not callable(context_menu) and not isinstance(context_menu, (list, tuple)):
+            raise TypeError("context_menu= espera una lista de ly.menu_item(...) o una función que la devuelva")
+        _layrs.set_context(node_id, True)
+        events = {**(events or {}), "context": lambda: _open_context(context_menu)}
     own = {"click": _handler("on_click", on_click), "focus": _handler("on_focus", on_focus),
            "blur": _handler("on_blur", on_blur)}
     events = {k: v for k, v in {**(events or {}), **{k: v for k, v in own.items() if v}}.items() if v}
     if events:
         handlers[node_id] = events
     return (cls or Node)(node_id, effects)
+
+
+def _open_context(items):
+    from .menus import open_context
+    open_context(items)
 
 
 def _alt(value):

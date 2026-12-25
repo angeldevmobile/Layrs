@@ -123,4 +123,44 @@ impl Ui {
             self.events.push(if layer { Event::Dismiss(pressed) } else { Event::Click(pressed) });
         }
     }
+
+    pub fn context_origin(&self) -> (f32, f32) {
+        self.context_origin
+    }
+
+    fn opens_context(&self, id: NodeId) -> bool {
+        self.node(id).is_some_and(|n| n.context && !n.state.disabled)
+    }
+
+    pub fn context_click(&mut self) -> bool {
+        let Some((x, y)) = self.pointer else { return false };
+        let path = self.hit_path(x, y);
+        let Some(id) = path.iter().rev().copied().find(|id| self.opens_context(*id)) else { return false };
+        self.set_keyboard_mode(false);
+        if let Some(target) = self.click_target(&path).filter(|t| self.focusable(*t)) {
+            self.focus(Some(target));
+        }
+        self.context_origin = (x, y);
+        self.events.push(Event::Context(id));
+        true
+    }
+
+    pub fn context_from_keyboard(&mut self) -> bool {
+        self.focused().is_some_and(|id| !self.composing() && self.open_context(id))
+    }
+
+    pub fn open_context(&mut self, from: NodeId) -> bool {
+        let Some(rect) = self.node(from).map(|n| n.rect) else { return false };
+        let mut at = Some(from);
+        while let Some(id) = at {
+            if self.opens_context(id) {
+                let (width, height) = self.size;
+                self.context_origin = (rect.x.clamp(0.0, width), (rect.y + rect.h).clamp(0.0, height));
+                self.events.push(Event::Context(id));
+                return true;
+            }
+            at = self.node(id).and_then(|n| n.parent);
+        }
+        false
+    }
 }

@@ -308,19 +308,26 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - Probado en ventana real con un IME simulado (mensajes `WM_IME_*` y funciones de `imm32` sustituidas dentro del proceso): componer, convertir, confirmar, cancelar, clic en otro campo a media composición, Tab ignorado y contraseña.
 - **Pendiente:** probarlo con un IME de verdad. El equipo solo tiene teclados en español y Windows no activa el coreano ni el japonés sin añadir su idioma.
 
+### Menús y bandeja (Windows)
+
+- `ly.menu_bar`, `ly.menu`, `ly.menu_item`, `context_menu=` en cualquier widget, `ly.tray` (con `close_to_tray=True`), `ly.show_window`, `ly.hide_window` y `ly.quit`. Detalles en `docs/arquitectura.md`. Ejemplo: `examples/10_menus.py`. La app git tiene menú contextual en cambios y ramas.
+- Probado en ventana real: atajos, Alt+letra, submenús, marcas, clic derecho, tecla Menú, Shift+F10, tema claro y oscuro, cerrar a la bandeja, volver con un clic (simulado con su mensaje) y salir.
+- Arreglado de paso: Alt+letra escribía la letra en el campo enfocado.
+- Falta: macOS y Linux, copiar/pegar como menú contextual de `ly.input`, notificaciones, y ver a ojo el icono en la bandeja.
+
 ## Dónde nos quedamos (25-12-2026)
 
-Lo último: IME en `ly.input`. Antes, el 24-12:
+Lo último: menús y bandeja, y antes el IME en `ly.input`. Antes, el 24-12:
 
 Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales, el stash en la app git, `ly.dialog`, pull/push, crear y borrar ramas, y las mejoras de rendimiento con las métricas del README.
 
 Después, camino «nativa»: dibujo por CPU con modo automático según la pantalla, repintado parcial (`d08d8e4`), scroll por CPU desplazando píxeles (`b8bbc71`), AccessKit (`026ab3a`), `alt`/`live` y cursor en campos para lectores (`5baa5e8`), correcciones tras probar con NVDA (`1394300`) y diálogos de archivo del sistema con el ejemplo `09_selector.py` (`5ed700d`). Lo último que se hizo: los diálogos nativos, probados en ventana real (modal, cancelar no cambia nada).
 
-Estado de los tests: 50 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 8 en `layrs-platform`, 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 48 en Python. Todos pasan.
+Estado de los tests: 51 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 11 en `layrs-platform`, 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 49 en Python. Todos pasan.
 
 ## Siguiente
 
-Probar el IME con un teclado real (añadir coreano o japonés en Windows). Después, seguir el camino «nativa»: menús nativos y bandeja, GPU compartida entre ventanas, y opcionalmente `ly.alert`/`ly.confirm` nativos. Pendientes pequeños: el hash que se sale en la app git con la ventana estrecha, una prueba de sesión larga para detectar fugas de memoria y el anclaje de la lista al vaciar el filtro. Falta probar el diálogo eligiendo una carpeta de verdad (solo se probó cancelando).
+Probar el IME con un teclado real (añadir coreano o japonés en Windows). Después, seguir el camino «nativa»: GPU compartida entre ventanas, y opcionalmente `ly.alert`/`ly.confirm` nativos. Pendientes pequeños: el hash que se sale en la app git con la ventana estrecha, una prueba de sesión larga para detectar fugas de memoria y el anclaje de la lista al vaciar el filtro. Falta probar el diálogo eligiendo una carpeta de verdad (solo se probó cancelando).
 
 La app tipo git cubre historial, cambios, ramas, stash y pull/push. Cada cosa que falte en el framework se anota y se arregla como estas 6.
 

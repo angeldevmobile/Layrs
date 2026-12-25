@@ -3,8 +3,8 @@ use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 use layrs_core::{Command, Event, Kind, Live, next_id};
-use layrs_platform::{FileDialog, FileRequest, Inbox, Outgoing, Render, WindowConfig};
-use layrs_style::{Decl, Theme, Value};
+use layrs_platform::{FileDialog, FileRequest, Image, Inbox, MenuEntry, MenuUpdate, Outgoing, Render, Shell, WindowConfig};
+use layrs_style::{ColorRef, Decl, Theme, Value};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
@@ -211,6 +211,101 @@ fn file_dialog(
 }
 
 #[pyfunction]
+fn set_context(id: u64, on: bool) {
+    queue(Command::SetContext { id, on });
+}
+
+type PyItem<'py> = (u64, String, Option<String>, bool, Option<bool>, Option<Vec<Bound<'py, PyAny>>>);
+
+fn to_menu(items: &[Bound<'_, PyAny>]) -> PyResult<Vec<MenuEntry>> {
+    let entry = |item: &Bound<'_, PyAny>| {
+        if item.is_none() {
+            return Ok(MenuEntry::Separator);
+        }
+        let (id, label, key, enabled, checked, children): PyItem = item.extract()?;
+        Ok(match children {
+            Some(children) => MenuEntry::Submenu { id, label, enabled, items: to_menu(&children)? },
+            None => MenuEntry::Item { id, label, key, enabled, checked },
+        })
+    };
+    items.iter().map(entry).collect()
+}
+
+fn to_image(icon: &str, color: &str) -> PyResult<Image> {
+    if !layrs_icons::exists(icon) {
+        return Image::png(std::path::Path::new(icon)).map_err(PyValueError::new_err);
+    }
+    let color = match ColorRef::parse(color).map_err(PyValueError::new_err)? {
+        ColorRef::Rgba(c) => c,
+        ColorRef::Token(name, alpha) => {
+            let theme = KNOWN_THEME.lock().unwrap();
+            theme.check_colors([name.as_str()]).map_err(PyValueError::new_err)?;
+            theme.color(&name, false).or(theme.color(&name, true)).unwrap_or_default().with_alpha(alpha)
+        }
+    };
+    Ok(Image::icon(icon, color))
+}
+
+#[pyfunction]
+fn check_key(key: &str) -> PyResult<()> {
+    layrs_platform::check_key(key).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+#[pyo3(signature = (items=None))]
+fn menu_bar(items: Option<Vec<Bound<'_, PyAny>>>) -> PyResult<()> {
+    INBOX.shell(Shell::MenuBar(items.map(|i| to_menu(&i)).transpose()?));
+    Ok(())
+}
+
+#[pyfunction]
+fn popup_menu(items: Vec<Bound<'_, PyAny>>) -> PyResult<()> {
+    INBOX.shell(Shell::Popup(to_menu(&items)?));
+    Ok(())
+}
+
+#[pyfunction]
+#[pyo3(signature = (id, label=None, enabled=None, checked=None))]
+fn menu_update(id: u64, label: Option<String>, enabled: Option<bool>, checked: Option<bool>) {
+    INBOX.shell(Shell::Update(MenuUpdate { id, label, enabled, checked }));
+}
+
+#[pyfunction]
+fn tray(id: u64, icon: &str, color: &str, tooltip: String, close_to_tray: bool) -> PyResult<()> {
+    INBOX.shell(Shell::Tray { id, image: to_image(icon, color)?, tooltip, close_to_tray });
+    Ok(())
+}
+
+#[pyfunction]
+fn tray_icon(icon: &str, color: &str) -> PyResult<()> {
+    INBOX.shell(Shell::TrayImage(to_image(icon, color)?));
+    Ok(())
+}
+
+#[pyfunction]
+fn tray_tooltip(text: String) {
+    INBOX.shell(Shell::TrayTooltip(text));
+}
+
+#[pyfunction]
+fn tray_menu(items: Vec<Bound<'_, PyAny>>) -> PyResult<()> {
+    INBOX.shell(Shell::TrayMenu(to_menu(&items)?));
+    Ok(())
+}
+
+#[pyfunction]
+fn window(action: &str) -> PyResult<()> {
+    INBOX.shell(match action {
+        "show" => Shell::Show,
+        "hide" => Shell::Hide,
+        "quit" => Shell::Quit,
+        "remove_tray" => Shell::RemoveTray,
+        other => return Err(PyValueError::new_err(format!("acción de ventana desconocida: '{other}'"))),
+    });
+    Ok(())
+}
+
+#[pyfunction]
 fn icon_names() -> Vec<&'static str> {
     layrs_icons::names()
 }
@@ -286,6 +381,7 @@ fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<PyEvent> {
         Outgoing::Event(Event::Submit(id)) => Some(("submit", Some(id), None)),
         Outgoing::Event(Event::Focus(id)) => Some(("focus", Some(id), None)),
         Outgoing::Event(Event::Blur(id)) => Some(("blur", Some(id), None)),
+        Outgoing::Event(Event::Context(id)) => Some(("context", Some(id), None)),
         Outgoing::Event(Event::Dismiss(id)) => Some(("dismiss", Some(id), None)),
         Outgoing::Closed => Some(("closed", None, None)),
     }
@@ -315,6 +411,16 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(file_dialog, m)?)?;
     m.add_function(wrap_pyfunction!(set_live, m)?)?;
     m.add_function(wrap_pyfunction!(has_pending, m)?)?;
+    m.add_function(wrap_pyfunction!(set_context, m)?)?;
+    m.add_function(wrap_pyfunction!(check_key, m)?)?;
+    m.add_function(wrap_pyfunction!(menu_bar, m)?)?;
+    m.add_function(wrap_pyfunction!(popup_menu, m)?)?;
+    m.add_function(wrap_pyfunction!(menu_update, m)?)?;
+    m.add_function(wrap_pyfunction!(tray, m)?)?;
+    m.add_function(wrap_pyfunction!(tray_icon, m)?)?;
+    m.add_function(wrap_pyfunction!(tray_tooltip, m)?)?;
+    m.add_function(wrap_pyfunction!(tray_menu, m)?)?;
+    m.add_function(wrap_pyfunction!(window, m)?)?;
     m.add_function(wrap_pyfunction!(icon_names, m)?)?;
     m.add_function(wrap_pyfunction!(icon_license, m)?)?;
     m.add_function(wrap_pyfunction!(remove, m)?)?;

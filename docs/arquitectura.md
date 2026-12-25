@@ -157,6 +157,19 @@ El nodo `Input` guarda su valor en `text` y su estado de edición en `edit` (`Ed
 - **Sin bloquear la UI.** El diálogo se espera con `pollster::block_on` en el hilo que lo pide. En Python, `files.py` lo lanza con `asyncio.to_thread` y `_layrs.file_dialog` suelta el GIL (`py.detach`), así que ni el bucle de asyncio ni el de winit se paran.
 - **Filtros.** `files.py` acepta `{"Imágenes": ["png", ".jpg", "*.gif"]}` y deja solo la extensión; una lista vacía se convierte en `*`.
 
+## Menús y bandeja (`ly.menu_bar`, `context_menu=`, `ly.tray`)
+
+Son los del sistema, con `muda` y `tray-icon`, solo en Windows (`layrs-platform/src/native.rs`; en otros sistemas `native_stub.rs` avisa una vez y no hace nada). Python (`menus.py`) describe el menú con tuplas y manda órdenes `Shell` por una cola aparte de los `Command`.
+
+- **Clics.** Cada elemento tiene un id de `new_id`, así que su clic llega a Python como un `Click` normal.
+- **Cambios.** Un estado en `label`, `disabled=` o `checked=` actualiza solo ese elemento (`Shell::Update`). Si la lista entera es una función, se rehace el menú. Windows cambia la marca de un elemento al pulsarlo; se restaura y manda siempre el estado de la app.
+- **Menú contextual.** Clic derecho, tecla Menú, Shift+F10 o la acción del lector de pantalla emiten `Context` para el nodo más cercano con `context_menu=`. Enfoca la fila, pero no la pulsa. Python crea el menú en ese momento.
+- **Sin congelar la ventana.** El menú se abre desde un mensaje propio de la ventana (`OPEN_POPUP`), fuera del manejador de winit. Mientras hay uno abierto, `about_to_wait` no corre y Windows casi no entrega repintados: un temporizador los fuerza si hay cambios o animaciones.
+- **Atajos.** Se traducen en el `msg_hook` de winit. Con un campo enfocado se respetan las teclas de edición (letras, Supr, flechas, Ctrl+A/C/V/X); con un `ly.dialog` abierto no actúan.
+- **Letras de acceso.** winit responde a `WM_MENUCHAR` cerrando el menú; se intercepta para que funcionen. Alt+letra ya no escribe en el campo enfocado.
+- **Tema.** Siguen el tema de la app, no el del sistema (`SetPreferredAppMode`, una función de Windows sin documentar; si falta, quedan claros).
+- **Icono.** Un nombre de Lucide se dibuja a 32 px con el pintor por CPU y se tiñe con `color=`; también vale un `.png`.
+
 ## Spinner (`ly.spinner`)
 
 `ly.spinner(size=20, stroke=2, **estilos)` crea un nodo `Spinner` de `size`×`size` px, con color `primary` por defecto. `layrs-render` pinta un círculo tenue (el color al 20 %) y encima un arco de un 28 % de vuelta que da una vuelta cada 0,8 s. El ángulo sale de la hora del frame, medida desde un instante común, así que todos los spinners giran sincronizados.

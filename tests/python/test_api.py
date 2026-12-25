@@ -673,3 +673,61 @@ def test_file_dialogs_pass_options_and_return_paths(monkeypatch):
         asyncio.run(ly.open_file(filters=["png"]))
     with pytest.raises(TypeError, match="title"):
         asyncio.run(ly.open_folder(title=3))
+
+
+def test_menus_build_update_and_clean_up(monkeypatch):
+    from layrs import menus, widgets
+
+    sent = []
+    for name in ("menu_bar", "popup_menu", "tray", "tray_menu", "tray_icon", "tray_tooltip", "window"):
+        monkeypatch.setattr(menus._layrs, name, lambda *a, n=name: sent.append((n, *a)))
+    monkeypatch.setattr(menus._layrs, "menu_update", lambda i, **k: sent.append(("update", i, k)))
+
+    clicks, on, busy = [], ly.state(True), ly.state(False)
+    ly.menu_bar([ly.menu("&Archivo", [ly.menu_item("Abrir", lambda: clicks.append(1), key="Ctrl+O", disabled=busy), "-", None,
+                                      ly.menu_item("Ver", checked=on)])])
+    (_, [(_, label, _, _, _, (item, separator, check))]) = sent.pop()
+    assert label == "&Archivo" and separator is None
+    assert item[1:] == ("Abrir", "Ctrl+O", True, None, None) and check[4] is True
+    widgets.handlers[item[0]]["click"]()
+    assert clicks == [1]
+    busy.set(True)
+    on.set(False)
+    assert sent == [("update", item[0], {"enabled": False}), ("update", check[0], {"checked": False})]
+
+    names = ly.state(["a"])
+    sent.clear()
+    ly.menu_bar(lambda: [ly.menu_item(n, lambda: None) for n in names()])
+    assert item[0] not in widgets.handlers
+    names.set(["a", "b"])
+    assert [len(s[1]) for s in sent] == [1, 2]
+    ly.menu_bar(None)
+    names.set([])
+    assert sent[-1] == ("menu_bar", None) and not menus._bar.ids
+
+    node = ly.text("fila", context_menu=lambda: [ly.menu_item("Borrar", lambda: clicks.append(2))])
+    widgets.handlers[node.id]["context"]()
+    kind, [entry] = sent.pop()
+    assert kind == "popup_menu"
+    widgets.handlers[entry[0]]["click"]()
+    assert clicks == [1, 2]
+
+    tip = ly.state("uno")
+    ly.tray("bell", tooltip=tip, close_to_tray=True, menu=[ly.menu_item("Salir", ly.quit)])
+    assert [s[0] for s in sent] == ["menu_bar", "menu_bar", "menu_bar", "tray", "tray_menu"]
+    assert sent[-2][2:] == ("bell", "primary", "uno", True)
+    tip.set("dos")
+    assert sent[-1] == ("tray_tooltip", "dos")
+    ly.tray(None)
+    assert sent[-1] == ("window", "remove_tray")
+
+    with pytest.raises(ValueError, match="atajo"):
+        ly.menu_item("x", key="Ctrl+Nada")
+    with pytest.raises(TypeError, match="menu_item"):
+        ly.menu("x", ["texto"])
+    with pytest.raises(ValueError, match="Lucide"):
+        ly.tray("no-existe")
+    with pytest.raises(TypeError, match="context_menu"):
+        ly.text("x", context_menu="x")
+    node.remove()
+    _layrs.flush()
