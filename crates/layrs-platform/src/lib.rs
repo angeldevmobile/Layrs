@@ -5,6 +5,7 @@ use std::time::Instant;
 use layrs_core::{Clipboard, Command, CursorShape, Event, Key, Mods, ROOT, Ui};
 use layrs_render::vello::util::{RenderContext, RenderSurface};
 use layrs_render::vello::wgpu::{self, CurrentSurfaceTexture};
+use layrs_render::CpuCanvas;
 use layrs_render::vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
@@ -48,11 +49,49 @@ impl Inbox {
 
 struct Gfx {
     window: Arc<Window>,
+    backend: Backend,
+    shown: bool,
+}
+
+enum Backend {
+    Gpu(Box<GpuGfx>),
+    Cpu(Box<CpuGfx>),
+}
+
+struct GpuGfx {
     context: RenderContext,
     surface: RenderSurface<'static>,
     renderer: Renderer,
     scene: Scene,
-    shown: bool,
+}
+
+struct CpuGfx {
+    surface: softbuffer::Surface<Arc<Window>, Arc<Window>>,
+    canvas: CpuCanvas,
+}
+
+fn gpu_backend(window: &Arc<Window>, width: u32, height: u32) -> Result<Backend, String> {
+    let mut context = RenderContext::new();
+    let surface = pollster::block_on(context.create_surface(window.clone(), width, height, wgpu::PresentMode::AutoVsync))
+        .map_err(|e| format!("no se pudo crear la superficie gráfica: {e}"))?;
+    let device = &context.devices[surface.dev_id].device;
+    let renderer = Renderer::new(device, RendererOptions { antialiasing_support: AaSupport::area_only(), ..Default::default() })
+        .map_err(|e| format!("no se pudo iniciar el renderizador: {e}"))?;
+    Ok(Backend::Gpu(Box::new(GpuGfx { context, surface, renderer, scene: Scene::new() })))
+}
+
+fn cpu_backend(window: &Arc<Window>, width: u32, height: u32) -> Result<Backend, String> {
+    let context = softbuffer::Context::new(window.clone()).map_err(|e| format!("no se pudo abrir la pantalla: {e}"))?;
+    let mut surface =
+        softbuffer::Surface::new(&context, window.clone()).map_err(|e| format!("no se pudo crear la superficie: {e}"))?;
+    resize_buffer(&mut surface, width, height);
+    Ok(Backend::Cpu(Box::new(CpuGfx { surface, canvas: CpuCanvas::new(width as u16, height as u16) })))
+}
+
+fn resize_buffer(surface: &mut softbuffer::Surface<Arc<Window>, Arc<Window>>, width: u32, height: u32) {
+    if let (Some(w), Some(h)) = (std::num::NonZeroU32::new(width), std::num::NonZeroU32::new(height)) {
+        let _ = surface.resize(w, h);
+    }
 }
 
 #[derive(Default)]
@@ -205,27 +244,18 @@ impl App<'_> {
             window.set_outer_position(winit::dpi::PhysicalPosition::new(x.max(origin.x), y));
         }
         let size = window.inner_size();
-        let mut context = RenderContext::new();
-        let surface = pollster::block_on(context.create_surface(
-            window.clone(),
-            size.width.clamp(1, 8192),
-            size.height.clamp(1, 8192),
-            wgpu::PresentMode::AutoVsync,
-        ))
-        .map_err(|e| format!("no se pudo crear la superficie gráfica: {e}"))?;
-        let device = &context.devices[surface.dev_id].device;
-        let renderer = Renderer::new(
-            device,
-            RendererOptions { antialiasing_support: AaSupport::area_only(), ..Default::default() },
-        )
-        .map_err(|e| format!("no se pudo iniciar el renderizador: {e}"))?;
+        let (width, height) = (size.width.clamp(1, 8192), size.height.clamp(1, 8192));
+        let backend = match std::env::var("LAYRS_RENDER").as_deref() {
+            Ok("cpu") => cpu_backend(&window, width, height)?,
+            _ => gpu_backend(&window, width, height)?,
+        };
         self.ui.set_system_dark(window.theme() == Some(WinitTheme::Dark));
         let (caret_blink, double_click) = system_timings();
         self.ui.apply(Command::SetSystemTimings { caret_blink, double_click });
         let logical = size.to_logical::<f32>(window.scale_factor());
         self.ui.resize(logical.width, logical.height);
         window.request_redraw();
-        self.gfx = Some(Gfx { window, context, surface, renderer, scene: Scene::new(), shown: false });
+        self.gfx = Some(Gfx { window, backend, shown: false });
         Ok(())
     }
 
@@ -243,45 +273,59 @@ impl App<'_> {
         }
         self.defer_until = None;
         let Some(gfx) = self.gfx.as_mut() else { return };
-        let (width, height) = (gfx.surface.config.width, gfx.surface.config.height);
-        if width == 0 || height == 0 {
-            return;
-        }
-        gfx.scene.reset();
-        layrs_render::paint(&self.ui, &mut gfx.scene, gfx.window.scale_factor());
-        let base = self.ui.node(ROOT).map(|n| n.style.bg).unwrap_or_default();
-        let handle = &gfx.context.devices[gfx.surface.dev_id];
-        let params = RenderParams {
-            base_color: layrs_render::peniko_color(base.with_alpha(1.0)),
-            width,
-            height,
-            antialiasing_method: AaConfig::Area,
-        };
-        if let Err(e) =
-            gfx.renderer.render_to_texture(&handle.device, &handle.queue, &gfx.scene, &gfx.surface.target_view, &params)
-        {
-            eprintln!("layrs: error de render: {e}");
-            return;
-        }
-        if !gfx.shown {
-            gfx.window.set_visible(true);
-            gfx.shown = true;
-        }
-        let frame = match gfx.surface.surface.get_current_texture() {
-            CurrentSurfaceTexture::Success(frame) | CurrentSurfaceTexture::Suboptimal(frame) => frame,
-            CurrentSurfaceTexture::Outdated | CurrentSurfaceTexture::Lost => {
-                gfx.context.configure_surface(&gfx.surface);
-                gfx.window.request_redraw();
-                return;
+        let base = self.ui.node(ROOT).map(|n| n.style.bg).unwrap_or_default().with_alpha(1.0);
+        let scale = gfx.window.scale_factor();
+        match &mut gfx.backend {
+            Backend::Gpu(g) => {
+                let (width, height) = (g.surface.config.width, g.surface.config.height);
+                if width == 0 || height == 0 {
+                    return;
+                }
+                g.scene.reset();
+                layrs_render::paint(&self.ui, &mut g.scene, scale);
+                let handle = &g.context.devices[g.surface.dev_id];
+                let params =
+                    RenderParams { base_color: layrs_render::peniko_color(base), width, height, antialiasing_method: AaConfig::Area };
+                if let Err(e) = g.renderer.render_to_texture(&handle.device, &handle.queue, &g.scene, &g.surface.target_view, &params) {
+                    eprintln!("layrs: error de render: {e}");
+                    return;
+                }
+                if !gfx.shown {
+                    gfx.window.set_visible(true);
+                    gfx.shown = true;
+                }
+                let frame = match g.surface.surface.get_current_texture() {
+                    CurrentSurfaceTexture::Success(frame) | CurrentSurfaceTexture::Suboptimal(frame) => frame,
+                    CurrentSurfaceTexture::Outdated | CurrentSurfaceTexture::Lost => {
+                        g.context.configure_surface(&g.surface);
+                        gfx.window.request_redraw();
+                        return;
+                    }
+                    _ => return,
+                };
+                let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
+                let mut encoder = handle.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+                g.surface.blitter.copy(&handle.device, &mut encoder, &g.surface.target_view, &view);
+                handle.queue.submit([encoder.finish()]);
+                gfx.window.pre_present_notify();
+                handle.queue.present(frame);
             }
-            _ => return,
-        };
-        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut encoder = handle.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        gfx.surface.blitter.copy(&handle.device, &mut encoder, &gfx.surface.target_view, &view);
-        handle.queue.submit([encoder.finish()]);
-        gfx.window.pre_present_notify();
-        handle.queue.present(frame);
+            Backend::Cpu(c) => {
+                c.canvas.begin(layrs_render::peniko_color(base));
+                layrs_render::paint(&self.ui, &mut c.canvas, scale);
+                let pixmap = c.canvas.finish();
+                let Ok(mut buffer) = c.surface.buffer_mut() else { return };
+                for (dst, px) in buffer.iter_mut().zip(pixmap.data()) {
+                    *dst = (px.r as u32) << 16 | (px.g as u32) << 8 | px.b as u32;
+                }
+                if !gfx.shown {
+                    gfx.window.set_visible(true);
+                    gfx.shown = true;
+                }
+                gfx.window.pre_present_notify();
+                let _ = buffer.present();
+            }
+        }
         self.ui.mark_painted();
     }
 
@@ -356,8 +400,17 @@ impl ApplicationHandler<()> for App<'_> {
             WindowEvent::Resized(size) => {
                 let gfx = self.gfx.as_mut().unwrap();
                 if size.width > 0 && size.height > 0 {
-                    let max = gfx.context.devices[gfx.surface.dev_id].device.limits().max_texture_dimension_2d;
-                    gfx.context.resize_surface(&mut gfx.surface, size.width.min(max), size.height.min(max));
+                    match &mut gfx.backend {
+                        Backend::Gpu(g) => {
+                            let max = g.context.devices[g.surface.dev_id].device.limits().max_texture_dimension_2d;
+                            g.context.resize_surface(&mut g.surface, size.width.min(max), size.height.min(max));
+                        }
+                        Backend::Cpu(c) => {
+                            let (w, h) = (size.width.min(u16::MAX as u32), size.height.min(u16::MAX as u32));
+                            resize_buffer(&mut c.surface, w, h);
+                            c.canvas = CpuCanvas::new(w as u16, h as u16);
+                        }
+                    }
                 }
                 let logical = size.to_logical::<f32>(scale);
                 self.ui.resize(logical.width, logical.height);

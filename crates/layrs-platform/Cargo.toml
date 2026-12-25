@@ -10,6 +10,7 @@ layrs-core = { version = "0.1.0", path = "../layrs-core" }
 layrs-render = { version = "0.1.0", path = "../layrs-render" }
 layrs-style = { version = "0.1.0", path = "../layrs-style" }
 pollster = "1.0.3"
+softbuffer = "0.4"
 winit = "0.30.13"
 
 [target."cfg(windows)".dependencies]

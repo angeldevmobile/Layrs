@@ -10,3 +10,4 @@ layrs-icons = { version = "0.1.0", path = "../layrs-icons" }
 layrs-core = { version = "0.1.0", path = "../layrs-core" }
 layrs-style = { version = "0.1.0", path = "../layrs-style" }
 vello = "0.12.1"
+vello_cpu = { version = "0.5", features = ["multithreading"] }
