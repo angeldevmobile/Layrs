@@ -7,3 +7,6 @@ license.workspace = true
 [dependencies]
 layrs-style = { version = "0.1.0", path = "../layrs-style" }
 parley = { version = "0.14.0", features = ["bytemuck"] }
+
+[target.'cfg(all(unix, not(target_vendor = "apple")))'.dependencies]
+fontique = { version = "0.14.0", features = ["fontconfig-dlopen"] }

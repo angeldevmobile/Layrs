@@ -224,7 +224,7 @@ async def load():
 ly.run()
 ```
 
-Más ejemplos en [`examples/`](examples/): estilos, formulario con validación, dashboard responsive y la app git completa.
+Más ejemplos en [`examples/`](https://github.com/angeldevmobile/Layrs/tree/main/examples): estilos, formulario con validación, dashboard responsive y la app git completa.
 
 ---
 
@@ -432,15 +432,15 @@ cargo test --workspace --exclude layrs-py
 pytest tests/python
 ```
 
-Cómo está organizado el código por dentro: [`docs/arquitectura.md`](docs/arquitectura.md).
+Cómo está organizado el código por dentro: [`docs/arquitectura.md`](https://github.com/angeldevmobile/Layrs/blob/main/docs/arquitectura.md).
 
 ## Licencia
 
 Layrs se distribuye bajo doble licencia, a tu elección:
 
-- MIT ([LICENSE-MIT](LICENSE-MIT))
-- Apache 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT ([LICENSE-MIT](https://github.com/angeldevmobile/Layrs/blob/main/LICENSE-MIT))
+- Apache 2.0 ([LICENSE-APACHE](https://github.com/angeldevmobile/Layrs/blob/main/LICENSE-APACHE))
 
-Los iconos incluidos son de [Lucide](https://lucide.dev) (licencia ISC; algunos derivan de Feather, licencia MIT). El aviso completo está en [crates/layrs-icons/data/LICENSE-lucide](crates/layrs-icons/data/LICENSE-lucide).
+Los iconos incluidos son de [Lucide](https://lucide.dev) (licencia ISC; algunos derivan de Feather, licencia MIT). El aviso completo está en [crates/layrs-icons/data/LICENSE-lucide](https://github.com/angeldevmobile/Layrs/blob/main/crates/layrs-icons/data/LICENSE-lucide).
 
 Salvo que indiques lo contrario, cualquier contribución que envíes para incluirla en Layrs, según se define en la licencia Apache 2.0, se publicará bajo esta misma doble licencia, sin términos ni condiciones adicionales.

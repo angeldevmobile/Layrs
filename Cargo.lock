@@ -1599,6 +1599,7 @@ version = "0.1.0"
 name = "layrs-text"
 version = "0.1.0"
 dependencies = [
+ "fontique",
  "layrs-style",
  "parley",
 ]
