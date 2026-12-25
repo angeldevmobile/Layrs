@@ -1,6 +1,8 @@
 # Layrs · interfaces nativas para Python, responsive y rápidas
 
 > Librería open source de interfaces gráficas para Python, con motor en Rust.
+>
+> «Nativa» quiere decir código compilado que dibuja directamente con la GPU, sin navegador ni WebView por debajo. Layrs dibuja sus propios controles (como Flutter), no usa los del sistema operativo.
 
 Escribes la interfaz en Python, con pocas líneas y estilos declarados como argumentos. El layout, el render y las animaciones corren en Rust y nunca esperan a Python, así que la interfaz se mantiene fluida aunque tu código esté ocupado.
 
@@ -220,6 +222,7 @@ Más ejemplos en [`examples/`](examples/): estilos, formulario con validación, 
 | Cambio de vista (`keep_alive`) | < 1 frame | Sin medir |
 | Layout de 10 000 nodos | < 5 ms | **No se cumple todavía:** ~42 ms el primero y ~13 ms al cambiar el ancho de la ventana; 0,14 ms cuando solo cambia un estilo. Con 1 000 nodos, 4 ms y 1 ms |
 | Scroll en lista de 1 000 000 filas | 60 fps constantes | 0,09 ms de CPU por paso de rueda (sin contar la GPU) |
+| Memoria de una ventana sencilla | < 100 MB | **No se cumple todavía:** ~140 MB (contador), de los que unos 15–25 MB son de Python y la mayor parte del driver de la GPU |
 
 ### Métricas
 
