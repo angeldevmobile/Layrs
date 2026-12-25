@@ -611,3 +611,14 @@ def test_dialog_builds_inside_its_panel_and_closes_its_signal():
         ly.dialog("sí")
     view.remove()
     _layrs.flush()
+
+
+def test_app_render_accepts_auto_cpu_gpu():
+    app = importlib.import_module("layrs.app")
+    for mode in ("auto", "cpu", "gpu"):
+        ly.app(title="t", render=mode)(lambda: None)
+        assert app._app["render"] == mode
+    with pytest.raises(ValueError, match="render='vulkan'"):
+        ly.app(render="vulkan")
+    ly.app()(lambda: None)
+    assert app._app["render"] == "auto"

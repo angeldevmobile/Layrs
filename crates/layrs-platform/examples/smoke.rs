@@ -22,6 +22,7 @@ fn main() {
         width: 320.0,
         height: 200.0,
         reply_wait: std::time::Duration::from_millis(32),
+        render: Default::default(),
     };
     run(config, &inbox, tx).unwrap();
 }

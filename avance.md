@@ -272,19 +272,20 @@ Diferencias del README que no son de la 0.3 (quedan para más adelante):
 
 Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, GPU compartida entre ventanas.
 
-### Dibujo por CPU (experimental, `LAYRS_RENDER=cpu`)
+### Dibujo por CPU (por defecto hasta 1440p)
 
 - `layrs-render` pinta sobre el trait `Canvas` (7 operaciones), implementado para `vello::Scene` (GPU) y `CpuCanvas` (vello_cpu 0.5, hasta 4 hilos). La plataforma elige `Backend::Gpu` o `Backend::Cpu` (softbuffer) al abrir la ventana.
 - Las sombras exteriores se recortan fuera de la caja, como en CSS (antes una tarjeta semitransparente dejaba ver su sombra debajo). En CPU usa `fill_blurred_rounded_rect_in` con ese recorte: sin él, el difuminado del área tapada costaba 10 veces más.
 - Medido: contador 19 MB y 0,71 s (GPU: 138 MB y 0,93 s); app git 41 MB y 0,75 s (GPU: 152 MB); lista de 1M 267 MB (GPU: 378). Frame en CPU con 3 hilos: 2,7 ms a 1180×720, 6,4 ms a 1920×1080, 8,4 ms a 2560×1440 (`cargo run --release -p layrs-render --example cpu`); app git maximizada 9-12 ms por frame.
 - Se ve igual que en GPU (comparado en `00_estilos` y la app git).
-- Falta decidir: valor por defecto y API (`ly.app(render=...)`), qué hacer en 4K (~8 MP, se pasaría de 16 ms) y el coste de CPU de las animaciones continuas (spinner). Repintar solo la zona que cambia lo resolvería.
+- `ly.app(render="auto"|"cpu"|"gpu")`. `auto` (por defecto) mira la pantalla al abrir la ventana: hasta 2560×1440 (`CPU_MAX_PIXELS`) usa CPU, por encima GPU; si la GPU falla, CPU. No cambia al redimensionar (iniciar la GPU a mitad de camino costaría ~1 s y 100 MB). `LAYRS_RENDER` sigue forzando uno para pruebas.
+- Pendiente: repintar solo la zona que cambia, para que la CPU sirva también en 4K y con animaciones continuas (un spinner hoy repinta la ventana entera en cada frame).
 
 ## Dónde nos quedamos (24-12-2026)
 
 Sesión de hoy, todo subido a `main`: flechas en `ly.nav` (`125cf24`), flechas en `ly.list` (`bb4191b`), la fila con foco sobrevive al scroll y el anillo ya no se corta en los bordes (`5984706`), `focusable=False` (`760f766`), `ly.button` clicable siempre (`6a47b66`) el cierre de la 0.3, asyncio (`016877d`) `ly.call_soon` (`8856b3f`) `ly.switch` con `keep_alive` (`7c75ffa`) `ly.spinner` (`ce29033`, 0.4 completa) la primera versión de la app tipo git (`b5857a7`) las 6 carencias que destapó (0.5), el scroll horizontal en listas virtuales, el stash en la app git, `ly.dialog`, pull/push, crear y borrar ramas, y las mejoras de rendimiento con las métricas del README.
 
-Estado de los tests: 47 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 1 en `layrs-platform`, 1 en `layrs-text` y 45 en Python. Todos pasan.
+Estado de los tests: 47 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 2 en `layrs-platform`, 1 en `layrs-text` y 46 en Python. Todos pasan.
 
 ## Siguiente
 

@@ -2,7 +2,7 @@
 
 > Librería open source de interfaces gráficas para Python, con motor en Rust.
 >
-> «Nativa» quiere decir código compilado que dibuja directamente con la GPU, sin navegador ni WebView por debajo. Layrs dibuja sus propios controles (como Flutter), no usa los del sistema operativo.
+> «Nativa» quiere decir código compilado que dibuja directamente, sin navegador ni WebView por debajo. Layrs dibuja sus propios controles (como Flutter), no usa los del sistema operativo.
 
 Escribes la interfaz en Python, con pocas líneas y estilos declarados como argumentos. El layout, el render y las animaciones corren en Rust y nunca esperan a Python, así que la interfaz se mantiene fluida aunque tu código esté ocupado.
 
@@ -33,7 +33,7 @@ ly.run()
 | Listas grandes lentas | Listas virtualizadas por defecto: solo se pinta lo visible |
 | Trabajo pesado congela la interfaz | `async`/`await` en los callbacks; el render corre en su propio hilo y no toma el GIL |
 | Mucho código para algo simple | API declarativa: la estructura de `with` *es* el árbol de la interfaz |
-| Opciones rápidas de escribir dependen de un navegador | Render nativo por GPU, sin navegador por debajo |
+| Opciones rápidas de escribir dependen de un navegador | Render nativo (CPU o GPU), sin navegador por debajo; una ventana sencilla ocupa unos 20 MB |
 
 ## Principios
 
@@ -189,7 +189,7 @@ Más ejemplos en [`examples/`](examples/): estilos, formulario con validación, 
         (sin GIL en el render)
 ┌───────────────▼──────────── Rust ──────────┴───────────┐
 │  Árbol de widgets · signals · estilos y temas          │
-│  Layout (taffy) · Texto (parley) · Render (wgpu+vello) │
+│  Layout (taffy) · Texto (parley) · Render (vello)      │
 │  Ventanas y eventos (winit) · Accesibilidad (accesskit)│
 └────────────────────────────────────────────────────────┘
 ```
@@ -199,6 +199,7 @@ Más ejemplos en [`examples/`](examples/): estilos, formulario con validación, 
 - **Un layout y un render por frame.** Los cambios de un callback se agrupan.
 - **El hilo de render no toma el GIL.** Compatible con Python free-threaded (3.13t+).
 - **Datos grandes sin cruzar ítem por ítem.** Las listas leen de modelos en Rust o de buffers Arrow/numpy.
+- **Dibujo por CPU o por GPU.** `ly.app(render="auto")` (por defecto) dibuja con la CPU en pantallas de hasta 2560×1440 y con la GPU en pantallas más grandes; si la GPU no arranca, usa la CPU. `render="cpu"` o `render="gpu"` fuerzan uno. Se ven igual: el mismo código de pintado escribe en los dos.
 
 ### Stack
 
@@ -207,7 +208,7 @@ Más ejemplos en [`examples/`](examples/): estilos, formulario con validación, 
 | Ventanas y eventos | `winit` |
 | Layout | `taffy` |
 | Texto | `parley` |
-| Render | `wgpu` + `vello` |
+| Render | `vello_cpu` + `softbuffer` (CPU) o `wgpu` + `vello` (GPU) |
 | Accesibilidad | `accesskit` |
 | Bindings | `pyo3` + `maturin` |
 | Perfilado | `tracy` / `puffin` |
@@ -217,12 +218,12 @@ Más ejemplos en [`examples/`](examples/): estilos, formulario con validación, 
 
 | Métrica | Meta | Medido hoy (ver [Métricas](#métricas)) |
 |---|---|---|
-| Frame (60 Hz / 120 Hz) | < 16 ms / < 8 ms | Escena de 10 000 nodos en 0,12 ms de CPU; falta medir el frame completo con la GPU |
+| Frame (60 Hz / 120 Hz) | < 16 ms / < 8 ms | Dibujo por CPU: 2,7 ms a 1180×720, 6,4 ms a 1920×1080 y 8,4 ms a 2560×1440 (cumple 60 Hz; 120 Hz solo en ventanas pequeñas) |
 | Clic → pintado | < 16 ms | Sin medir |
 | Cambio de vista (`keep_alive`) | < 1 frame | Sin medir |
 | Layout de 10 000 nodos | < 5 ms | **No se cumple todavía:** ~42 ms el primero y ~13 ms al cambiar el ancho de la ventana; 0,14 ms cuando solo cambia un estilo. Con 1 000 nodos, 4 ms y 1 ms |
 | Scroll en lista de 1 000 000 filas | 60 fps constantes | 0,09 ms de CPU por paso de rueda (sin contar la GPU) |
-| Memoria de una ventana sencilla | < 100 MB | **No se cumple todavía:** ~140 MB (contador), de los que unos 15–25 MB son de Python y la mayor parte del driver de la GPU |
+| Memoria de una ventana sencilla | < 100 MB | 19 MB (contador) dibujando por CPU; 138 MB con GPU |
 
 ### Métricas
 
@@ -254,17 +255,19 @@ Cada texto guarda lo que mide: un texto que cabe en una línea mide lo mismo con
 
 **Apps reales, con ventana.** Arranque: desde lanzar el proceso hasta que la ventana es visible. Memoria: memoria privada del proceso tres segundos después. Mediana de 5 arranques.
 
-| App | Arranque | Memoria |
+| App | CPU (por defecto hasta 1440p) | GPU |
 |---|---|---|
-| Contador (`examples/01_hola_mundo.py`) | 0,93 s | 138 MB |
-| App git sobre este repositorio (`examples/git/app.py`) | 1,08 s | 152 MB |
-| Lista de 1 000 000 de commits (`examples/04_lista.py`) | 1,91 s | 378 MB |
+| Contador (`examples/01_hola_mundo.py`) | 0,71 s · 19 MB | 0,93 s · 138 MB |
+| App git sobre este repositorio (`examples/git/app.py`) | 0,75 s · 41 MB | 1,08 s · 152 MB |
+| Lista de 1 000 000 de commits (`examples/04_lista.py`) | 1,73 s · 267 MB | 1,91 s · 378 MB |
 
 - La lista incluye 211 MB y 0,9 s que tarda el propio ejemplo en crear el millón de tuplas de Python.
-- `import layrs` sin ventana ocupa 15 MB, y Rust con la GPU lista y dibujando, unos 64 MB (`cargo run --release -p layrs-platform --example mem`). El resto es Python y el texto.
+- `import layrs` sin ventana ocupa 15 MB. Con GPU, solo iniciar el driver y wgpu ya son unos 64 MB (`cargo run --release -p layrs-platform --example mem`); por eso en pantallas normales se dibuja con la CPU.
+- Dibujo por CPU, cada frame completo (`cargo run --release -p layrs-render --example cpu`): 2,7 ms a 1180×720, 6,4 ms a 1920×1080 y 8,4 ms a 2560×1440 con 3 hilos; la app git maximizada a 1920×1080, 9–12 ms. En 4K pasaría de 16 ms, por eso ahí se usa la GPU.
+- Las sombras solo se dibujan fuera de la caja, como en CSS: en CPU, difuminar también la parte tapada costaba 10 veces más.
 - Al principio cada ventana ocupaba unos 550 MB: vello reservaba unos 160 MB de buffers fijos para cualquier escena, y wgpu pedía la memoria de la GPU en bloques grandes. Layrs usa una copia de vello (`vendor/`) que empieza con buffers pequeños y los agranda cuando la GPU avisa de que una escena no cabe; ese frame se repite antes de mostrarse, así que nunca se ve a medias. `cargo run --release -p layrs-platform --example grow` comprueba que el resultado es idéntico píxel a píxel al de los buffers grandes.
 
-**Tamaño del proyecto.** La extensión compilada (`_layrs.pyd`, con los iconos de Lucide incluidos) pesa 12,1 MB. El código son 5 331 líneas de Rust (más las copias de vello en `vendor/`) y 934 de Python, sin contar líneas vacías ni tests. Hay 67 tests en Rust y 45 en Python.
+**Tamaño del proyecto.** La extensión compilada (`_layrs.pyd`, con los iconos de Lucide incluidos) pesa 12,1 MB. El código son 5 331 líneas de Rust (más las copias de vello en `vendor/`) y 934 de Python, sin contar líneas vacías ni tests. Hay 68 tests en Rust y 46 en Python.
 
 ---
 

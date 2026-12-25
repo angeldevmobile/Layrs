@@ -8,7 +8,8 @@ from . import _layrs
 from . import state as _state
 from .widgets import handlers
 
-_app = {"main": None, "title": "Layrs", "size": (800, 600), "reply_wait": 32}
+_app = {"main": None, "title": "Layrs", "size": (800, 600), "reply_wait": 32, "render": "auto"}
+_RENDERS = ("auto", "cpu", "gpu")
 _on_start = []
 _loop = [None]
 _early = []
@@ -16,9 +17,12 @@ _finished = [False]
 _attach_lock = threading.Lock()
 
 
-def app(title="Layrs", size=(800, 600), reply_wait=32):
+def app(title="Layrs", size=(800, 600), reply_wait=32, render="auto"):
+    if render not in _RENDERS:
+        raise ValueError(f"render={render!r} no existe: usa 'auto', 'cpu' o 'gpu'")
+
     def register(main):
-        _app.update(main=main, title=title, size=size, reply_wait=reply_wait)
+        _app.update(main=main, title=title, size=size, reply_wait=reply_wait, render=render)
         return main
 
     return register
@@ -196,7 +200,7 @@ def run(main=None, *, title=None, size=None):
     dispatcher.start()
     previous = signal.signal(signal.SIGINT, signal.SIG_DFL)
     try:
-        _layrs.run(title or _app["title"], float(width), float(height), _app["reply_wait"] / 1000)
+        _layrs.run(title or _app["title"], float(width), float(height), _app["reply_wait"] / 1000, _app["render"])
     finally:
         signal.signal(signal.SIGINT, previous)
         dispatcher.join(timeout=2)

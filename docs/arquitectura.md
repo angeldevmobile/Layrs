@@ -10,8 +10,8 @@ Este documento explica cómo está organizado el código. El código fuente llev
 | `layrs-text` | Envuelve a parley: construye layouts de texto con las fuentes del sistema y los corta a un ancho. |
 | `layrs-core` | Árbol de nodos, puente con taffy, hit testing, hover, pressed y clics. No sabe nada de ventanas ni GPU. |
 | `layrs-icons` | Iconos de Lucide incluidos en el binario (`data/lucide.txt`, generado con `tools/gen_icons.py`). Cada icono se convierte a `kurbo::BezPath` la primera vez que se pide. |
-| `layrs-render` | Recorre el árbol ya medido y lo dibuja en una `vello::Scene`. |
-| `layrs-platform` | Ventana (winit), superficie wgpu, bucle de eventos y cola de comandos. |
+| `layrs-render` | Recorre el árbol ya medido y lo dibuja sobre un `Canvas`: `vello::Scene` (GPU) o `CpuCanvas` (vello_cpu). |
+| `layrs-platform` | Ventana (winit), superficie (softbuffer en CPU, wgpu en GPU), bucle de eventos y cola de comandos. |
 | `layrs-py` | Módulo `layrs._layrs` (PyO3). Traduce dicts de Python a `Value` y los manda como comandos. |
 
 El paquete de Python (`python/layrs/`) es delgado: construye el árbol con bloques `with`, gestiona el estado reactivo y despacha callbacks.
@@ -231,6 +231,13 @@ winit + layout + render ─clic─▶ next_event, agrupa ──▶   callback o 
 La ventana se crea oculta y se muestra justo antes de presentar el primer frame, para evitar un destello blanco. En Windows una ventana oculta no recibe `RedrawRequested` y su superficie devuelve `Occluded`, por eso el primer frame se pinta directamente tras inicializar y la ventana se hace visible antes de pedir la textura.
 
 El tamaño de la superficie se limita a `max_texture_dimension_2d` del dispositivo.
+
+## CPU o GPU
+
+- **Un solo código de pintado.** `layrs-render` escribe sobre el trait `Canvas` (rellenar, trazar, sombra, capa de opacidad, capa de recorte, cerrar capa, glifos). `vello::Scene` lo implementa para la GPU y `CpuCanvas` (vello_cpu, hasta 4 hilos) para la CPU, así que se ven igual.
+- **Elección.** `ly.app(render="auto")` decide al abrir la ventana: si la pantalla tiene hasta 2560×1440 px (`CPU_MAX_PIXELS`), CPU; si es mayor, GPU. Si la GPU no arranca, CPU. No cambia al redimensionar, porque iniciar la GPU a mitad de camino costaría ~1 s y ~100 MB. `render="cpu"`/`"gpu"` fuerzan uno, y la variable `LAYRS_RENDER` también (para pruebas).
+- **CPU.** Cada frame se dibuja entero en un `Pixmap` y se copia a la ventana con softbuffer. Una ventana sencilla ocupa ~20 MB en lugar de ~140 MB: con GPU, el driver y wgpu ya ocupan ~64 MB.
+- **Sombras.** La sombra exterior solo se dibuja fuera de la caja, como en CSS. En CPU se usa `fill_blurred_rounded_rect_in` con ese contorno; difuminar también el interior tapado costaba 10 veces más.
 
 ## Texto
 

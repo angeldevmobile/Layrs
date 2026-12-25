@@ -26,6 +26,38 @@ pub struct WindowConfig {
     pub width: f64,
     pub height: f64,
     pub reply_wait: std::time::Duration,
+    pub render: Render,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Render {
+    #[default]
+    Auto,
+    Cpu,
+    Gpu,
+}
+
+pub const CPU_MAX_PIXELS: u64 = 2560 * 1440;
+
+impl Render {
+    pub fn parse(name: &str) -> Option<Render> {
+        match name {
+            "auto" => Some(Render::Auto),
+            "cpu" => Some(Render::Cpu),
+            "gpu" => Some(Render::Gpu),
+            _ => None,
+        }
+    }
+
+    fn resolve(self, screen: Option<(u32, u32)>) -> Render {
+        match self {
+            Render::Auto => match screen {
+                Some((w, h)) if w as u64 * h as u64 > CPU_MAX_PIXELS => Render::Gpu,
+                _ => Render::Cpu,
+            },
+            chosen => chosen,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -245,9 +277,15 @@ impl App<'_> {
         }
         let size = window.inner_size();
         let (width, height) = (size.width.clamp(1, 8192), size.height.clamp(1, 8192));
-        let backend = match std::env::var("LAYRS_RENDER").as_deref() {
-            Ok("cpu") => cpu_backend(&window, width, height)?,
-            _ => gpu_backend(&window, width, height)?,
+        let wanted = std::env::var("LAYRS_RENDER").ok().and_then(|v| Render::parse(&v)).unwrap_or(self.config.render);
+        let screen = window.current_monitor().map(|m| (m.size().width, m.size().height));
+        let backend = match wanted.resolve(screen) {
+            Render::Gpu => match gpu_backend(&window, width, height) {
+                Ok(backend) => backend,
+                Err(_) if wanted == Render::Auto => cpu_backend(&window, width, height)?,
+                Err(e) => return Err(e),
+            },
+            _ => cpu_backend(&window, width, height)?,
         };
         self.ui.set_system_dark(window.theme() == Some(WinitTheme::Dark));
         let (caret_blink, double_click) = system_timings();
@@ -476,7 +514,7 @@ impl ApplicationHandler<()> for App<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::fit_to_screen;
+    use super::{Render, fit_to_screen};
 
     #[test]
     fn initial_size_fits_the_screen() {
@@ -484,5 +522,16 @@ mod tests {
         assert_eq!(fit_to_screen((1180.0, 900.0), (1536.0, 864.0)), (1180.0, 760.0));
         assert_eq!(fit_to_screen((2000.0, 600.0), (1536.0, 864.0)), (1459.0, 600.0));
         assert_eq!(fit_to_screen((800.0, 600.0), (0.0, 0.0)), (800.0, 600.0));
+    }
+
+    #[test]
+    fn auto_render_uses_cpu_up_to_1440p() {
+        assert_eq!(Render::Auto.resolve(Some((1920, 1080))), Render::Cpu);
+        assert_eq!(Render::Auto.resolve(Some((2560, 1440))), Render::Cpu);
+        assert_eq!(Render::Auto.resolve(Some((3840, 2160))), Render::Gpu);
+        assert_eq!(Render::Auto.resolve(None), Render::Cpu);
+        assert_eq!(Render::Gpu.resolve(Some((1280, 720))), Render::Gpu);
+        assert_eq!(Render::Cpu.resolve(Some((3840, 2160))), Render::Cpu);
+        assert_eq!(Render::parse("nada"), None);
     }
 }

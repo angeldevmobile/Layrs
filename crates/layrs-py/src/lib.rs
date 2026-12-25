@@ -3,7 +3,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 use layrs_core::{Command, Event, Kind, next_id};
-use layrs_platform::{Inbox, Outgoing, WindowConfig};
+use layrs_platform::{Inbox, Outgoing, Render, WindowConfig};
 use layrs_style::{Decl, Theme, Value};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -215,12 +215,14 @@ fn flush() {
 }
 
 #[pyfunction]
-#[pyo3(signature = (title, width, height, reply_wait=0.032))]
-fn run(py: Python<'_>, title: String, width: f64, height: f64, reply_wait: f64) -> PyResult<()> {
+#[pyo3(signature = (title, width, height, reply_wait=0.032, render="auto"))]
+fn run(py: Python<'_>, title: String, width: f64, height: f64, reply_wait: f64, render: &str) -> PyResult<()> {
+    let render = Render::parse(render)
+        .ok_or_else(|| PyValueError::new_err(format!("render={render:?} no existe: usa \"auto\", \"cpu\" o \"gpu\"")))?;
     flush();
     let out = CHANNEL.0.lock().unwrap().clone();
     let reply_wait = Duration::from_secs_f64(reply_wait.max(0.0));
-    let config = WindowConfig { title, width, height, reply_wait };
+    let config = WindowConfig { title, width, height, reply_wait, render };
     py.detach(move || layrs_platform::run(config, &INBOX, out)).map_err(PyRuntimeError::new_err)
 }
 
