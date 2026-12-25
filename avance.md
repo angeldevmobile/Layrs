@@ -293,7 +293,7 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - Probado con UI Automation (PowerShell) en el contador y la app git: pulsar, escribir y filtrar, navegar entre vistas, diálogo. 3 tests en `layrs-platform`.
 - `alt=` (nombre a mano, acepta signals) y `live=True`/`"assertive"` en cualquier widget; la app git los usa en el contador de commits («44 commits», se anuncia al filtrar) y en «N por enviar/traer».
 - Cursor y selección dentro de los campos: `TextRun` con posiciones por carácter; probado con el TextPattern de UI Automation (texto, cursor en la posición 10, seleccionar «la » desde el lector, rectángulo del texto).
-- Pendiente: probar con un lector de verdad (Narrador o NVDA) escuchando cómo suena.
+- Probado con NVDA 2026.3.3 portable (hash y firma de NV Access verificados; sintetizador en silencio y registro de lo que dice) en la app git: «lista, Historial, 1 de 4», «Obtener, botón», «Buscar mensaje, autor o hash…, edición, en blanco», eco de cada letra, «12 commits» y «4 commits» al filtrar, la letra o palabra bajo el cursor con flechas y Ctrl+←, y los commits con «3 de 4». Destapó tres fallos ya corregidos: la fila seleccionada se volvía otra lista (se oía «lista, lista»), el total va en la lista contenedora (Windows lo toma de ahí) y la posición de AccessKit empieza en 0.
 
 ## Dónde nos quedamos (24-12-2026)
 

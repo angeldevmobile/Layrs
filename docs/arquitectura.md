@@ -251,7 +251,8 @@ El tamaño de la superficie se limita a `max_texture_dimension_2d` del dispositi
 - **Cursor en los campos.** Cada `Input` tiene un hijo `TextRun` (id `id | 1<<60`) con el texto mostrado (enmascarado si es contraseña), la longitud, posición y ancho de cada carácter (con `Cursor::geometry` de parley, en píxeles físicos), los comienzos de palabra y la dirección; el `Input` lleva la selección (`text_selection`). El lector puede mover el cursor o seleccionar (`SetTextSelection` → `Ui::select_text`).
 - **Cuándo se actualiza.** Tras cada frame en el que cambió algo (`needs_paint`), no en los frames que solo animan.
 - **Acciones.** Pulsar (`Ui::activate`, el mismo evento que un clic), enfocar (`focus_from_keyboard`, muestra el anillo y desplaza hasta el nodo), poner valor o reemplazar texto en un input (`set_value`, emite `Change`), mostrar un nodo (`reveal`) y desplazar un scroll una página.
-- **Comprobado** con UI Automation (la interfaz que usa Narrador): árbol del contador y de la app git, pulsar un botón, escribir en el buscador y filtrar la lista, cambiar de vista desde la navegación y abrir un diálogo. Crear el adaptador cuesta 3–5 ms.
+- **Posición en la lista.** `position_in_set` empieza en 0 (AccessKit suma 1 para Windows) y el total (`size_of_set`) va también en la `List` contenedora, porque el adaptador de Windows lo busca ahí. Un grupo seleccionable necesita al menos dos clicables y no puede ser una fila de lista virtual (si no, la fila seleccionada se volvía otra lista).
+- **Comprobado con NVDA 2026.3.3** (registro de lo que dice) y con UI Automation (la interfaz que usa Narrador): árbol del contador y de la app git, pulsar un botón, escribir en el buscador y filtrar la lista, cambiar de vista desde la navegación y abrir un diálogo. Crear el adaptador cuesta 3–5 ms.
 
 ## Texto
 

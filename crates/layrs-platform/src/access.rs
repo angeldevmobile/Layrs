@@ -85,6 +85,7 @@ impl Builder<'_> {
                 None
             }
             Some(_) => slot,
+            None if node.clickable && node.parent.is_some_and(|p| choosing(ui, p)) => choice(ui, id),
             None => match self.row {
                 Some((index, count, rect)) if node.clickable && node.kind == Kind::Box && near(node.rect, rect) => {
                     self.row = None;
@@ -165,8 +166,13 @@ impl Builder<'_> {
             a.set_selected(node.state.active);
         }
         if let Some((index, count)) = row {
-            a.set_position_in_set(index + 1);
+            a.set_position_in_set(index);
             a.set_size_of_set(count);
+        }
+        if let Some(list) = node.list.as_ref() {
+            a.set_size_of_set(list.count);
+        } else if role == Role::List {
+            a.set_size_of_set(node.children.iter().filter(|c| ui.node(**c).is_some_and(|c| c.clickable && c.painted())).count());
         }
         if let Some(sc) = node.scroller {
             let y = node.list.as_ref().map_or(sc.offset[1] as f64, |l| l.position());
@@ -289,9 +295,16 @@ fn covered(ui: &Ui, id: NodeId, rect: Rect) -> bool {
 }
 
 fn choosing(ui: &Ui, id: NodeId) -> bool {
-    ui.node(id).is_some_and(|n| {
-        n.kind == Kind::Box && n.list.is_none() && n.children.iter().any(|c| ui.node(*c).is_some_and(|c| c.clickable && c.state.active))
-    })
+    let Some(n) = ui.node(id) else { return false };
+    let in_list = n.parent.and_then(|p| ui.node(p)).is_some_and(|p| p.list.is_some());
+    let items = || n.children.iter().filter_map(|c| ui.node(*c)).filter(|c| c.clickable && c.painted());
+    n.kind == Kind::Box && n.list.is_none() && !in_list && items().count() >= 2 && items().any(|c| c.state.active)
+}
+
+fn choice(ui: &Ui, id: NodeId) -> Option<(usize, usize)> {
+    let parent = ui.node(ui.node(id)?.parent?)?;
+    let items: Vec<NodeId> = parent.children.iter().copied().filter(|c| ui.node(*c).is_some_and(|c| c.clickable && c.painted())).collect();
+    Some((items.iter().position(|c| *c == id)?, items.len()))
 }
 
 fn label(ui: &Ui, id: NodeId) -> String {
@@ -418,18 +431,24 @@ mod tests {
         let row = create(&mut ui, slot, Kind::Box, None, true);
         create(&mut ui, row, Kind::Text, Some("Fila 3"), false);
         ui.apply(Command::ListSlot { id: list, node: slot, index: 3 });
+        ui.apply(Command::SetActive { id: row, active: true });
         ui.layout();
         let update = tree(&ui, "Prueba", 1.0);
 
         assert_eq!(get(&update, nav).role(), Role::List);
+        assert_eq!(get(&update, nav).size_of_set(), Some(2));
+        assert_eq!(get(&update, items[1]).position_in_set(), Some(1));
+        assert_eq!(get(&update, list).size_of_set(), Some(50));
         assert_eq!(get(&update, items[0]).role(), Role::ListItem);
         assert_eq!(get(&update, items[0]).is_selected(), Some(false));
         assert_eq!(get(&update, items[1]).is_selected(), Some(true));
         assert_eq!(get(&update, list).role(), Role::List);
         assert!(!has(&update, slot), "la fila clicable que ocupa el hueco es el elemento de la lista");
+        assert_eq!(get(&update, list).children(), &[Id(row)], "una fila seleccionada no se vuelve otra lista");
+        assert_eq!(get(&update, row).is_selected(), Some(true));
         let r = get(&update, row);
         assert_eq!((r.role(), r.label()), (Role::ListItem, Some("Fila 3")));
-        assert_eq!((r.position_in_set(), r.size_of_set()), (Some(4), Some(50)));
+        assert_eq!((r.position_in_set(), r.size_of_set()), (Some(3), Some(50)));
     }
 
     #[test]
