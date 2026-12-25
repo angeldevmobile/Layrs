@@ -6,7 +6,7 @@ use std::time::Instant;
 use layrs_core::Ui;
 use vello_cpu::{PixmapMut, RasterizerSettings, RenderContext, RenderMode, RenderSettings, Resources, TargetInit};
 
-use crate::damage::Damage;
+use crate::damage::{Blit, Damage};
 
 const TOLERANCE: f64 = 0.1;
 const FULL_REPAINT: f64 = 0.25;
@@ -84,6 +84,7 @@ pub struct CpuRenderer {
     resources: Resources,
     damage: Damage,
     size: (u16, u16),
+    repainted: f64,
 }
 
 impl CpuRenderer {
@@ -96,6 +97,7 @@ impl CpuRenderer {
             resources: Resources::new(),
             damage: Damage::default(),
             size: (width, height),
+            repainted: 0.0,
         }
     }
 
@@ -103,12 +105,22 @@ impl CpuRenderer {
         self.size
     }
 
+    pub fn repainted(&self) -> f64 {
+        self.repainted
+    }
+
     pub fn render(&mut self, ui: &Ui, scale: f64, base: Color, pixels: &mut [u32], fresh: bool, now: Instant) -> Vec<Rect> {
         let (width, height) = self.size;
         let window = Rect::new(0.0, 0.0, width as f64, height as f64);
-        let changed = self.damage.update(ui, scale, now);
+        let (blit, changed) = self.damage.update(ui, scale, window, now);
         let area: f64 = changed.iter().map(Rect::area).sum();
-        let rects = if fresh || area > FULL_REPAINT * window.area() { vec![window] } else { changed };
+        let full = fresh || area > FULL_REPAINT * window.area();
+        let rects = if full { vec![window] } else { changed };
+        self.repainted = rects.iter().map(Rect::area).sum::<f64>() / window.area();
+        let blit = blit.filter(|_| !full);
+        if let Some(b) = blit {
+            shift_pixels(pixels, width as usize, b);
+        }
         let bytes: &mut [u8] = bytemuck::cast_slice_mut(pixels);
         for r in &rects {
             let (w, h) = (r.width() as u16, r.height() as u16);
@@ -142,7 +154,29 @@ impl CpuRenderer {
             ctx.render_with(target, &mut self.resources, settings);
             to_bgra(bytes, width as usize, r);
         }
-        rects
+        rects.into_iter().chain(blit.map(|b| b.region)).collect()
+    }
+}
+
+fn shift_pixels(pixels: &mut [u32], width: usize, b: Blit) {
+    let (dx, dy) = (b.dx as isize, b.dy as isize);
+    let r = b.region;
+    let (x0, x1, y0, y1) = (r.x0 as isize, r.x1 as isize, r.y0 as isize, r.y1 as isize);
+    let (left, right) = ((x0 + dx).max(x0), (x1 + dx).min(x1));
+    if right <= left {
+        return;
+    }
+    let len = (right - left) as usize;
+    let w = width as isize;
+    let mut copy = |y: isize| {
+        let src = ((y - dy) * w + left - dx) as usize;
+        pixels.copy_within(src..src + len, (y * w + left) as usize);
+    };
+    let rows = (y0 + dy).max(y0)..(y1 + dy).min(y1);
+    if dy > 0 {
+        rows.rev().for_each(&mut copy);
+    } else {
+        rows.for_each(&mut copy);
     }
 }
 

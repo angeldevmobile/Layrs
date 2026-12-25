@@ -72,11 +72,25 @@ fn main() {
                 t.elapsed()
             })
             .collect();
+        ui.pointer_moved(1.0, 1.0);
+        let mut repainted = 0.0;
+        let scroll: Vec<_> = (0..31)
+            .map(|_| {
+                ui.scroll_by(0.0, 48.0);
+                ui.layout();
+                let t = Instant::now();
+                renderer.render(&ui, scale, base, &mut pixels, false, Instant::now());
+                repainted += renderer.repainted() / 31.0;
+                t.elapsed()
+            })
+            .collect();
         println!(
-            "{w}x{h} px: frame completo {:.1} ms, hover {:.2} ms (repinta un {:.1} % de la ventana)",
+            "{w}x{h} px: frame completo {:.1} ms, hover {:.2} ms (repinta un {:.1} %), paso de rueda {:.2} ms (repinta un {:.1} %)",
             median(full),
             median(hover),
-            area * 100.0
+            area * 100.0,
+            median(scroll),
+            repainted * 100.0
         );
         if let (Some(dir), true) = (&out, w == 1180) {
             let mut pixmap = layrs_render::vello_cpu::Pixmap::new(w as u16, h as u16);

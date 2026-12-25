@@ -218,7 +218,7 @@ Más ejemplos en [`examples/`](examples/): estilos, formulario con validación, 
 
 | Métrica | Meta | Medido hoy (ver [Métricas](#métricas)) |
 |---|---|---|
-| Frame (60 Hz / 120 Hz) | < 16 ms / < 8 ms | Dibujo por CPU, frame completo: 2,9 ms a 1180×720, 6,8 ms a 1920×1080 y 10,5 ms a 2560×1440. Un hover repinta solo su zona: 0,8–2 ms |
+| Frame (60 Hz / 120 Hz) | < 16 ms / < 8 ms | Dibujo por CPU, frame completo: 2,9 ms a 1180×720, 6,8 ms a 1920×1080 y 10,5 ms a 2560×1440. Un hover o un paso de rueda repintan solo lo que cambia: 0,8–5 ms |
 | Clic → pintado | < 16 ms | Sin medir |
 | Cambio de vista (`keep_alive`) | < 1 frame | Sin medir |
 | Layout de 10 000 nodos | < 5 ms | **No se cumple todavía:** ~42 ms el primero y ~13 ms al cambiar el ancho de la ventana; 0,14 ms cuando solo cambia un estilo. Con 1 000 nodos, 4 ms y 1 ms |
@@ -263,7 +263,7 @@ Cada texto guarda lo que mide: un texto que cabe en una línea mide lo mismo con
 
 - La lista incluye 211 MB y 0,9 s que tarda el propio ejemplo en crear el millón de tuplas de Python.
 - `import layrs` sin ventana ocupa 15 MB. Con GPU, solo iniciar el driver y wgpu ya son unos 64 MB (`cargo run --release -p layrs-platform --example mem`); por eso en pantallas normales se dibuja con la CPU.
-- Dibujo por CPU (`cargo run --release -p layrs-render --example cpu`). Frame completo: 2,9 ms a 1180×720, 6,8 ms a 1920×1080, 10,5 ms a 2560×1440 y 23 ms en 4K; por eso en 4K se usa la GPU. Solo se repinta la zona que cambia: el hover de un botón cuesta 0,8 ms, 1,4 ms, 2 ms y 5,2 ms en esos tamaños (un 7–12 % de la ventana).
+- Dibujo por CPU (`cargo run --release -p layrs-render --example cpu`). Frame completo: 2,9 ms a 1180×720, 6,8 ms a 1920×1080, 10,5 ms a 2560×1440 y 23 ms en 4K; por eso en 4K se usa la GPU. Solo se repinta la zona que cambia: el hover de un botón cuesta 0,8 ms, 1,4 ms, 2 ms y 5,2 ms en esos tamaños (un 7–12 % de la ventana). Al hacer scroll se desplazan los píxeles ya dibujados y solo se pinta la franja que entra: un paso de rueda cuesta 1,2 ms, 1,9 ms, 5 ms y 8,4 ms (un 6–11 % de la ventana).
 - Un spinner girando en una ventana de 1875×1125 px gasta un 4,4 % de un núcleo dibujando por CPU, frente a un 17 % con GPU. Las animaciones van a la frecuencia del monitor.
 - Las sombras solo se dibujan fuera de la caja, como en CSS: en CPU, difuminar también la parte tapada costaba 10 veces más.
 - Al principio cada ventana ocupaba unos 550 MB: vello reservaba unos 160 MB de buffers fijos para cualquier escena, y wgpu pedía la memoria de la GPU en bloques grandes. Layrs usa una copia de vello (`vendor/`) que empieza con buffers pequeños y los agranda cuando la GPU avisa de que una escena no cabe; ese frame se repite antes de mostrarse, así que nunca se ve a medias. `cargo run --release -p layrs-platform --example grow` comprueba que el resultado es idéntico píxel a píxel al de los buffers grandes.

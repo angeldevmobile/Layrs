@@ -282,7 +282,8 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - Repintado parcial (`layrs-render/src/damage.rs`): huella por nodo, recuadros viejo y nuevo de lo que cambia, unión de recuadros cercanos, todo si pasa del 25 % o hay más de 6. Barra de scroll y cursor con entradas propias. Presentación con `present_with_damage`. Test `tests/damage.rs`: el parcial coincide píxel a píxel con el completo.
 - Los frames de animación en CPU van a la frecuencia del monitor (softbuffer no espera al vsync).
 - Medido: hover 0,8 / 1,4 / 2 / 5,2 ms en 1180×720 / 1080p / 1440p / 4K (frame completo 2,9 / 6,8 / 10,5 / 23 ms). Spinner en 1875×1125: 4,4 % de un núcleo (antes 139 %; GPU 17 %).
-- Pendiente: el scroll sigue repintando toda la zona desplazada; desplazar los píxeles ya dibujados permitiría subir el límite del modo automático a 4K.
+- Scroll por CPU: huellas en coordenadas del contenido; se desplazan los píxeles de la zona visible y se pinta solo la franja nueva, bordes, lo cambiado y lo que queda encima. Paso de rueda: 1,2 / 1,9 / 5 / 8,4 ms en 1180×720 / 1080p / 1440p / 4K (un 6–11 % de la ventana). Test `tests/damage.rs` con scroll abajo, arriba, fraccionario y con hover.
+- El límite del modo automático sigue en 1440p: en 4K el scroll ya cabe en 60 Hz, pero el frame completo (abrir, redimensionar, cambiar de tema) cuesta 23 ms.
 
 ## Dónde nos quedamos (24-12-2026)
 

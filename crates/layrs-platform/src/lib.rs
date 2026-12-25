@@ -360,7 +360,7 @@ impl App<'_> {
                 let Ok(mut buffer) = c.surface.buffer_mut() else { return };
                 let now = Instant::now();
                 c.next = now + c.frame;
-                let fresh = buffer.age() == 0;
+                let fresh = buffer.age() != 1;
                 let rects = c.renderer.render(&self.ui, scale, layrs_render::peniko_color(base), &mut buffer, fresh, now);
                 if !gfx.shown {
                     gfx.window.set_visible(true);

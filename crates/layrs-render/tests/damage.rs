@@ -48,7 +48,8 @@ impl Fixture {
             d(0).max(d(8)).max(d(16)) > 2
         });
         assert_eq!(differ.count(), 0, "{what}: el repintado parcial no coincide con el completo");
-        rects.iter().map(|r| r.area()).sum::<f64>() / (W as f64 * H as f64)
+        assert!(rects.iter().map(|r| r.area()).sum::<f64>() >= self.retained.repainted() * (W as f64 * H as f64) - 1.0);
+        self.retained.repainted()
     }
 }
 
@@ -98,8 +99,17 @@ fn partial_repaints_match_full_repaints() {
     std::thread::sleep(Duration::from_millis(530));
     let caret = f.check("parpadeo del cursor");
     assert!(caret > 0.0 && caret < 0.01, "el cursor repinta un {:.2} %", caret * 100.0);
-    f.ui.scroll_by(0.0, 40.0);
-    f.check("scroll");
+    for (dy, what) in [(40.0, "scroll"), (40.0, "otro scroll"), (-24.0, "scroll hacia arriba"), (3.0, "scroll fraccionario")] {
+        f.ui.scroll_by(0.0, dy);
+        let area = f.check(what);
+        assert!(dy == 3.0 || area < 0.25, "{what}: repinta un {:.1} %", area * 100.0);
+    }
+    let b = f.ui.node(buttons[6]).unwrap().rect;
+    f.ui.pointer_moved(b.x + 4.0, b.y + 4.0);
+    f.ui.scroll_by(0.0, 16.0);
+    f.check("scroll con hover");
+    f.ui.pointer_moved(1.0, 1.0);
+    f.check("hover tras el scroll");
     f.ui.apply(Command::Theme(Value::Map(vec![("mode".into(), "light".into())])));
     f.check("cambio de tema");
 }
