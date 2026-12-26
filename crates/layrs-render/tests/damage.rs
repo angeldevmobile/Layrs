@@ -24,6 +24,7 @@ struct Fixture {
     retained: CpuRenderer,
     pixels: Vec<u32>,
     now: Instant,
+    at: Option<Instant>,
 }
 
 impl Fixture {
@@ -34,7 +35,7 @@ impl Fixture {
         if fresh {
             self.pixels = vec![0; W as usize * H as usize];
         }
-        self.now = Instant::now();
+        self.now = self.at.take().unwrap_or_else(Instant::now);
         self.retained.render(&self.ui, SCALE, base, &mut self.pixels, fresh, self.now)
     }
 
@@ -73,7 +74,7 @@ fn partial_repaints_match_full_repaints() {
         ]), Some("Abrir"), true));
     }
     let input = create(&mut ui, ROOT, Kind::Input, decl(&[("m", 12.0.into())]), Some("hola"), true);
-    let mut f = Fixture { ui, retained: CpuRenderer::new(W, H), pixels: Vec::new(), now: Instant::now() };
+    let mut f = Fixture { ui, retained: CpuRenderer::new(W, H), pixels: Vec::new(), now: Instant::now(), at: None };
     assert_eq!(f.check("primer frame"), 1.0);
     assert_eq!(f.check("sin cambios"), 0.0);
 
@@ -96,7 +97,7 @@ fn partial_repaints_match_full_repaints() {
     f.check("clic en el input");
     std::thread::sleep(Duration::from_millis(400));
     f.check("anillo de foco terminado");
-    std::thread::sleep(Duration::from_millis(530));
+    f.at = f.ui.next_blink(f.now).map(|t| t + Duration::from_millis(1));
     let caret = f.check("parpadeo del cursor");
     assert!(caret > 0.0 && caret < 0.01, "el cursor repinta un {:.2} %", caret * 100.0);
     f.ui.set_preedit("nihao", Some((5, 5)));
