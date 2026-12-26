@@ -52,6 +52,9 @@ def main() -> None:
         ly.button("Save", save, disabled=lambda: not name(), hover={"scale": 1.02}, transition="120ms")
         ly.input(bind=name, password="*", on_change=lambda text: name.set(text.upper()))
         ly.textarea(bind=name, rows=2, max_rows=8, on_submit=save, grow=True, size="sm")
+        ly.image("photo.png", fit="cover", w=40, h=40, radius="full", alt="Avatar", on_error=lambda message: print(message))
+        ly.image(name)
+        ly.image(b"...", visible=form.sent)
         ly.icon("bell", size=16, stroke=1.5)
         assert_type(ly.icon.names(), list[str])
         ly.spinner(size=16)
@@ -83,6 +86,8 @@ ly.text("x", size="huge")  # type: ignore
 ly.button("x", on_click=3)  # type: ignore
 ly.input(on_change=lambda: None)  # type: ignore
 ly.textarea(password=True)  # type: ignore
+ly.image(3)  # type: ignore
+ly.image("a.png", fit="stretch")  # type: ignore
 ly.grid(display="flex")  # type: ignore
 ly.dialog(True, visible=True)  # type: ignore
 ly.theme(mode="sepia")  # type: ignore

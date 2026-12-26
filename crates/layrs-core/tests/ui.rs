@@ -1527,3 +1527,47 @@ fn undo_and_redo_always_return_to_the_same_texts() {
         assert_eq!(&value(&ui, id), text);
     }
 }
+
+#[test]
+fn images_keep_their_shape_and_never_grow_past_their_size() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 1000.0);
+    let picture = |w: f32, h: f32| Some(layrs_core::Picture::new([w, h], 0, std::sync::Arc::new(())));
+    let mut add = |parent, d: &[(&str, Value)], size: (f32, f32)| {
+        let id = create(&mut ui, parent, Kind::Image, decl(d), None, false);
+        ui.apply(Command::SetImage { id, picture: picture(size.0, size.1) });
+        id
+    };
+    let logo = add(ROOT, &[], (100.0, 50.0));
+    let photo = add(ROOT, &[], (4000.0, 2000.0));
+    let wide = add(ROOT, &[("w", 200.0.into())], (4000.0, 2000.0));
+    let tall = add(ROOT, &[("h", 40.0.into())], (4000.0, 2000.0));
+    let full = add(ROOT, &[("w", "fill".into())], (100.0, 50.0));
+    let half = add(ROOT, &[("max_w", "50%".into())], (4000.0, 2000.0));
+    let limited = add(ROOT, &[("max_h", 30.0.into())], (100.0, 50.0));
+    let both = add(ROOT, &[("w", 40.0.into()), ("h", 40.0.into())], (100.0, 50.0));
+    let padded = add(ROOT, &[("p", 5.0.into())], (100.0, 50.0));
+    let centered = add(ROOT, &[("align_self", "center".into())], (100.0, 50.0));
+    let row = create(&mut ui, ROOT, Kind::Box, decl(&[("direction", "row".into()), ("h", 90.0.into()), ("shrink", 0.0.into())]), None, false);
+    let in_row = create(&mut ui, row, Kind::Image, decl(&[]), None, false);
+    ui.layout();
+    assert_eq!(ui.node(in_row).unwrap().rect.w, 0.0, "nothing to show yet");
+    ui.apply(Command::SetImage { id: in_row, picture: picture(100.0, 50.0) });
+    ui.layout();
+    let size = |id| (ui.node(id).unwrap().rect.w, ui.node(id).unwrap().rect.h);
+    let got = [logo, photo, wide, tall, full, half, limited, both, padded, centered, in_row].map(size);
+    let want = [(100.0, 50.0), (400.0, 200.0), (200.0, 100.0), (80.0, 40.0), (400.0, 200.0), (200.0, 100.0), (60.0, 30.0),
+        (40.0, 40.0), (110.0, 60.0), (100.0, 50.0), (100.0, 50.0)];
+    assert_eq!(got, want);
+    assert_eq!(ui.node(centered).unwrap().rect.x, 150.0);
+
+    let shown = |ui: &Ui| ui.node(both).unwrap().picture_rect().map(|r| (r.w, r.h)).unwrap();
+    assert_eq!(shown(&ui), (40.0, 20.0));
+    ui.apply(Command::SetFit { id: both, fit: layrs_core::Fit::Cover });
+    assert_eq!(shown(&ui), (80.0, 40.0));
+    ui.apply(Command::SetFit { id: both, fit: layrs_core::Fit::Fill });
+    assert_eq!(shown(&ui), (40.0, 40.0));
+    ui.apply(Command::SetImage { id: logo, picture: None });
+    ui.layout();
+    assert_eq!(ui.node(logo).unwrap().rect.h, 0.0);
+}

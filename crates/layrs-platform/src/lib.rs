@@ -20,6 +20,7 @@ use layrs_core::{Clipboard, Command, CursorShape, Event, Key, Mods, NodeId, ROOT
 use layrs_render::vello::util::{RenderContext, RenderSurface};
 use layrs_render::vello::wgpu::{self, CurrentSurfaceTexture};
 use layrs_render::CpuRenderer;
+pub use layrs_render::decode as decode_image;
 use layrs_render::vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene};
 use native::Flow;
 use winit::application::ApplicationHandler;
@@ -32,6 +33,7 @@ use winit::window::{CursorIcon, Theme as WinitTheme, Window, WindowId};
 #[derive(Debug)]
 pub enum Outgoing {
     Event(Event),
+    ImageError(u64, String),
     Closed,
 }
 

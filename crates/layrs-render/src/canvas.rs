@@ -1,11 +1,12 @@
 use vello::kurbo::{Affine, BezPath, Rect, Shape, Stroke};
-use vello::peniko::{Color, Fill, FontData, Mix};
+use vello::peniko::{Color, Fill, FontData, ImageBrush, ImageSampler, Mix};
 use vello::{Glyph, NormalizedCoord, Scene};
 use std::time::Instant;
 
 use layrs_core::Ui;
-use vello_cpu::{PixmapMut, RasterizerSettings, RenderContext, RenderMode, RenderSettings, Resources, TargetInit};
+use vello_cpu::{ImageSource, PixmapMut, RasterizerSettings, RenderContext, RenderMode, RenderSettings, Resources, TargetInit};
 
+use crate::Level;
 use crate::damage::{Blit, Damage};
 
 const TOLERANCE: f64 = 0.1;
@@ -17,6 +18,7 @@ pub trait Canvas {
     fn fill(&mut self, t: Affine, color: Color, shape: &impl Shape);
     fn stroke(&mut self, t: Affine, stroke: &Stroke, color: Color, shape: &impl Shape);
     fn shadow(&mut self, t: Affine, rect: Rect, color: Color, radius: f64, std_dev: f64, area: &BezPath);
+    fn image(&mut self, t: Affine, level: &Level, place: Affine, shape: &impl Shape);
     fn push_opacity(&mut self, t: Affine, opacity: f32, bounds: Rect);
     fn push_clip(&mut self, t: Affine, shape: &impl Shape);
     fn pop(&mut self);
@@ -44,6 +46,11 @@ impl Canvas for Scene {
         self.push_clip_layer(Fill::NonZero, t, area);
         self.draw_blurred_rounded_rect(t, rect, color, radius, std_dev);
         self.pop_layer();
+    }
+
+    fn image(&mut self, t: Affine, level: &Level, place: Affine, shape: &impl Shape) {
+        let brush = ImageBrush::new(level.data.clone());
+        Scene::fill(self, Fill::NonZero, t, &brush, Some(place), shape);
     }
 
     fn push_opacity(&mut self, t: Affine, opacity: f32, bounds: Rect) {
@@ -218,6 +225,17 @@ impl Canvas for CpuCanvas<'_> {
         self.ctx.set_transform(t);
         self.ctx.set_paint(color);
         self.ctx.fill_blurred_rounded_rect_in(area, &rect, radius as f32, std_dev as f32, false);
+    }
+
+    fn image(&mut self, t: Affine, level: &Level, place: Affine, shape: &impl Shape) {
+        self.ctx.set_transform(t);
+        self.ctx.set_paint_transform(place);
+        self.ctx.set_paint(ImageBrush { image: ImageSource::Pixmap(level.pixmap.clone()), sampler: ImageSampler::default() });
+        match shape.as_rect() {
+            Some(r) => self.ctx.fill_rect(&r),
+            None => self.ctx.fill_path(&Self::path(shape)),
+        }
+        self.ctx.reset_paint_transform();
     }
 
     fn push_opacity(&mut self, _t: Affine, opacity: f32, _bounds: Rect) {

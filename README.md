@@ -189,6 +189,7 @@ ly.tray("bell", tooltip="My app", close_to_tray=True, menu=[ly.menu_item("Quit",
 - **Dialogs:** `ly.open_file`, `ly.open_files`, `ly.open_folder` and `ly.save_file` use the system ones, and the window stays alive while they are open.
 - **Menus:** `context_menu=` works on any widget, and `ly.input` already brings undo, redo, cut, copy and paste. `Ctrl` in `key=` means `Cmd` on macOS.
 - **Text areas:** `ly.textarea(bind=note, rows=3, max_rows=8, on_submit=send)` is a field with several lines. It grows up to `max_rows` and then scrolls; `Ctrl+Enter` calls `on_submit`.
+- **Images:** `ly.image("photo.jpg", w=48, h=48, fit="cover", radius="full", alt="Ada")` shows PNG, JPEG, WebP and GIF (first frame) from a path or `bytes`. They load in the background and thumbnails stay sharp. `on_error=` tells you when one cannot be shown.
 - **Undo:** `Ctrl+Z` and `Ctrl+Y` (or `Ctrl+Shift+Z`) work in every text field, except passwords.
 - **Linux:** Layrs draws the menus itself. The tray needs a desktop that supports it (on GNOME, the AppIndicator extension).
 

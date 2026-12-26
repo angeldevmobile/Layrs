@@ -793,3 +793,57 @@ def test_textarea_binds_and_validates():
     with pytest.raises(TypeError, match="bind"):
         ly.textarea(bind="texto")
     _layrs.flush()
+
+
+def _png(width, height, color=(200, 40, 20)):
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    rows = (b"\0" + bytes(color) * width) * height
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+def test_image_sources_and_validation(tmp_path):
+    path = tmp_path / "ñandú.png"
+    path.write_bytes(_png(30, 20))
+    src = ly.state(None)
+    ly.image(src, fit=ly.state("cover"), w=40, h=40, radius="full", alt="Avatar")
+    for value in (path, str(path), path.read_bytes(), bytearray(b"x"), None, ""):
+        src.set(value)
+    _layrs.flush()
+    with pytest.raises(ValueError, match="does not download"):
+        ly.image("https://example.com/a.png")
+    with pytest.raises(TypeError, match="path, bytes or None"):
+        ly.image(3)
+    with pytest.raises(ValueError, match="fit"):
+        ly.image(path, fit="stretch")
+    with pytest.raises(TypeError, match="on_error"):
+        ly.image(path, on_error=3)
+    _layrs.flush()
+
+
+def test_image_errors_reach_the_app(tmp_path, capsys):
+    import time
+
+    from layrs.app import _handle
+
+    broken = tmp_path / "rota.png"
+    broken.write_bytes(_png(30, 20)[:50])
+    errors = []
+    nodes = {ly.image(tmp_path / "no-existe.png", on_error=errors.append).id, ly.image(broken).id}
+    fine = ly.image(_png(8, 8)).id
+    _layrs.flush()
+    seen = set()
+    limit = time.monotonic() + 20
+    while seen != nodes and time.monotonic() < limit:
+        event = _layrs.next_event(1)
+        if event is not None and event[0] == "image_error":
+            seen.add(event[1])
+            _handle([event], None)
+    assert seen == nodes and fine not in seen
+    assert len(errors) == 1 and errors[0]
+    assert "rota.png" in capsys.readouterr().err

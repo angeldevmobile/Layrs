@@ -57,7 +57,43 @@ fn track(t: &Track) -> GridTemplateComponent<String> {
     }
 }
 
-pub fn taffy_style(kind: Kind, s: &Resolved) -> Style {
+fn image_size(s: &Resolved, [w, h]: [f32; 2], style: &mut Style) {
+    let px = |l: Length| match l {
+        Length::Px(v) | Length::Rem(v) => Some(v),
+        _ => None,
+    };
+    let edges = |a: usize, b: usize| {
+        px(s.padding[a]).unwrap_or(0.0) + px(s.padding[b]).unwrap_or(0.0) + s.borders[a].width + s.borders[b].width
+    };
+    let (across, down) = (edges(1, 3), edges(0, 2));
+    style.aspect_ratio = Some(w / h);
+    if s.w != Length::Auto || s.grow > 0.0 {
+        return;
+    }
+    if s.h != Length::Auto {
+        if let Some(tall) = px(s.h) {
+            style.size.width = Dimension::length((tall - down).max(0.0) * w / h + across);
+        }
+        return;
+    }
+    let limit = |l: Length, edge: f32, natural: f32| px(l).map_or(1.0, |v| (v - edge).max(0.0) / natural);
+    let k = limit(s.max_w, across, w).min(limit(s.max_h, down, h)).min(1.0);
+    let cap = |l: Length, size: f32| match l {
+        Length::Pct(v) if v < 100.0 => LengthPercentageAuto::percent(v / 100.0),
+        _ => LengthPercentageAuto::length(size),
+    };
+    style.max_size = Size { width: cap(s.max_w, w * k + across), height: cap(s.max_h, h * k + down) };
+}
+
+pub fn taffy_style(kind: Kind, s: &Resolved, natural: Option<[f32; 2]>) -> Style {
+    let mut style = base_style(kind, s);
+    if let Some(natural) = natural {
+        image_size(s, natural, &mut style);
+    }
+    style
+}
+
+fn base_style(kind: Kind, s: &Resolved) -> Style {
     let [top, right, bottom, left] = s.padding;
     let [mt, mr, mb, ml] = s.margin;
     let [bt, br, bb, bl] = s.borders.map(|e| LengthPercentage::length(e.width));

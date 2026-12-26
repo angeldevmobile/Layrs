@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use layrs_core::style::{Decl, Value};
-use layrs_core::{Command, Kind, NodeId, ROOT, Ui, next_id};
+use layrs_core::{Command, Fit, Kind, NodeId, ROOT, Ui, next_id};
 use layrs_render::{CpuRenderer, peniko_color};
 
 const W: u16 = 600;
@@ -151,4 +151,42 @@ fn textareas_repaint_like_a_full_frame() {
     f.check("composición");
     f.ui.commit_text("ok");
     f.check("confirmada");
+}
+
+#[test]
+fn images_repaint_like_a_full_frame() {
+    let mut ui = Ui::new();
+    ui.resize(W as f32 / SCALE as f32, H as f32 / SCALE as f32);
+    let picture = |seed: u32| {
+        let pixels = image::RgbaImage::from_fn(300, 200, |x, y| {
+            image::Rgba([(x * seed) as u8, (y * 3) as u8, (x ^ y) as u8, if x < 100 { 120 } else { 255 }])
+        });
+        let mut png = std::io::Cursor::new(Vec::new());
+        pixels.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        layrs_render::decode(png.get_ref()).unwrap()
+    };
+    let scroll = create(&mut ui, ROOT, Kind::Scroll, decl(&[("h", 120.0.into()), ("w", 200.0.into()), ("p", 9.0.into())]), None, false);
+    let mut ids = Vec::new();
+    for (fit, radius) in [(Fit::Cover, 20.0), (Fit::Contain, 0.0), (Fit::Contain, 30.0), (Fit::Fill, 8.0), (Fit::Cover, 0.0)] {
+        let d = decl(&[("w", 90.0.into()), ("h", 90.0.into()), ("shrink", 0.0.into()), ("radius", radius.into()), ("transition", 0.0.into())]);
+        let id = create(&mut ui, scroll, Kind::Image, d, None, false);
+        ui.apply(Command::SetFit { id, fit });
+        ids.push(id);
+    }
+    let mut f = Fixture { ui, retained: CpuRenderer::new(W, H), pixels: Vec::new(), now: Instant::now(), at: None };
+    f.check("sin imagen");
+    let blank = f.pixels.clone();
+    for id in &ids {
+        f.ui.apply(Command::SetImage { id: *id, picture: Some(picture(2)) });
+    }
+    assert!(f.check("llegan las imágenes") < 0.25);
+    assert!(f.pixels.iter().zip(&blank).filter(|(a, b)| a != b).count() > 8000);
+    f.ui.pointer_moved(50.0, 50.0);
+    f.check("barra");
+    for step in [16.0, 48.0, 100.0] {
+        f.ui.scroll_by(0.0, step);
+        assert!(f.check("desplazamiento") < 0.25);
+    }
+    f.ui.apply(Command::SetImage { id: ids[2], picture: Some(picture(5)) });
+    f.check("otra imagen");
 }

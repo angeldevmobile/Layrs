@@ -92,7 +92,7 @@ impl Builder<'_> {
     fn visit(&mut self, id: NodeId, labelled: bool, out: &mut Vec<Id>) {
         let ui = self.ui;
         let Some(node) = ui.node(id) else { return };
-        if !node.painted() || node.leaving.is_some() || labelled && matches!(node.kind, Kind::Text | Kind::Icon) {
+        if !node.painted() || node.leaving.is_some() || labelled && matches!(node.kind, Kind::Text | Kind::Icon | Kind::Image) {
             return;
         }
         let slot = node.parent.and_then(|p| ui.node(p)).and_then(|p| p.list.as_ref()).and_then(|l| Some((*l.slots.get(&id)?, l.count)));
@@ -226,7 +226,7 @@ impl Builder<'_> {
         }
         Some(match node.kind {
             Kind::Text if alt(node).is_some() || node.text.as_deref().is_some_and(|t| !t.trim().is_empty()) => Role::Label,
-            Kind::Icon if alt(node).is_some() => Role::Image,
+            Kind::Icon | Kind::Image if alt(node).is_some() => Role::Image,
             Kind::Button => Role::Button,
             Kind::Input if node.edit.as_ref().is_some_and(|e| e.mask.is_some()) => Role::PasswordInput,
             Kind::Input if node.multiline() => Role::MultilineTextInput,

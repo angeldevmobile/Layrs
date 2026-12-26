@@ -214,6 +214,16 @@ Mientras haya un spinner visible, `Ui::animating` devuelve `true` y la ventana s
 
 Orden de las capas de estado, de menor a mayor prioridad: `hover`, `active`, `focus`, `pressed`, `disabled`. Así el elemento activo conserva su color aunque el ratón esté encima.
 
+## Imágenes (`ly.image`)
+
+`ly.image(src, fit="contain", on_error=None, **estilos)` crea un nodo `Kind::Image`. `src` es una ruta, `bytes` o `None`, también reactivo. No descarga URLs: la app baja los datos y pasa los `bytes`.
+
+- **Carga.** `set_image` apunta el pedido y `flush` lo reparte, después de los `Command`, entre 1 y 4 hilos (`layrs-py/src/images.rs`), para que la imagen nunca llegue antes que su nodo. Cada pedido lleva un número: si el nodo pide otra imagen mientras tanto, la vieja se descarta. La anterior se sigue viendo hasta que llega la nueva. Las imágenes de archivo se guardan en una caché de 64 MB por ruta, tamaño y fecha; si está en la caché, aparece en el mismo frame.
+- **Decodificación** (`layrs-render/src/picture.rs`, crate `image`). Aplica la orientación EXIF, rechaza lo que ocupe más de 512 MB en memoria y reduce lo que pase de 4096 px de lado. Los perfiles de color no se aplican. De cada imagen se guardan mitades sucesivas y se pinta la menor que cubra el tamaño en pantalla, para que las miniaturas no salgan dentadas. `vello` y `vello_cpu` comparten los mismos píxeles, ya multiplicados por su alfa.
+- **Medida.** Sin `w` ni `h` ocupa su tamaño en px, sin pasar del espacio disponible ni de `max_w`/`max_h`, y nunca se agranda. Con uno de los dos, el otro sale de la proporción. Un `w` o `h` numérico pone `shrink=0`. Mientras no haya imagen mide 0 si no se le da tamaño: conviene fijarlo para que lo demás no salte.
+- **Errores.** `on_error(mensaje)`; sin él, se escribe en stderr y la app sigue.
+- **Accesibilidad.** Con `alt` es una `Image`; sin él, es decorativa.
+
 ## Iconos (`ly.icon`)
 
 `ly.icon(nombre, size=None, stroke=None, **estilos)` crea un nodo `Kind::Icon` cuyo texto es el nombre del icono.

@@ -110,7 +110,7 @@ impl Ui {
         });
         let parent_gap = |axis: usize| parent.map_or(0.0, |p| px(p.style.gap[axis]));
         let style = match &node.resize {
-            None => layout::taffy_style(node.kind, &node.style),
+            None => layout::taffy_style(node.kind, &node.style, node.natural()),
             Some(r) => {
                 let mut s = node.style.clone();
                 if r.keep {
@@ -122,7 +122,7 @@ impl Ui {
                     s.margin = std::array::from_fn(|i| mix(from.margin[i], s.margin[i], p));
                     s.gap = std::array::from_fn(|i| mix(from.gap[i], s.gap[i], p));
                 }
-                let mut style = layout::taffy_style(node.kind, &s);
+                let mut style = layout::taffy_style(node.kind, &s, node.natural());
                 if r.measured {
                     for (axis, value) in r.size(now).into_iter().enumerate() {
                         let Some(v) = value else { continue };

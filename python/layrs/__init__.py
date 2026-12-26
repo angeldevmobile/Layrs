@@ -2,6 +2,7 @@ from .app import app, call_soon, on_start, run
 from .dialog import dialog
 from .files import open_file, open_files, open_folder, save_file
 from .icons import icon
+from .images import image
 from .lists import list_view as list
 from .menus import hide_window, menu, menu_bar, menu_item, notify, quit, show_window, tray
 from .nav import nav
@@ -30,6 +31,7 @@ __all__ = [
     "grid",
     "hide_window",
     "icon",
+    "image",
     "input",
     "list",
     "menu",

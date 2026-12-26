@@ -2,6 +2,8 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Literal, TypeAlias, TypedDict, TypeVar, Union
 
 if TYPE_CHECKING:
+    import os
+
     from .menus import MenuItem
     from .style import Style
 
@@ -122,6 +124,9 @@ class StyleProps(Layer, total=False):
 
 
 StyleLike: TypeAlias = "Style | StyleProps | Sequence[StyleLike] | None"
+
+
+ImageSource: TypeAlias = "str | os.PathLike[str] | bytes | bytearray | memoryview | None"
 
 
 class _Common(TypedDict, total=False):
@@ -278,6 +283,10 @@ class InputProps(_Common, _Rows, _Visible, _Style, _Click, _Flow, _Size, total=F
 
 
 class DialogProps(_Common, _Rows, _Events, _Flow, _Size, total=False):
+    pass
+
+
+class ImageProps(_Common, _Rows, _Visible, _Style, _Events, _Flow, _Size, total=False):
     pass
 
 

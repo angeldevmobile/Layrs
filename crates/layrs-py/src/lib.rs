@@ -2,12 +2,14 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
-use layrs_core::{Command, Event, Kind, Live, next_id};
+mod images;
+
+use layrs_core::{Command, Event, Fit, Kind, Live, next_id};
 use layrs_platform::{FileDialog, FileRequest, Image, Inbox, MenuEntry, MenuUpdate, Outgoing, Render, Shell, WindowConfig};
 use layrs_style::{ColorRef, Decl, Theme, Value};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
+use pyo3::types::{PyBool, PyBytes, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
 
 static INBOX: LazyLock<Inbox> = LazyLock::new(Inbox::default);
 static PENDING: Mutex<Vec<Command>> = Mutex::new(Vec::new());
@@ -63,6 +65,7 @@ fn kind(name: &str) -> PyResult<Kind> {
         "scroll" => Ok(Kind::Scroll),
         "list" => Ok(Kind::List),
         "icon" => Ok(Kind::Icon),
+        "image" => Ok(Kind::Image),
         "spinner" => Ok(Kind::Spinner),
         "layer" => Ok(Kind::Layer),
         other => Err(PyValueError::new_err(format!("unknown node kind '{other}'"))),
@@ -121,6 +124,32 @@ fn set_mask(id: u64, mask: Option<char>) {
 #[pyfunction]
 fn set_rows(id: u64, min: u16, max: u16) {
     queue(Command::SetRows { id, min, max });
+}
+
+#[pyfunction]
+#[pyo3(signature = (id, source=None))]
+fn set_image(id: u64, source: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
+    let source = match source {
+        None => None,
+        Some(s) if s.is_instance_of::<PyBytes>() => Some(images::Source::Bytes(s.extract()?)),
+        Some(s) => Some(images::Source::File(s.extract()?)),
+    };
+    if let Some(command) = images::request(id, source) {
+        queue(command);
+    }
+    Ok(())
+}
+
+#[pyfunction]
+fn set_fit(id: u64, fit: &str) -> PyResult<()> {
+    let fit = match fit {
+        "contain" => Fit::Contain,
+        "cover" => Fit::Cover,
+        "fill" => Fit::Fill,
+        other => return Err(PyValueError::new_err(format!("unknown fit '{other}'"))),
+    };
+    queue(Command::SetFit { id, fit });
+    Ok(())
 }
 
 #[pyfunction]
@@ -351,6 +380,7 @@ fn has_pending() -> bool {
 fn flush() {
     let batch = std::mem::take(&mut *PENDING.lock().unwrap());
     INBOX.push(batch);
+    images::dispatch();
 }
 
 #[pyfunction]
@@ -394,6 +424,9 @@ fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<PyEvent> {
         Outgoing::Event(Event::Context(id)) => Some(("context", Some(id), None)),
         Outgoing::Event(Event::EditMenu(_)) => None,
         Outgoing::Event(Event::Dismiss(id)) => Some(("dismiss", Some(id), None)),
+        Outgoing::ImageError(id, message) => {
+            Some(("image_error", Some(id), Some(PyString::new(py, &message).into_any().unbind())))
+        }
         Outgoing::Closed => Some(("closed", None, None)),
     }
 }
@@ -406,6 +439,8 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_text, m)?)?;
     m.add_function(wrap_pyfunction!(set_disabled, m)?)?;
     m.add_function(wrap_pyfunction!(set_rows, m)?)?;
+    m.add_function(wrap_pyfunction!(set_image, m)?)?;
+    m.add_function(wrap_pyfunction!(set_fit, m)?)?;
     m.add_function(wrap_pyfunction!(set_placeholder, m)?)?;
     m.add_function(wrap_pyfunction!(set_mask, m)?)?;
     m.add_function(wrap_pyfunction!(focus, m)?)?;

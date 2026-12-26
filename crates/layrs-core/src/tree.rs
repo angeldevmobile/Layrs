@@ -1,4 +1,6 @@
+use std::any::Any;
 use std::ops::Range;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use layrs_style::{Decl, Interaction, Resolved, TextAlign, Value};
@@ -26,6 +28,7 @@ pub enum Kind {
     Scroll,
     List,
     Icon,
+    Image,
     Spinner,
     Layer,
 }
@@ -80,6 +83,8 @@ pub struct Node {
     pub(crate) resize: Option<crate::resize::Resize>,
     pub(crate) layout_node: taffy::NodeId,
     pub access: Option<Box<Access>>,
+    pub picture: Option<Picture>,
+    pub fit: Fit,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -103,7 +108,44 @@ pub(crate) struct TextSizes {
     broken: Option<(Option<f32>, TextAlign)>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Fit {
+    #[default]
+    Contain,
+    Cover,
+    Fill,
+}
+
+#[derive(Clone, Debug)]
+pub struct Picture {
+    pub id: u64,
+    pub size: [f32; 2],
+    pub bytes: usize,
+    pub pixels: Arc<dyn Any + Send + Sync>,
+}
+
+impl Picture {
+    pub fn new(size: [f32; 2], bytes: usize, pixels: Arc<dyn Any + Send + Sync>) -> Picture {
+        Picture { id: next_id(), size, bytes, pixels }
+    }
+}
+
 impl Node {
+    pub(crate) fn natural(&self) -> Option<[f32; 2]> {
+        self.picture.as_ref().map(|p| p.size)
+    }
+
+    pub fn picture_rect(&self) -> Option<Rect> {
+        let ([w, h], c) = (self.natural()?, self.content);
+        let (x, y) = (c.w / w, c.h / h);
+        let k = match self.fit {
+            Fit::Fill => return Some(c),
+            Fit::Contain => x.min(y),
+            Fit::Cover => x.max(y),
+        };
+        Some(Rect { x: c.x + (c.w - w * k) / 2.0, y: c.y + (c.h - h * k) / 2.0, w: w * k, h: h * k })
+    }
+
     pub fn multiline(&self) -> bool {
         self.edit.as_ref().is_some_and(|e| e.multiline())
     }
@@ -232,6 +274,8 @@ pub enum Command {
     SetPlaceholder { id: NodeId, text: Option<String> },
     SetMask { id: NodeId, mask: Option<char> },
     SetRows { id: NodeId, min: u16, max: u16 },
+    SetImage { id: NodeId, picture: Option<Picture> },
+    SetFit { id: NodeId, fit: Fit },
     SetSystemTimings { caret_blink: Option<f32>, double_click: Option<f32> },
     Focus { id: Option<NodeId> },
     SetScrollAxes { id: NodeId, x: bool, y: bool },

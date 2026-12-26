@@ -7,7 +7,9 @@ use vello::kurbo::{Affine, Arc, Cap, Circle, Join, Rect as KRect, RoundedRect, R
 
 mod canvas;
 mod damage;
+mod picture;
 pub use canvas::{Canvas, CpuRenderer};
+pub use picture::{Level, decode};
 pub use vello;
 pub use vello_cpu;
 
@@ -116,6 +118,8 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut impl Canvas, parent: Affine, fram
     };
     if node.kind == Kind::Icon {
         paint_icon(node, &v, scene, t);
+    } else if node.kind == Kind::Image {
+        paint_picture(node, &v, scene, t);
     } else if node.kind == Kind::Spinner {
         paint_spinner(node, &v, scene, t, frame.now);
     } else if node.kind == Kind::Input {
@@ -182,6 +186,32 @@ pub(crate) fn node_transform(node: &Node, v: &Visual, parent: Affine) -> Affine 
 
 pub(crate) fn clips(node: &Node) -> bool {
     node.style.clip || node.scroller.is_some() || node.resizing()
+}
+
+fn paint_picture(node: &Node, v: &Visual, scene: &mut impl Canvas, t: Affine) {
+    let (Some(picture), Some(at)) = (&node.picture, node.picture_rect()) else { return };
+    let (c, r) = (node.content, node.rect);
+    if c.w <= 0.0 || c.h <= 0.0 {
+        return;
+    }
+    let k = t.determinant().abs().sqrt();
+    let Some(level) = picture::level(picture, at.w as f64 * k, at.h as f64 * k) else { return };
+    let inset = (c.x - r.x).min(c.y - r.y).min(r.x + r.w - c.x - c.w).min(r.y + r.h - c.y - c.h).max(0.0);
+    let frame = rounded(c, v.radius.map(|x| (x - inset).max(0.0)), 0.0);
+    let round = v.radius.iter().any(|x| *x > inset);
+    let whole = KRect::new(at.x as f64, at.y as f64, (at.x + at.w) as f64, (at.y + at.h) as f64);
+    let place = Affine::translate((at.x as f64, at.y as f64))
+        * Affine::scale_non_uniform(at.w as f64 / level.data.width as f64, at.h as f64 / level.data.height as f64);
+    let covers = at.w >= c.w - 0.01 && at.h >= c.h - 0.01;
+    if !round {
+        scene.image(t, level, place, &whole.intersect(frame.rect()));
+    } else if covers {
+        scene.image(t, level, place, &frame);
+    } else {
+        scene.push_clip(t, &frame);
+        scene.image(t, level, place, &whole);
+        scene.pop();
+    }
 }
 
 fn paint_icon(node: &Node, v: &Visual, scene: &mut impl Canvas, t: Affine) {

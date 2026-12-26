@@ -255,6 +255,9 @@ impl Walk<'_> {
             let (x, y) = layrs_core::text_offset(node);
             ((x - node.content.x).to_bits(), (y - node.content.y).to_bits()).hash(h);
         }
+        if let Some(picture) = &node.picture {
+            (picture.id, node.fit).hash(h);
+        }
         if node.kind == Kind::Spinner {
             self.now.hash(h);
         }

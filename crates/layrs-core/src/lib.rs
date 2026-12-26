@@ -21,7 +21,7 @@ pub use layrs_text as text;
 pub use edit::{Clipboard, CursorShape, Key, Mods, layout_text, line_height, text_offset};
 pub use anim::{Leaving, Visual};
 pub use scroll::scrollbar;
-pub use tree::{Access, Command, Edit, Event, Kind, Live, Node, NodeId, Preedit, ROOT, Rect, Rows, Scroller, next_id};
+pub use tree::{Access, Command, Edit, Event, Fit, Kind, Live, Node, NodeId, Picture, Preedit, ROOT, Rect, Rows, Scroller, next_id};
 
 pub struct Ui {
     nodes: Vec<Option<Box<Node>>>,
@@ -196,6 +196,25 @@ impl Ui {
                 }
                 self.rebuild_text(id);
             }
+            Command::SetImage { id, picture } => {
+                let Some(node) = self.node_mut(id).filter(|n| n.kind == Kind::Image) else { return };
+                let before = node.natural();
+                node.picture = picture;
+                let natural = node.natural();
+                if before != natural {
+                    let style = layout::taffy_style(node.kind, &node.style, natural);
+                    let layout_node = node.layout_node;
+                    self.taffy.set_style(layout_node, style).expect("taffy style");
+                    self.layout_dirty = true;
+                }
+                self.paint_dirty = true;
+            }
+            Command::SetFit { id, fit } => {
+                if let Some(node) = self.node_mut(id) {
+                    node.fit = fit;
+                    self.paint_dirty = true;
+                }
+            }
             Command::Focus { id } => self.focus(id),
             Command::SetScrollAxes { id, x, y } => {
                 if let Some(sc) = self.node_mut(id).and_then(|n| n.scroller.as_mut()) {
@@ -293,11 +312,11 @@ impl Ui {
     ) {
         let style = Resolved::new(&decl.effective(Interaction::default()), self.ctx());
         let input = kind == Kind::Input;
-        let text = if input { Some(text.unwrap_or_default()) } else { text };
+        let text = if input || kind == Kind::Image { Some(text.unwrap_or_default()) } else { text };
         let layout_node = if text.is_some() {
-            self.taffy.new_leaf_with_context(layout::taffy_style(kind, &style), id)
+            self.taffy.new_leaf_with_context(layout::taffy_style(kind, &style, None), id)
         } else {
-            self.taffy.new_leaf(layout::taffy_style(kind, &style))
+            self.taffy.new_leaf(layout::taffy_style(kind, &style, None))
         }
         .expect("taffy node");
         let slot = id as usize;
@@ -332,6 +351,8 @@ impl Ui {
             resize: None,
             layout_node,
             access: None,
+            picture: None,
+            fit: Fit::default(),
         }));
         self.rebuild_text(id);
         if let Some(parent) = parent.and_then(|p| self.node_mut(p)) {
@@ -454,7 +475,7 @@ impl Ui {
             return;
         };
         let Some(text) = &node.text else { return };
-        if node.kind == Kind::Icon {
+        if matches!(node.kind, Kind::Icon | Kind::Image) {
             let _ = self.taffy.mark_dirty(node.layout_node);
             self.paint_dirty = true;
             return;
@@ -538,12 +559,12 @@ impl Ui {
         let spacing = resize::Spacing::of(&node.style);
         let node = self.node_mut(id).unwrap();
         let text_changed = style.text != node.style.text;
-        let kind = node.kind;
-        let layout_changed = layout::taffy_style(kind, &style) != layout::taffy_style(kind, &node.style);
+        let (kind, natural) = (node.kind, node.natural());
+        let layout_changed = layout::taffy_style(kind, &style, natural) != layout::taffy_style(kind, &node.style, natural);
         node.style = style;
         let layout_node = node.layout_node;
         if layout_changed {
-            let s = layout::taffy_style(kind, &self.node(id).unwrap().style);
+            let s = layout::taffy_style(kind, &self.node(id).unwrap().style, natural);
             self.taffy.set_style(layout_node, s).expect("taffy style");
             self.layout_dirty = true;
         }
@@ -631,7 +652,7 @@ impl Ui {
     fn compute_layout(&mut self) {
         let (width, height) = self.size;
         let root = self.node(ROOT).unwrap().layout_node;
-        let mut root_style = layout::taffy_style(Kind::Box, &self.node(ROOT).unwrap().style);
+        let mut root_style = layout::taffy_style(Kind::Box, &self.node(ROOT).unwrap().style, None);
         root_style.size = Size { width: Dimension::length(width), height: Dimension::length(height) };
         self.taffy.set_style(root, root_style).expect("taffy style");
 
@@ -739,6 +760,19 @@ fn measure_text(node: &mut Node, known: Size<Option<f32>>, avail: Size<Available
         let edge = (node.style.text.size * 1.25).round();
         let w = known.width.or(known.height).unwrap_or(edge);
         return Size { width: w, height: known.height.unwrap_or(w) };
+    }
+    if node.kind == Kind::Image {
+        let [w, h] = node.natural().unwrap_or([0.0, 0.0]);
+        let ratio = if h > 0.0 { w / h } else { 1.0 };
+        let shown = match (known.width, known.height, avail.width) {
+            (Some(w), _, _) => w,
+            (None, Some(_), _) if w == 0.0 => 0.0,
+            (None, Some(h), _) => h * ratio,
+            (None, None, AvailableSpace::Definite(room)) => w.min(room),
+            _ => w,
+        };
+        let height = known.height.unwrap_or(if w > 0.0 { shown / ratio } else { 0.0 });
+        return Size { width: shown, height };
     }
     if node.text_layout.is_none() {
         return Size::ZERO;
