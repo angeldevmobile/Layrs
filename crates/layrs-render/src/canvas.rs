@@ -10,6 +10,8 @@ use crate::damage::{Blit, Damage};
 
 const TOLERANCE: f64 = 0.1;
 const FULL_REPAINT: f64 = 0.25;
+// Hinted glyphs snap to whole pixels: this keeps baselines at exactly .5 from flipping with float error.
+const OFF_TIE: Affine = Affine::new([1.0, 0.0, 0.0, 1.0, 0.0, 0.0037]);
 
 pub trait Canvas {
     fn fill(&mut self, t: Affine, color: Color, shape: &impl Shape);
@@ -240,7 +242,7 @@ impl Canvas for CpuCanvas<'_> {
         glyphs: impl Iterator<Item = (u32, f32, f32)> + Clone,
         color: Color,
     ) {
-        self.ctx.set_transform(t);
+        self.ctx.set_transform(OFF_TIE * t);
         self.ctx.set_paint(color);
         let _ = self
             .ctx

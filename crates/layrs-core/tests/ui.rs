@@ -577,7 +577,7 @@ fn state_changes_animate_with_transition() {
         &mut ui,
         ROOT,
         Kind::Box,
-        decl(&[("h", 50.0.into()), ("bg", "#000000".into()), ("transition", 200.0.into()), ("easing", "linear".into()), ("hover", hover.clone())]),
+        decl(&[("h", 50.0.into()), ("bg", "#000000".into()), ("transition", 20000.0.into()), ("easing", "linear".into()), ("hover", hover.clone())]),
         None,
         false,
     );
@@ -590,12 +590,12 @@ fn state_changes_animate_with_transition() {
     let node = ui.node(slow).unwrap();
     let start = node.visual(t1);
     assert!(start.bg.r < 0.1 && start.scale < 1.1, "{start:?}");
-    let mid = node.visual(t0 + Duration::from_millis(100));
+    let mid = node.visual(t0 + Duration::from_secs(10));
     assert!(mid.bg.r > 0.4 && mid.bg.r < 0.6 && mid.scale > 1.4 && mid.scale < 1.6, "{mid:?}");
-    assert_eq!(node.visual(t1 + Duration::from_millis(250)).bg.r, 1.0);
+    assert_eq!(node.visual(t1 + Duration::from_secs(25)).bg.r, 1.0);
     assert!(ui.animating(t1));
-    assert!(ui.animating(t1 + Duration::from_millis(250)), "un frame más para pintar el valor final");
-    assert!(!ui.animating(t1 + Duration::from_millis(250)));
+    assert!(ui.animating(t1 + Duration::from_secs(25)), "un frame más para pintar el valor final");
+    assert!(!ui.animating(t1 + Duration::from_secs(25)));
     assert!(ui.node(slow).unwrap().transition.is_none());
 
     ui.pointer_moved(10.0, 60.0);
@@ -612,7 +612,7 @@ fn presence(hidden: bool) -> Decl {
     decl(&[
         ("h", 40.0.into()),
         ("hidden", hidden.into()),
-        ("transition", 200.0.into()),
+        ("transition", 20000.0.into()),
         ("easing", "linear".into()),
         ("enter", fade()),
         ("exit", fade()),
@@ -627,7 +627,7 @@ fn hidden_nodes_fade_out_in_place_while_layout_moves_on() {
     let card = create(&mut ui, ROOT, Kind::Box, presence(false), None, false);
     let below = create(&mut ui, ROOT, Kind::Box, decl(&[("h", 40.0.into())]), None, false);
     ui.layout();
-    while ui.animating(Instant::now() + Duration::from_secs(1)) {}
+    while ui.animating(Instant::now() + Duration::from_secs(60)) {}
     let t0 = Instant::now();
     ui.apply(Command::SetDecl { id: card, decl: presence(true) });
     ui.layout();
@@ -635,7 +635,7 @@ fn hidden_nodes_fade_out_in_place_while_layout_moves_on() {
     let ghost = ui.node(card).unwrap();
     assert!(ghost.painted() && ghost.rect.h == 40.0);
     assert!(!ui.hit_path(10.0, 10.0).contains(&card));
-    let mid = ghost.visual(t0 + Duration::from_millis(100));
+    let mid = ghost.visual(t0 + Duration::from_secs(10));
     assert!(mid.opacity > 0.4 && mid.opacity < 0.6 && mid.translate[1] > 4.0, "{mid:?}");
 
     ui.apply(Command::SetDecl { id: card, decl: presence(false) });
@@ -643,7 +643,7 @@ fn hidden_nodes_fade_out_in_place_while_layout_moves_on() {
     assert!(back.opacity > 0.9, "volver a mostrar sigue desde donde iba: {back:?}");
 
     ui.apply(Command::SetDecl { id: card, decl: presence(true) });
-    let end = Instant::now() + Duration::from_millis(300);
+    let end = Instant::now() + Duration::from_secs(30);
     while ui.animating(end) {}
     assert!(!ui.node(card).unwrap().painted());
 }
@@ -654,11 +654,11 @@ fn new_nodes_with_enter_animate_in() {
     let mut ui = Ui::new();
     ui.resize(400.0, 300.0);
     let card = create(&mut ui, ROOT, Kind::Box, presence(false), None, false);
-    let plain = create(&mut ui, ROOT, Kind::Box, decl(&[("h", 40.0.into()), ("transition", 200.0.into())]), None, false);
+    let plain = create(&mut ui, ROOT, Kind::Box, decl(&[("h", 40.0.into()), ("transition", 20000.0.into())]), None, false);
     let now = Instant::now();
     assert!(ui.node(card).unwrap().visual(now).opacity < 0.1);
     assert_eq!(ui.node(plain).unwrap().visual(now).opacity, 1.0);
-    assert_eq!(ui.node(card).unwrap().visual(now + Duration::from_millis(250)).opacity, 1.0);
+    assert_eq!(ui.node(card).unwrap().visual(now + Duration::from_secs(25)).opacity, 1.0);
 }
 
 #[test]
@@ -671,7 +671,7 @@ fn removed_nodes_with_exit_leave_before_disappearing() {
     let below = create(&mut ui, ROOT, Kind::Box, decl(&[("h", 40.0.into())]), None, false);
     let plain = create(&mut ui, ROOT, Kind::Box, decl(&[("h", 40.0.into())]), None, false);
     ui.layout();
-    while ui.animating(Instant::now() + Duration::from_secs(1)) {}
+    while ui.animating(Instant::now() + Duration::from_secs(60)) {}
     ui.apply(Command::Remove { id: plain });
     assert!(ui.node(plain).is_none());
 
@@ -682,7 +682,7 @@ fn removed_nodes_with_exit_leave_before_disappearing() {
     ui.apply(Command::SetDecl { id: card, decl: presence(false) });
     assert!(ui.node(card).unwrap().style.hidden, "un nodo eliminado no vuelve");
 
-    let end = Instant::now() + Duration::from_millis(300);
+    let end = Instant::now() + Duration::from_secs(30);
     while ui.animating(end) {}
     assert!(ui.node(card).is_none() && ui.node(child).is_none());
 }
@@ -691,6 +691,10 @@ fn advance(ui: &mut Ui, ms: u64) {
     std::thread::sleep(std::time::Duration::from_millis(ms));
     ui.animating(std::time::Instant::now());
     ui.layout();
+}
+
+fn progress(since: std::time::Instant) -> f32 {
+    (since.elapsed().as_secs_f32() / 0.4).min(1.0)
 }
 
 fn sized(pairs: &[(&str, Value)]) -> Decl {
@@ -709,15 +713,16 @@ fn size_changes_animate_through_layout() {
     ui.layout();
     assert_eq!(ui.node(padded).unwrap().rect.h, 20.0);
 
+    let start = std::time::Instant::now();
     ui.apply(Command::SetDecl { id: bar, decl: sized(&[("w", 300.0.into()), ("h", 20.0.into())]) });
     ui.apply(Command::SetDecl { id: padded, decl: sized(&[("w", 50.0.into()), ("py", 40.0.into())]) });
     ui.layout();
-    assert!(ui.node(bar).unwrap().rect.w < 110.0);
+    assert!(ui.node(bar).unwrap().rect.w <= 101.0 + 200.0 * progress(start));
     advance(&mut ui, 200);
     let (w, h) = (ui.node(bar).unwrap().rect.w, ui.node(padded).unwrap().rect.h);
-    assert!(w > 130.0 && w < 270.0, "ancho a mitad de camino: {w}");
-    assert!(h > 30.0 && h < 90.0, "alto a mitad de camino: {h}");
-    assert!(ui.node(bar).unwrap().resizing());
+    assert!(w >= 199.0 && w <= 101.0 + 200.0 * progress(start), "ancho a mitad de camino: {w}");
+    assert!(h >= 59.0 && h <= 21.0 + 80.0 * progress(start), "alto a mitad de camino: {h}");
+    assert!(ui.node(bar).unwrap().resizing() || progress(start) == 1.0);
     advance(&mut ui, 300);
     advance(&mut ui, 0);
     assert_eq!(ui.node(bar).unwrap().rect.w, 300.0);
@@ -731,24 +736,26 @@ fn exit_and_enter_sizes_close_and_open_the_gap() {
     let card_decl = || sized(&[("h", 40.0.into()), ("enter", collapse()), ("exit", collapse())]);
     let mut ui = Ui::new();
     ui.resize(600.0, 400.0);
+    let start = std::time::Instant::now();
     let card = create(&mut ui, ROOT, Kind::Box, card_decl(), None, false);
     let below = create(&mut ui, ROOT, Kind::Box, decl(&[("h", 40.0.into())]), None, false);
     ui.layout();
-    assert!(ui.node(below).unwrap().rect.y < 5.0, "entra desde alto 0");
+    assert!(ui.node(below).unwrap().rect.y <= 1.0 + 40.0 * progress(start), "entra desde alto 0");
     advance(&mut ui, 200);
     let y = ui.node(below).unwrap().rect.y;
-    assert!(y > 8.0 && y < 32.0, "el hueco se abre poco a poco: {y}");
+    assert!(y >= 19.0 && y <= 1.0 + 40.0 * progress(start), "el hueco se abre poco a poco: {y}");
     advance(&mut ui, 300);
     advance(&mut ui, 0);
     assert_eq!(ui.node(below).unwrap().rect.y, 40.0);
 
+    let start = std::time::Instant::now();
     ui.apply(Command::Remove { id: card });
     ui.layout();
-    assert!(ui.node(below).unwrap().rect.y > 35.0, "al salir no salta");
+    assert!(ui.node(below).unwrap().rect.y >= 39.0 - 40.0 * progress(start), "al salir no salta");
     assert!(!ui.hit_path(10.0, 10.0).contains(&card));
     advance(&mut ui, 200);
     let y = ui.node(below).unwrap().rect.y;
-    assert!(y > 8.0 && y < 32.0, "el hueco se cierra poco a poco: {y}");
+    assert!(y <= 21.0 && y >= 39.0 - 40.0 * progress(start), "el hueco se cierra poco a poco: {y}");
     advance(&mut ui, 300);
     advance(&mut ui, 0);
     assert!(ui.node(card).is_none());

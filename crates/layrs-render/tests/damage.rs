@@ -44,11 +44,15 @@ impl Fixture {
         let base = peniko_color(self.ui.node(ROOT).unwrap().style.bg.with_alpha(1.0));
         let mut full = vec![0u32; W as usize * H as usize];
         CpuRenderer::new(W, H).render(&self.ui, SCALE, base, &mut full, true, self.now);
-        let differ = self.pixels.iter().zip(&full).filter(|(a, b)| {
-            let d = |s: u32| ((**a >> s) & 0xff).abs_diff((**b >> s) & 0xff);
-            d(0).max(d(8)).max(d(16)) > 2
-        });
-        assert_eq!(differ.count(), 0, "{what}: el repintado parcial no coincide con el completo");
+        let differ: Vec<_> = (0..full.len())
+            .filter(|i| {
+                let d = |s: u32| ((self.pixels[*i] >> s) & 0xff).abs_diff((full[*i] >> s) & 0xff);
+                d(0).max(d(8)).max(d(16)) > 2
+            })
+            .map(|i| (i % W as usize, i / W as usize))
+            .collect();
+        assert!(differ.is_empty(), "{what}: el repintado parcial no coincide con el completo en {} px: {:?}…{:?}",
+                differ.len(), &differ[..differ.len().min(12)], differ.last());
         assert!(rects.iter().map(|r| r.area()).sum::<f64>() >= self.retained.repainted() * (W as f64 * H as f64) - 1.0);
         self.retained.repainted()
     }

@@ -335,6 +335,8 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - Tipos en toda la API pública. Las propiedades de estilo están en `python/layrs/_types.py` y se pasan con `**props: Unpack[...]`: el editor autocompleta `bg=`, `hover={...}`, etc. y marca los nombres o valores mal escritos. `ly.state(0)` es un `Signal[int]`; `ly.state(campo=...)` da señales de tipo `Any`.
 - `tests/typing/api.py` comprueba los tipos con mypy (estricto) y pyright, con casos que deben fallar. Un test de Python compara las propiedades de `_types.py` con las de `decl.rs`: al añadir una en Rust hay que añadirla también ahí.
 - `.github/workflows/tests.yml`: tests de Rust y de Python y una ventana real en Windows, macOS y Linux, más los tipos, en cada subida a `main` (salvo si solo cambian `avance.md` o `docs/`) y en los pull requests.
+- Fallo corregido (dibujo por CPU, visto en Linux): si la línea base de un texto caía justo en medio píxel, tras un scroll podía saltar 1 px al repintarse. Lo destapó el workflow nuevo.
+- Los tests de animación y del cursor ya no dependen de lo rápida que sea la máquina.
 - Versión subida a 0.1.1. **Para publicar: crear la etiqueta `v0.1.1`** (antes, subir una rama `release-0.1.1` para probar los paquetes).
 
 ## Dónde nos quedamos (25-12-2026)
