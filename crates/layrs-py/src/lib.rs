@@ -119,6 +119,11 @@ fn set_mask(id: u64, mask: Option<char>) {
 }
 
 #[pyfunction]
+fn set_rows(id: u64, min: u16, max: u16) {
+    queue(Command::SetRows { id, min, max });
+}
+
+#[pyfunction]
 #[pyo3(signature = (id=None))]
 fn focus(id: Option<u64>) {
     queue(Command::Focus { id });
@@ -400,6 +405,7 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_style, m)?)?;
     m.add_function(wrap_pyfunction!(set_text, m)?)?;
     m.add_function(wrap_pyfunction!(set_disabled, m)?)?;
+    m.add_function(wrap_pyfunction!(set_rows, m)?)?;
     m.add_function(wrap_pyfunction!(set_placeholder, m)?)?;
     m.add_function(wrap_pyfunction!(set_mask, m)?)?;
     m.add_function(wrap_pyfunction!(focus, m)?)?;

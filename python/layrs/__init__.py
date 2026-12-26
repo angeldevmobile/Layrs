@@ -8,7 +8,7 @@ from .nav import nav
 from .state import Signal, effect, state, untracked
 from .switch import case, dynamic, switch
 from .style import Style, collapse, collapse_x, fade, pop, slide, style, theme
-from .widgets import Node, ScrollInfo, box, button, column, grid, input, row, scroll, spinner, text
+from .widgets import Node, ScrollInfo, box, button, column, grid, input, row, scroll, spinner, text, textarea
 
 __all__ = [
     "Node",
@@ -54,6 +54,7 @@ __all__ = [
     "style",
     "switch",
     "text",
+    "textarea",
     "theme",
     "tray",
     "untracked",

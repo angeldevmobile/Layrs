@@ -9,7 +9,7 @@ mod scroll;
 mod tree;
 mod vlist;
 
-use layrs_style::{Ctx, Decl, Interaction, Mode, Props, Resolved, Responsive, Theme};
+use layrs_style::{Ctx, Decl, Interaction, Mode, Props, Resolved, Responsive, TextAlign, Theme};
 use layrs_text::TextEngine;
 use taffy::prelude::*;
 use taffy::compute_leaf_layout;
@@ -20,7 +20,7 @@ pub use layrs_text as text;
 pub use edit::{Clipboard, CursorShape, Key, Mods, layout_text, line_height, text_offset};
 pub use anim::{Leaving, Visual};
 pub use scroll::scrollbar;
-pub use tree::{Access, Command, Edit, Event, Kind, Live, Node, NodeId, Preedit, ROOT, Rect, Scroller, next_id};
+pub use tree::{Access, Command, Edit, Event, Kind, Live, Node, NodeId, Preedit, ROOT, Rect, Rows, Scroller, next_id};
 
 pub struct Ui {
     nodes: Vec<Option<Box<Node>>>,
@@ -148,6 +148,7 @@ impl Ui {
                 if node.text.as_deref() == Some(text.as_str()) {
                     return;
                 }
+                let text = if node.multiline() { edit::unix_lines(&text) } else { text };
                 let at = text.len();
                 node.text = Some(text);
                 node.text_layout = None;
@@ -179,6 +180,17 @@ impl Ui {
                     self.rebuild_text(id);
                     self.collapse_at(id, at);
                 }
+            }
+            Command::SetRows { id, min, max } => {
+                let Some(node) = self.node_mut(id) else { return };
+                let Some(edit) = node.edit.as_mut() else { return };
+                let min = min.max(1);
+                edit.rows = Some(Rows { min, max: max.max(min) });
+                node.scroller.get_or_insert(Scroller { axes: [false, true], ..Default::default() });
+                if let Some(text) = node.text.as_mut() {
+                    *text = edit::unix_lines(text);
+                }
+                self.rebuild_text(id);
             }
             Command::Focus { id } => self.focus(id),
             Command::SetScrollAxes { id, x, y } => {
@@ -445,13 +457,14 @@ impl Ui {
         }
         if let Some(edit) = node.edit.as_mut() {
             let mut props = node.style.text.clone();
-            props.truncate = true;
+            props.truncate = !edit.multiline();
+            let width = (edit.multiline() && node.content.w > 0.0).then_some(node.content.w);
             let mut layout = self.text.build(&edit::edit_text(text, edit), &props);
-            layout.break_all_lines(None);
+            layrs_text::break_lines(&mut layout, width, if edit.multiline() { props.align } else { TextAlign::Start });
             edit.selection = edit.selection.refresh(&layout);
             edit.placeholder_layout = edit.placeholder.as_ref().map(|p| {
                 let mut l = self.text.build(p, &props);
-                l.break_all_lines(None);
+                layrs_text::break_lines(&mut l, width, if edit.multiline() { props.align } else { TextAlign::Start });
                 l
             });
             node.text_layout = Some(layout);
@@ -494,6 +507,7 @@ impl Ui {
 
     fn collapse_at(&mut self, id: NodeId, value_index: usize) {
         let Some(node) = self.node_mut(id) else { return };
+        let node_multiline = node.multiline();
         let (Some(edit), Some(layout), Some(value)) = (node.edit.as_mut(), node.text_layout.as_ref(), node.text.as_ref())
         else {
             return;
@@ -503,7 +517,9 @@ impl Ui {
             None => value_index,
         };
         edit.selection = layrs_text::parley::Selection::from_byte_index(layout, at, layrs_text::parley::Affinity::Downstream);
-        self.reveal_caret(id);
+        if !node_multiline || self.focused() == Some(id) {
+            self.want_caret(id);
+        }
     }
 
     pub(crate) fn restyle(&mut self, id: NodeId) {
@@ -648,6 +664,17 @@ impl Ui {
         let align = node.style.text.align;
         let input = node.edit.is_some();
         let is_list = node.list.is_some();
+        let multiline = node.multiline();
+        if multiline {
+            node.break_text(Some(content.w), align);
+            let edit = node.edit.as_mut().unwrap();
+            if let Some(placeholder) = edit.placeholder_layout.as_mut() {
+                layrs_text::break_lines(placeholder, Some(content.w), align);
+            }
+            if let Some(layout) = node.text_layout.as_ref() {
+                edit.selection = edit.selection.refresh(layout);
+            }
+        }
         if !input {
             node.break_text(if truncate { None } else { Some(content.w + 0.5) }, align);
         }
@@ -659,7 +686,7 @@ impl Ui {
         }
         let node = self.node(id).unwrap();
         let children = node.children.clone();
-        if input {
+        if input && !multiline {
             self.reveal_caret(id);
         }
         if is_list {
@@ -668,6 +695,9 @@ impl Ui {
             return;
         }
         let offset = self.measure_scroll(id, &l);
+        if multiline && std::mem::take(&mut self.node_mut(id).unwrap().edit.as_mut().unwrap().reveal) {
+            self.reveal_caret(id);
+        }
         let mut bounds = rect;
         let clips = self.node(id).is_some_and(|n| n.style.clip || n.scroller.is_some());
         for child in children {
@@ -687,6 +717,15 @@ fn shown_text(text: &str) -> String {
 fn measure_text(node: &mut Node, known: Size<Option<f32>>, avail: Size<AvailableSpace>, input_width: f32) -> Size<f32> {
     if node.kind == Kind::Input {
         let natural = if avail.width == AvailableSpace::MinContent { 0.0 } else { input_width };
+        if let Some(rows) = node.edit.as_ref().and_then(|e| e.rows) {
+            let width = known.width.unwrap_or(natural);
+            let row = edit::row_height(node);
+            let height = known.height.unwrap_or_else(|| {
+                let text = if rows.max > rows.min { node.text_size(Some(width)).1 } else { 0.0 };
+                text.clamp(row * rows.min as f32, row * rows.max as f32).ceil()
+            });
+            return Size { width, height };
+        }
         return Size {
             width: known.width.unwrap_or(natural),
             height: known.height.unwrap_or(edit::line_height(node).ceil()),

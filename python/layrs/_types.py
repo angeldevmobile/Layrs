@@ -156,7 +156,6 @@ class _Common(TypedDict, total=False):
     align_self: Dynamic[Align]
     center: Dynamic[bool]
     wrap: Dynamic[bool]
-    rows: Dynamic[Tracks]
     col_span: Dynamic[int]
     row_span: Dynamic[int]
     hidden: Dynamic[bool]
@@ -238,6 +237,10 @@ class _Size(TypedDict, total=False):
     stroke: Dynamic[float]
 
 
+class _Rows(TypedDict, total=False):
+    rows: Dynamic[Tracks]
+
+
 class _Visible(TypedDict, total=False):
     visible: Dynamic[bool]
 
@@ -254,27 +257,31 @@ class _Events(_Click, _Focus, total=False):
     pass
 
 
-class BoxProps(_Common, _Visible, _Style, _Events, _Flow, _Size, total=False):
+class BoxProps(_Common, _Rows, _Visible, _Style, _Events, _Flow, _Size, total=False):
     pass
 
 
-class GridProps(_Common, _Visible, _Style, _Events, _Direction, _Gap, _Size, total=False):
+class GridProps(_Common, _Rows, _Visible, _Style, _Events, _Direction, _Gap, _Size, total=False):
     pass
 
 
-class GlyphProps(_Common, _Visible, _Style, _Events, _Flow, total=False):
+class GlyphProps(_Common, _Rows, _Visible, _Style, _Events, _Flow, total=False):
     pass
 
 
-class ButtonProps(_Common, _Visible, _Style, _Focus, _Flow, _Size, total=False):
+class ButtonProps(_Common, _Rows, _Visible, _Style, _Focus, _Flow, _Size, total=False):
     pass
 
 
-class InputProps(_Common, _Visible, _Style, _Click, _Flow, _Size, total=False):
+class InputProps(_Common, _Rows, _Visible, _Style, _Click, _Flow, _Size, total=False):
     pass
 
 
-class DialogProps(_Common, _Events, _Flow, _Size, total=False):
+class DialogProps(_Common, _Rows, _Events, _Flow, _Size, total=False):
+    pass
+
+
+class TextareaProps(_Common, _Visible, _Style, _Click, _Direction, _Gap, _Cols, _Display, _Size, total=False):
     pass
 
 
@@ -282,11 +289,11 @@ class PanelProps(DialogProps, _Visible, total=False):
     pass
 
 
-class ListProps(_Common, _Visible, _Events, _Direction, _Cols, _Display, _Size, total=False):
+class ListProps(_Common, _Rows, _Visible, _Events, _Direction, _Cols, _Display, _Size, total=False):
     pass
 
 
-class NavProps(_Common, _Visible, _Events, _Gap, _Cols, _Display, _Size, total=False):
+class NavProps(_Common, _Rows, _Visible, _Events, _Gap, _Cols, _Display, _Size, total=False):
     pass
 
 

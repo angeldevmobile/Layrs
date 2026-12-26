@@ -1309,3 +1309,91 @@ fn inputs_offer_an_edit_menu_and_keep_the_clicked_selection() {
     ui.apply(Command::SetContext { id: input, on: false });
     assert!(!ui.context_click() && !ui.context_from_keyboard());
 }
+
+fn textarea(ui: &mut Ui, text: &str, rows: (u16, u16)) -> u64 {
+    let d = decl(&[("w", 200.0.into()), ("h", "auto".into()), ("py", 8.0.into())]);
+    let id = create(ui, ROOT, Kind::Input, d, Some(text), false);
+    ui.apply(Command::SetRows { id, min: rows.0, max: rows.1 });
+    ui.layout();
+    id
+}
+
+fn caret(ui: &Ui) -> usize {
+    ui.selection().unwrap().1.end
+}
+
+#[test]
+fn textareas_edit_several_lines() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let id = textarea(&mut ui, "uno\r\ndos", (3, 3));
+    let mut clip = FakeClipboard::default();
+    assert_eq!(value(&ui, id), "uno\ndos");
+    ui.apply(Command::Focus { id: Some(id) });
+    assert_eq!(ui.selection(), Some((id, 0..0)), "focusing does not select everything");
+    ui.key_down(Key::End, NONE, &mut clip);
+    ui.key_down(Key::Enter, NONE, &mut clip);
+    ui.insert_text("y");
+    assert_eq!(value(&ui, id), "uno\ny\ndos");
+    assert!(!ui.take_events().iter().any(|e| matches!(e, Event::Submit(_))));
+    ui.key_down(Key::Enter, CMD, &mut clip);
+    assert!(ui.take_events().contains(&Event::Submit(id)));
+    ui.key_down(Key::Down, NONE, &mut clip);
+    assert_eq!(caret(&ui), 7);
+    ui.key_down(Key::Up, Mods { shift: true, ..NONE }, &mut clip);
+    ui.key_down(Key::Char('c'), CMD, &mut clip);
+    assert_eq!(clip.0.as_deref(), Some("\nd"));
+    ui.key_down(Key::End, CMD, &mut clip);
+    clip.0 = Some("\r\na\r\tb".into());
+    ui.key_down(Key::Char('v'), CMD, &mut clip);
+    assert_eq!(value(&ui, id), "uno\ny\ndos\na\n\tb");
+    ui.key_down(Key::Home, CMD, &mut clip);
+    assert_eq!(caret(&ui), 0);
+    ui.key_down(Key::Delete, NONE, &mut clip);
+    ui.key_down(Key::Down, NONE, &mut clip);
+    ui.key_down(Key::Home, NONE, &mut clip);
+    ui.key_down(Key::Backspace, NONE, &mut clip);
+    assert_eq!(value(&ui, id), "noy\ndos\na\n\tb", "backspace joins lines");
+}
+
+#[test]
+fn textareas_wrap_grow_and_scroll() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 600.0);
+    let id = textarea(&mut ui, "", (2, 4));
+    let mut clip = FakeClipboard::default();
+    let height = |ui: &Ui| ui.node(id).unwrap().rect.h;
+    let offset = |ui: &Ui| ui.node(id).unwrap().scroller.unwrap().offset[1];
+    let two = height(&ui);
+    ui.apply(Command::Focus { id: Some(id) });
+    ui.insert_text("una frase larga que no cabe en doscientos puntos de ancho y se parte");
+    ui.layout();
+    let wrapped = height(&ui);
+    assert!(wrapped > two, "wrapped lines count: {two} {wrapped}");
+    ui.insert_text(&"\nlinea".repeat(20));
+    ui.layout();
+    let four = height(&ui);
+    let row = layrs_core::line_height(ui.node(id).unwrap());
+    assert!((four - two - 2.0 * row).abs() < 2.0, "{two} {four} {row}");
+    let node = ui.node(id).unwrap();
+    let max = node.scroller.unwrap().max(1);
+    assert!(max > 10.0 * row && (offset(&ui) - max).abs() < 1.0, "the caret stays in view");
+
+    ui.pointer_moved(50.0, 30.0);
+    assert!(ui.scroll_by(0.0, -100.0));
+    ui.layout();
+    assert!((offset(&ui) - (max - 100.0)).abs() < 1.0, "the wheel moves away from the caret");
+    ui.pointer_down(false);
+    ui.pointer_up();
+    let clicked = caret(&ui);
+    assert!(clicked > 0 && clicked < value(&ui, id).len());
+    ui.key_down(Key::Home, CMD, &mut clip);
+    assert_eq!(offset(&ui), 0.0);
+    ui.key_down(Key::PageDown, NONE, &mut clip);
+    ui.key_down(Key::PageDown, NONE, &mut clip);
+    assert!(offset(&ui) > row);
+    ui.key_down(Key::Char('a'), CMD, &mut clip);
+    ui.key_down(Key::Delete, NONE, &mut clip);
+    ui.layout();
+    assert_eq!((height(&ui), offset(&ui)), (two, 0.0));
+}

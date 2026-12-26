@@ -49,7 +49,7 @@ pub(crate) fn intersect(a: Rect, b: Rect) -> Rect {
 
 pub(crate) fn ink_bounds(node: &Node) -> Rect {
     let mut r = node.rect;
-    if let Some(layout) = &node.text_layout {
+    if let Some(layout) = node.text_layout.as_ref().filter(|_| node.edit.is_none()) {
         r.w = r.w.max(node.content.x - r.x + layout.width());
         r.h = r.h.max(node.content.y - r.y + layout.height());
     }
@@ -129,7 +129,7 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut impl Canvas, parent: Affine, fram
             scene.push_clip(t, &rounded(content, [0.0; 4], 0.0));
         }
         let layout = node.truncated.as_ref().map_or(layout, |(_, short)| short);
-        paint_text(scene, layout, origin, v.color);
+        paint_text(scene, layout, origin, v.color, None);
         if clip_text {
             scene.pop();
         }
@@ -248,7 +248,7 @@ pub(crate) fn scrollbar_alpha(ui: &Ui, id: NodeId, node: &Node) -> Option<f32> {
 }
 
 fn paint_input(ui: &Ui, id: NodeId, node: &Node, scene: &mut impl Canvas, t: Affine, caret: bool, color: Color) {
-    use layrs_core::text::parley::{Affinity, Cursor};
+    use layrs_core::text::parley::{Affinity, Cursor, Selection};
     let (Some(layout), Some(edit)) = (&node.text_layout, &node.edit) else { return };
     let focused = ui.focused() == Some(id);
     let s = &node.style;
@@ -256,6 +256,7 @@ fn paint_input(ui: &Ui, id: NodeId, node: &Node, scene: &mut impl Canvas, t: Aff
     scene.push_clip(t, &rounded(clip, [0.0; 4], 0.0));
     let (ox, oy) = layrs_core::text_offset(node);
     let origin = t * Affine::translate((ox as f64, oy as f64));
+    let shown = node.multiline().then(|| (node.rect.y - oy, node.rect.y + node.rect.h - oy));
     let empty = edit.preedit.is_none() && node.text.as_deref().is_none_or(str::is_empty);
     if focused && !edit.selection.is_collapsed() {
         let tint = s.selection;
@@ -265,16 +266,19 @@ fn paint_input(ui: &Ui, id: NodeId, node: &Node, scene: &mut impl Canvas, t: Aff
     }
     match (&edit.placeholder_layout, empty) {
         (Some(placeholder), true) => {
-            paint_text(scene, placeholder, origin, s.placeholder);
+            paint_text(scene, placeholder, origin, s.placeholder, shown);
         }
-        _ => paint_text(scene, layout, origin, color),
+        _ => paint_text(scene, layout, origin, color, shown),
     }
     if let Some(preedit) = &edit.preedit {
-        let baseline = layout.lines().next().map_or(0.0, |l| l.metrics().baseline) as f64;
-        let y = (baseline + (s.text.size as f64 * 0.15).max(2.0)).round();
+        let below = (s.text.size as f64 * 0.15).max(2.0);
         let mut line = |range: std::ops::Range<usize>, h: f64| {
-            let x = |i| Cursor::from_byte_index(layout, i, Affinity::Downstream).geometry(layout, 0.0).x0;
-            scene.fill(origin, peniko_color(color), &KRect::new(x(range.start), y, x(range.end), y + h));
+            let at = |i, side| Cursor::from_byte_index(layout, i, side);
+            let marked = Selection::new(at(range.start, Affinity::Downstream), at(range.end, Affinity::Upstream));
+            for (b, i) in marked.geometry(layout) {
+                let y = (layout.get(i).map_or(0.0, |l| l.metrics().baseline) as f64 + below).round();
+                scene.fill(origin, peniko_color(color), &KRect::new(b.x0, y, b.x1, y + h));
+            }
         };
         line(preedit.range(), 1.0);
         if let Some(target) = preedit.target() {
@@ -320,10 +324,15 @@ fn paint_borders(scene: &mut impl Canvas, t: Affine, rect: Rect, radius: [f32; 4
     }
 }
 
-fn paint_text(scene: &mut impl Canvas, layout: &layrs_core::text::TextLayout, origin: Affine, color: Color) {
+fn paint_text(scene: &mut impl Canvas, layout: &layrs_core::text::TextLayout, origin: Affine, color: Color,
+              shown: Option<(f32, f32)>) {
     use layrs_core::text::parley::PositionedLayoutItem;
     let brush = peniko_color(color);
     for line in layout.lines() {
+        let m = line.metrics();
+        if shown.is_some_and(|(top, bottom)| m.block_max_coord < top || m.block_min_coord > bottom) {
+            continue;
+        }
         for item in line.items() {
             let PositionedLayoutItem::GlyphRun(run) = item else { continue };
             let font_run = run.run();

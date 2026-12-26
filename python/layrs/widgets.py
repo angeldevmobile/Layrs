@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from typing_extensions import Self, Unpack
 
     from ._types import (BoxProps, ButtonProps, Dynamic, GlyphProps, GridProps, Handler, InputProps, PanelProps, Reactive,
-                         StyleLike, Tracks)
+                         StyleLike, TextareaProps, Tracks)
 
 _stack: list[int] = []
 _owners: list[Node] = []
@@ -211,6 +211,30 @@ def input(value: object = "", *, bind: Signal[Any] | None = None, placeholder: R
           password: Reactive[bool | str] = False, on_change: Callable[[str], object] | None = None,
           on_submit: Handler | None = None, on_focus: Handler | None = None, on_blur: Handler | None = None,
           **props: Unpack[InputProps]) -> Node:
+    node = _field(value, bind, placeholder, on_change, on_submit, on_focus, on_blur, props)
+    mask = _mask(_bind(password, lambda v: _layrs.set_mask(node.id, _mask(v)), node._effects))
+    if mask is not None:
+        _layrs.set_mask(node.id, mask)
+    return node
+
+
+AREA = {"h": "auto", "py": 8}
+
+
+def textarea(value: object = "", *, bind: Signal[Any] | None = None, placeholder: Reactive[str | None] = None,
+             rows: int = 3, max_rows: int | None = None, on_change: Callable[[str], object] | None = None,
+             on_submit: Handler | None = None, on_focus: Handler | None = None, on_blur: Handler | None = None,
+             **props: Unpack[TextareaProps]) -> Node:
+    most = rows if max_rows is None else max_rows
+    if not 1 <= rows <= most <= 1000:
+        raise ValueError(f"rows and max_rows must satisfy 1 <= rows <= max_rows <= 1000, not {rows!r} and {max_rows!r}")
+    node = _field(value, bind, placeholder, on_change, on_submit, on_focus, on_blur,
+                  {**props, "style": [AREA, props.get("style")]})
+    _layrs.set_rows(node.id, rows, most)
+    return node
+
+
+def _field(value, bind, placeholder, on_change, on_submit, on_focus, on_blur, props) -> Node:
     if bind is not None and not isinstance(bind, Signal):
         raise TypeError("bind= expects a ly.state(...)")
     on_change = _handler("on_change", on_change)
@@ -242,9 +266,6 @@ def input(value: object = "", *, bind: Signal[Any] | None = None, placeholder: R
     hint = _bind(placeholder, lambda v: _layrs.set_placeholder(node_id, None if v is None else str(v)), effects)
     if hint is not None:
         _layrs.set_placeholder(node_id, str(hint))
-    mask = _mask(_bind(password, lambda v: _layrs.set_mask(node_id, _mask(v)), effects))
-    if mask is not None:
-        _layrs.set_mask(node_id, mask)
     return node
 
 

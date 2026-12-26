@@ -6,6 +6,15 @@ use layrs_core::text::parley::{Affinity, Cursor};
 use layrs_core::{Kind, Live, Node, NodeId, ROOT, Rect, Ui};
 
 const RUN: NodeId = 1 << 60;
+const LINE: u32 = 32;
+
+fn run_id(id: NodeId, line: usize) -> Id {
+    Id(id | RUN | (line as u64) << LINE)
+}
+
+fn owner(id: Id) -> NodeId {
+    if id.0 & RUN != 0 { id.0 & u32::MAX as u64 } else { id.0 }
+}
 
 pub(crate) fn tree(ui: &Ui, title: &str, scale: f64) -> TreeUpdate {
     let mut b = Builder { ui, scale, nodes: Vec::new(), row: None };
@@ -21,7 +30,7 @@ pub(crate) fn tree(ui: &Ui, title: &str, scale: f64) -> TreeUpdate {
 }
 
 pub(crate) fn act(ui: &mut Ui, request: ActionRequest) {
-    let id = request.target_node.0 & !RUN;
+    let id = owner(request.target_node);
     let value = match &request.data {
         Some(ActionData::Value(v)) => Some(v.clone()),
         _ => None,
@@ -46,7 +55,12 @@ pub(crate) fn act(ui: &mut Ui, request: ActionRequest) {
         Action::SetTextSelection => {
             let (Some(ActionData::SetTextSelection(sel)), Some(node)) = (&request.data, ui.node(id)) else { return };
             let text = layrs_core::layout_text(node);
-            let byte = |p: TextPosition| text.char_indices().nth(p.character_index).map_or(text.len(), |(b, _)| b);
+            let starts = line_starts(node);
+            let byte = |p: TextPosition| {
+                let line = if p.node.0 & RUN != 0 { (p.node.0 & !RUN) >> LINE } else { 0 };
+                let start = starts.get(line as usize).copied().unwrap_or(0);
+                text[start..].char_indices().nth(p.character_index).map_or(text.len(), |(b, _)| start + b)
+            };
             let (anchor, focus) = (byte(sel.anchor), byte(sel.focus));
             ui.select_text(id, anchor, focus);
         }
@@ -110,7 +124,11 @@ impl Builder<'_> {
         let mut a = Access::new(role);
         let mut children = Vec::new();
         if node.kind == Kind::Input {
-            self.text_run(id, node, &mut a, &mut children);
+            if node.multiline() {
+                self.text_lines(id, node, &mut a, &mut children);
+            } else {
+                self.text_run(id, node, &mut a, &mut children);
+            }
         }
         for child in &node.children {
             self.visit(*child, labelled || interactive, &mut children);
@@ -211,6 +229,7 @@ impl Builder<'_> {
             Kind::Icon if alt(node).is_some() => Role::Image,
             Kind::Button => Role::Button,
             Kind::Input if node.edit.as_ref().is_some_and(|e| e.mask.is_some()) => Role::PasswordInput,
+            Kind::Input if node.multiline() => Role::MultilineTextInput,
             Kind::Input => Role::TextInput,
             Kind::Scroll => Role::ScrollView,
             Kind::List => Role::List,
@@ -222,6 +241,65 @@ impl Builder<'_> {
             Kind::Box | Kind::Layer if alt(node).is_some() || node.access.as_ref().is_some_and(|a| a.live != Live::Off) => Role::Group,
             _ => return None,
         })
+    }
+
+    fn text_lines(&mut self, id: NodeId, node: &Node, input: &mut Access, children: &mut Vec<Id>) {
+        let (Some(layout), Some(edit)) = (node.text_layout.as_ref(), node.edit.as_deref()) else { return };
+        let text = layrs_core::layout_text(node);
+        let s = self.scale;
+        let (ox, oy) = layrs_core::text_offset(node);
+        let starts = line_starts(node);
+        for (i, line) in layout.lines().enumerate() {
+            let range = starts[i]..starts.get(i + 1).copied().unwrap_or(text.len());
+            let m = line.metrics();
+            let (mut x, mut lengths, mut positions, mut widths) = (m.offset, Vec::new(), Vec::new(), Vec::new());
+            for cluster in line.runs().flat_map(|r| r.visual_clusters().map(|c| (c.text_range(), c.advance())).collect::<Vec<_>>()) {
+                let (bytes, advance) = cluster;
+                let count = text[bytes.clone()].chars().count().max(1) as f32;
+                for c in text[bytes].chars() {
+                    lengths.push(c.len_utf8() as u8);
+                    positions.push((x - m.offset) * s as f32);
+                    widths.push(advance / count * s as f32);
+                    x += advance / count;
+                }
+            }
+            let part = &text[range];
+            for c in part.chars().skip(lengths.len()) {
+                lengths.push(c.len_utf8() as u8);
+                positions.push((x - m.offset) * s as f32);
+                widths.push(0.0);
+            }
+            let mut previous = ' ';
+            let mut words = Vec::new();
+            for (at, c) in part.chars().take(u8::MAX as usize + 1).enumerate() {
+                if previous.is_whitespace() && !c.is_whitespace() {
+                    words.push(at as u8);
+                }
+                previous = c;
+            }
+            let mut run = Access::new(Role::TextRun);
+            let (x0, y0, y1) = (ox + m.offset, oy + m.block_min_coord, oy + m.block_max_coord);
+            run.set_bounds(Bounds::new(x0 as f64 * s, y0 as f64 * s, (ox + x).max(x0 + 1.0) as f64 * s, y1 as f64 * s));
+            run.set_value(part);
+            run.set_text_direction(TextDirection::LeftToRight);
+            run.set_character_lengths(lengths);
+            run.set_character_positions(positions);
+            run.set_character_widths(widths);
+            run.set_word_starts(words);
+            self.nodes.push((run_id(id, i), run));
+            children.push(run_id(id, i));
+        }
+        if starts.is_empty() {
+            return;
+        }
+        let position = |byte: usize| {
+            let line = starts.partition_point(|s| *s <= byte).saturating_sub(1);
+            TextPosition { node: run_id(id, line), character_index: text[starts[line]..byte.min(text.len())].chars().count() }
+        };
+        input.set_text_selection(TextSelection {
+            anchor: position(edit.selection.anchor().index()),
+            focus: position(edit.selection.focus().index()),
+        });
     }
 
     fn text_run(&mut self, id: NodeId, node: &Node, input: &mut Access, children: &mut Vec<Id>) {
@@ -263,6 +341,10 @@ impl Builder<'_> {
         self.nodes.push((Id(id | RUN), run));
         children.push(Id(id | RUN));
     }
+}
+
+fn line_starts(node: &Node) -> Vec<usize> {
+    node.text_layout.as_ref().map_or_else(Vec::new, |l| l.lines().map(|l| l.text_range().start).collect())
 }
 
 fn alt(node: &Node) -> Option<&str> {
@@ -503,6 +585,29 @@ mod tests {
         assert_eq!(run.text_direction(), Some(TextDirection::LeftToRight));
         let positions = run.character_positions().unwrap();
         assert!(positions.windows(2).all(|w| w[1] > w[0]), "las posiciones crecen: {positions:?}");
+    }
+
+    #[test]
+    fn textareas_expose_one_run_per_line() {
+        let mut ui = Ui::new();
+        ui.resize(800.0, 600.0);
+        let area = create(&mut ui, ROOT, Kind::Input, Some("uno\ndós tres\n"), true);
+        ui.apply(Command::SetRows { id: area, min: 3, max: 3 });
+        ui.layout();
+        let at = |line, i| TextPosition { node: run_id(area, line), character_index: i };
+        let data = Some(ActionData::SetTextSelection(TextSelection { anchor: at(0, 1), focus: at(1, 3) }));
+        act(&mut ui, ActionRequest { action: Action::SetTextSelection, target_tree: TreeId::ROOT, target_node: Id(area), data });
+        ui.layout();
+        assert_eq!(ui.selection(), Some((area, 1..8)));
+        let update = tree(&ui, "Prueba", 1.0);
+        let a = get(&update, area);
+        assert_eq!((a.role(), a.children().len()), (Role::MultilineTextInput, 3));
+        let sel = a.text_selection().unwrap();
+        assert_eq!((sel.anchor, sel.focus), (at(0, 1), at(1, 3)));
+        let lines: Vec<_> = (0..3).map(|i| get(&update, run_id(area, i).0)).collect();
+        assert_eq!(lines.iter().map(|l| l.value().unwrap()).collect::<Vec<_>>(), ["uno\n", "dós tres\n", ""]);
+        assert_eq!((lines[1].character_lengths().len(), lines[1].word_starts()), (9, &[0u8, 4][..]));
+        assert!(lines[1].bounds().unwrap().y0 >= lines[0].bounds().unwrap().y1 - 0.5);
     }
 
     #[test]

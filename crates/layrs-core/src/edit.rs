@@ -75,6 +75,18 @@ pub(crate) fn edit_text(value: &str, edit: &Edit) -> String {
     text
 }
 
+pub(crate) fn unix_lines(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+pub(crate) fn clean_text(node: &Node, text: &str) -> String {
+    if node.multiline() {
+        unix_lines(text).chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect()
+    } else {
+        text.chars().filter(|c| !c.is_control()).collect()
+    }
+}
+
 fn to_value(value: &str, edit: &Edit, i: usize) -> usize {
     let Some(mask) = edit.mask else {
         return i.min(value.len());
@@ -90,14 +102,25 @@ fn to_display(value: &str, edit: &Edit, i: usize) -> usize {
     }
 }
 
-pub fn line_height(node: &Node) -> f32 {
+pub(crate) fn row_height(node: &Node) -> f32 {
+    node.style.text.size * node.style.text.line_height
+}
+
+pub(crate) fn text_height(node: &Node) -> f32 {
     match &node.text_layout {
         Some(layout) if layout.height() > 0.0 => layout.height(),
-        _ => node.style.text.size * node.style.text.line_height,
+        _ => row_height(node),
     }
 }
 
+pub fn line_height(node: &Node) -> f32 {
+    if node.multiline() { row_height(node) } else { text_height(node) }
+}
+
 pub fn text_offset(node: &Node) -> (f32, f32) {
+    if node.multiline() {
+        return (node.content.x, node.content.y - node.scroller.map_or(0.0, |s| s.offset[1]));
+    }
     let scroll = node.edit.as_ref().map_or(0.0, |e| e.scroll);
     let dy = ((node.content.h - line_height(node)) / 2.0).max(0.0);
     (node.content.x - scroll, node.content.y + dy)
@@ -184,7 +207,7 @@ impl Ui {
             if let Some(node) = self.node_mut(new) {
                 node.state.focused = true;
                 node.state.focus_visible = keyboard || node.kind == Kind::Input;
-                if let (Some(edit), Some(layout)) = (node.edit.as_mut(), node.text_layout.as_ref()) {
+                if let (Some(edit), Some(layout)) = (node.edit.as_mut().filter(|e| !e.multiline()), node.text_layout.as_ref()) {
                     edit.selection = Selection::new(
                         Cursor::from_byte_index(layout, 0, Affinity::Downstream),
                         Cursor::from_byte_index(layout, usize::MAX, Affinity::Upstream),
@@ -194,7 +217,7 @@ impl Ui {
             self.focus.node = Some(new);
             self.remember_list_row(new);
             self.restyle(new);
-            self.reveal_caret(new);
+            self.want_caret(new);
             self.scroll_into_view(new);
             self.events.push(Event::Focus(new));
         }
@@ -241,14 +264,32 @@ impl Ui {
 
     fn touch(&mut self, id: NodeId) {
         self.focus.since = Some(Instant::now());
-        self.reveal_caret(id);
+        self.want_caret(id);
         self.paint_dirty = true;
+    }
+
+    pub(crate) fn want_caret(&mut self, id: NodeId) {
+        let pending = self.layout_dirty;
+        if let Some(edit) = self.node_mut(id).and_then(|n| n.edit.as_mut()) {
+            edit.reveal = pending && edit.multiline();
+            if !edit.reveal {
+                self.reveal_caret(id);
+            }
+        }
     }
 
     pub(crate) fn reveal_caret(&mut self, id: NodeId) {
         let Some(node) = self.node_mut(id) else { return };
-        let width = node.content.w;
+        let (width, height) = (node.content.w, node.content.h);
         let (Some(edit), Some(layout)) = (node.edit.as_mut(), node.text_layout.as_ref()) else { return };
+        if edit.multiline() {
+            let Some(sc) = node.scroller.as_mut() else { return };
+            let b = edit.selection.focus().geometry(layout, 0.0);
+            let (top, bottom, at) = (b.y0 as f32, b.y1 as f32, sc.offset[1]);
+            let to = if top < at { top } else if bottom > at + height { bottom - height } else { at };
+            sc.offset[1] = to.clamp(0.0, sc.max(1));
+            return;
+        }
         let caret = edit.selection.focus().geometry(layout, 0.0).x0 as f32;
         let max = (layout.width() + 2.0 - width).max(0.0);
         if caret - edit.scroll > width - 2.0 {
@@ -263,7 +304,7 @@ impl Ui {
     fn local_point(&self, id: NodeId, x: f32, y: f32) -> (f32, f32) {
         let node = self.node(id).unwrap();
         let (ox, oy) = text_offset(node);
-        let h = line_height(node);
+        let h = text_height(node);
         (x - ox, (y - oy).clamp(0.0, (h - 1.0).max(0.0)))
     }
 
@@ -299,10 +340,12 @@ impl Ui {
         self.focus.last_click = Some((now, id, (px, py), count));
         self.focus(Some(id));
         let (x, y) = self.local_point(id, px, py);
+        let multiline = self.node(id).is_some_and(Node::multiline);
         self.select_with(id, |sel, layout| match count {
             1 if shift => sel.shift_click_extension(layout, x, y),
             1 => Selection::from_point(layout, x, y),
             2 => Selection::word_from_point(layout, x, y),
+            _ if multiline => Selection::hard_line_from_point(layout, x, y),
             _ => Selection::new(
                 Cursor::from_byte_index(layout, 0, Affinity::Downstream),
                 Cursor::from_byte_index(layout, usize::MAX, Affinity::Upstream),
@@ -391,7 +434,7 @@ impl Ui {
 
     pub fn insert_text(&mut self, text: &str) {
         let Some(id) = self.focus.node else { return };
-        let clean: String = text.chars().filter(|c| !c.is_control()).collect();
+        let clean = self.node(id).map_or_else(String::new, |n| clean_text(n, text));
         if !clean.is_empty() {
             self.replace_selection(id, &clean);
         }
@@ -454,6 +497,11 @@ impl Ui {
             (ox + x).clamp(node.content.x, node.content.x + node.content.w)
         };
         let (x0, x1) = (x(range.start), x(range.end));
+        if node.multiline() {
+            let b = Cursor::from_byte_index(layout, range.start, Affinity::Downstream).geometry(layout, 0.0);
+            let y = (oy + b.y0 as f32).clamp(node.content.y, node.content.y + node.content.h);
+            return Some(Rect { x: x0, y, w: (x1 - x0).max(1.0), h: line_height(node) });
+        }
         Some(Rect { x: x0, y: oy, w: (x1 - x0).max(1.0), h: line_height(node) })
     }
 
@@ -600,6 +648,8 @@ impl Ui {
         let (sel, layout) = (node.edit.as_ref().unwrap().selection, node.text_layout.as_ref().unwrap());
         let display = layout_text(node);
         let extend = mods.shift;
+        let multiline = node.multiline();
+        let page = ((node.content.h / row_height(node)) as isize - 1).max(1);
         match key {
             Key::Left | Key::Right if !extend && !sel.is_collapsed() => {
                 let r = sel.text_range();
@@ -610,6 +660,13 @@ impl Ui {
             Key::Left => self.select_with(id, |s, l| s.previous_visual(l, extend)),
             Key::Right if mods.word => self.select_with(id, |s, l| s.next_visual_word(l, extend)),
             Key::Right => self.select_with(id, |s, l| s.next_visual(l, extend)),
+            Key::Home if multiline && mods.command => self.select_with(id, |s, l| s.move_lines(l, isize::MIN, extend)),
+            Key::End if multiline && mods.command => self.select_with(id, |s, l| s.move_lines(l, isize::MAX, extend)),
+            Key::Up if multiline => self.select_with(id, |s, l| s.previous_line(l, extend)),
+            Key::Down if multiline => self.select_with(id, |s, l| s.next_line(l, extend)),
+            Key::PageUp if multiline => self.select_with(id, |s, l| s.move_lines(l, -page, extend)),
+            Key::PageDown if multiline => self.select_with(id, |s, l| s.move_lines(l, page, extend)),
+            Key::Enter if multiline && !mods.command => self.replace_selection(id, "\n"),
             Key::Home | Key::Up => self.select_with(id, |s, l| s.line_start(l, extend)),
             Key::End | Key::Down => self.select_with(id, |s, l| s.line_end(l, extend)),
             Key::Backspace | Key::Delete => {
@@ -643,8 +700,8 @@ impl Ui {
                 }
                 'v' => {
                     if let Some(text) = clipboard.get() {
-                        let line = text.replace("\r\n", " ").replace(['\n', '\r'], " ");
-                        self.insert_text(&line);
+                        let lines = unix_lines(&text);
+                        self.insert_text(&if multiline { lines } else { lines.replace('\n', " ") });
                     }
                 }
                 _ => return false,

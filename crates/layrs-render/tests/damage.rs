@@ -125,3 +125,30 @@ fn partial_repaints_match_full_repaints() {
     f.ui.apply(Command::Theme(Value::Map(vec![("mode".into(), "light".into())])));
     f.check("cambio de tema");
 }
+
+#[test]
+fn textareas_repaint_like_a_full_frame() {
+    let mut ui = Ui::new();
+    ui.resize(W as f32 / SCALE as f32, H as f32 / SCALE as f32);
+    let d = decl(&[("h", "auto".into()), ("py", 8.0.into()), ("m", 12.0.into()), ("w", 300.0.into()), ("transition", 0.0.into())]);
+    let text = (0..40).map(|i| format!("línea {i}")).collect::<Vec<_>>().join("\n");
+    let area = create(&mut ui, ROOT, Kind::Input, d, Some(&text), false);
+    ui.apply(Command::SetRows { id: area, min: 3, max: 3 });
+    let mut f = Fixture { ui, retained: CpuRenderer::new(W, H), pixels: Vec::new(), now: Instant::now(), at: None };
+    f.check("primer frame");
+    f.ui.pointer_moved(60.0, 40.0);
+    f.check("ratón encima");
+    f.ui.scroll_by(0.0, 100.0);
+    f.check("rueda");
+    f.ui.pointer_down(false);
+    f.ui.pointer_moved(120.0, 80.0);
+    f.check("selección de varias líneas");
+    f.ui.pointer_up();
+    f.ui.insert_text("a\nb");
+    let typed = f.check("texto nuevo");
+    assert!(typed < 0.25, "solo se repinta el campo: {:.1} %", typed * 100.0);
+    f.ui.set_preedit("una composición larga que se parte en dos líneas porque no cabe en el ancho del campo de texto de la prueba", None);
+    f.check("composición");
+    f.ui.commit_text("ok");
+    f.check("confirmada");
+}

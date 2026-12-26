@@ -102,6 +102,10 @@ pub(crate) struct TextSizes {
 }
 
 impl Node {
+    pub fn multiline(&self) -> bool {
+        self.edit.as_ref().is_some_and(|e| e.multiline())
+    }
+
     pub(crate) fn text_size(&mut self, max: Option<f32>) -> (f32, f32) {
         let Some(layout) = self.text_layout.as_mut() else { return (0.0, 0.0) };
         let cache = &mut self.text_sizes;
@@ -164,6 +168,14 @@ pub struct Edit {
     pub placeholder_layout: Option<TextLayout>,
     pub mask: Option<char>,
     pub preedit: Option<Preedit>,
+    pub rows: Option<Rows>,
+    pub(crate) reveal: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rows {
+    pub min: u16,
+    pub max: u16,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -185,6 +197,10 @@ impl Preedit {
 }
 
 impl Edit {
+    pub fn multiline(&self) -> bool {
+        self.rows.is_some()
+    }
+
     pub fn shows_caret(&self) -> bool {
         self.selection.is_collapsed() && self.preedit.as_ref().is_none_or(|p| p.cursor.is_some())
     }
@@ -212,6 +228,7 @@ pub enum Command {
     SetLive { id: NodeId, live: Live },
     SetPlaceholder { id: NodeId, text: Option<String> },
     SetMask { id: NodeId, mask: Option<char> },
+    SetRows { id: NodeId, min: u16, max: u16 },
     SetSystemTimings { caret_blink: Option<f32>, double_click: Option<f32> },
     Focus { id: Option<NodeId> },
     SetScrollAxes { id: NodeId, x: bool, y: bool },

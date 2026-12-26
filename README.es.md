@@ -186,6 +186,8 @@ ly.notify("Copia terminada", "Se guardaron 12 archivos", on_click=abrir_copia)
 
 La etiqueta, `disabled=` y `checked=` aceptan estados y funciones. `&` marca la letra de acceso con Alt (`&&` escribe un `&`). `context_menu=` va en cualquier widget y también acepta una función que devuelva la lista. Con `close_to_tray=True`, cerrar la ventana la oculta y un clic en el icono la recupera. Sin `on_click=`, pulsar una notificación muestra la ventana. Ejemplo completo: `examples/10_menus.py`.
 
+`ly.textarea(bind=nota, rows=3, max_rows=8, on_submit=enviar)` es un campo de varias líneas: crece hasta `max_rows` y después se desplaza; `Ctrl+Enter` llama a `on_submit`.
+
 `ly.input` ya trae su menú de cortar, copiar, pegar y seleccionar todo con clic derecho; `context_menu=` lo sustituye y `context_menu=[]` lo quita.
 
 En macOS, `Ctrl` en `key=` equivale a `Cmd`, y el icono de la barra abre su menú con cualquier clic. En Linux la barra y los menús contextuales los dibuja Layrs dentro de la ventana; la bandeja necesita un escritorio que la admita (en GNOME, la extensión AppIndicator) y, si no lo hay, cerrar la ventana cierra la app.

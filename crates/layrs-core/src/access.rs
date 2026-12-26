@@ -36,7 +36,7 @@ impl Ui {
         }
         let Some(node) = self.node(id) else { return };
         let len = crate::edit::layout_text(node).len();
-        let clean: String = value.chars().filter(|c| !c.is_control()).collect();
+        let clean = crate::edit::clean_text(node, value);
         self.replace(id, 0..len, &clean);
     }
 

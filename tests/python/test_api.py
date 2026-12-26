@@ -776,3 +776,20 @@ def test_typed_styles_match_the_engine():
     assert set(_types.StyleProps.__annotations__) == known | states
     own = {"focusable", "selected", "alt", "live", "context_menu", "style", "on_click", "on_focus", "on_blur"}
     assert set(_types.BoxProps.__annotations__) == known | states | own
+
+
+def test_textarea_binds_and_validates():
+    from layrs.widgets import handlers
+
+    note = ly.state("uno\ndos")
+    area = ly.textarea(bind=note, rows=2, max_rows=6, placeholder="Nota", h=200, style={"py": 20})
+    handlers[area.id]["change"]("uno\ntres")
+    assert note() == "uno\ntres"
+    note.set("otra")
+    ly.textarea("fijo", disabled=ly.state(True), text_align="center")
+    for bad in ({"rows": 0}, {"rows": 5, "max_rows": 2}, {"max_rows": 5000}):
+        with pytest.raises(ValueError, match="max_rows"):
+            ly.textarea(**bad)
+    with pytest.raises(TypeError, match="bind"):
+        ly.textarea(bind="texto")
+    _layrs.flush()

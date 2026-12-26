@@ -51,6 +51,7 @@ def main() -> None:
         ly.text(size={"base": "sm", "md": 18}, visible=form.sent, radius=(8, 8, 0, 0))
         ly.button("Save", save, disabled=lambda: not name(), hover={"scale": 1.02}, transition="120ms")
         ly.input(bind=name, password="*", on_change=lambda text: name.set(text.upper()))
+        ly.textarea(bind=name, rows=2, max_rows=8, on_submit=save, grow=True, size="sm")
         ly.icon("bell", size=16, stroke=1.5)
         assert_type(ly.icon.names(), list[str])
         ly.spinner(size=16)
@@ -81,6 +82,7 @@ ly.box(hover={"backgroud": "red"})  # type: ignore
 ly.text("x", size="huge")  # type: ignore
 ly.button("x", on_click=3)  # type: ignore
 ly.input(on_change=lambda: None)  # type: ignore
+ly.textarea(password=True)  # type: ignore
 ly.grid(display="flex")  # type: ignore
 ly.dialog(True, visible=True)  # type: ignore
 ly.theme(mode="sepia")  # type: ignore

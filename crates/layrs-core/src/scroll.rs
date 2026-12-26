@@ -67,6 +67,9 @@ impl Ui {
             extent[0] = extent[0].max(cl.location.x + cl.size.width + cl.margin.right);
             extent[1] = extent[1].max(cl.location.y + cl.size.height + cl.margin.bottom);
         }
+        if node.multiline() {
+            extent[1] = node.content.y - node.rect.y + crate::edit::text_height(node);
+        }
         let rect = node.rect;
         let viewport = Rect {
             x: rect.x + l.border.left,
