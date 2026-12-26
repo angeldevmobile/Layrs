@@ -396,7 +396,7 @@ Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `
 
 ## Siguiente
 
-**0.2.0: etiqueta `v0.2.0` del 26-12-2026.** Contiene:
+**0.2.0: publicada en PyPI el 26-12-2026 (etiqueta `v0.2.0`), instalada desde ahí y probada en Windows.** Contiene:
 
 - Widgets de uso diario: `controls.py`, `select.py`, `dates.py`, `tables.py`, `popover.py`, `shortcuts.py` (ejemplo `13_widgets.py`).
 - Lienzo (`canvas.py`, `layrs-render/src/drawing.rs`) y gráficos (`charts.py`, colores `chart-1` a `chart-8` del tema, comprobados para daltonismo).
