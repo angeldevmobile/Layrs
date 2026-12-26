@@ -328,20 +328,24 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - `examples/showcase/dashboard.py` es funcional: 100 000 pedidos ficticios en SQLite en memoria, búsqueda, filtros, pedidos nuevos, devoluciones, stock, modo Live y tiempos medidos en Settings. Con 100 000 pedidos, el resumen del mes tarda 7 ms y listar todos 62 ms; con 500 000, 26 y 324 ms (consulta y actualización en Python, sin el dibujo). Falta probarlo escribiendo con el teclado.
 - Para la siguiente versión: subir el número en `pyproject.toml`, `Cargo.toml` y `python/layrs/__init__.py`, y crear la etiqueta `vX.Y.Z`. Una versión subida no se puede reutilizar ni editar.
 
+## Preparada: 0.1.1 (25-12-2026, sin publicar)
+
+- Todos los mensajes de error, de Python y de Rust, en inglés. En la app git y en `avance.md`/`docs` sigue el español.
+- Ejemplos numerados en inglés, también los nombres de archivo (`01_hello_world.py`, `02_form.py`, `09_folder_picker.py`…).
+- Tipos en toda la API pública. Las propiedades de estilo están en `python/layrs/_types.py` y se pasan con `**props: Unpack[...]`: el editor autocompleta `bg=`, `hover={...}`, etc. y marca los nombres o valores mal escritos. `ly.state(0)` es un `Signal[int]`; `ly.state(campo=...)` da señales de tipo `Any`.
+- `tests/typing/api.py` comprueba los tipos con mypy (estricto) y pyright, con casos que deben fallar. Un test de Python compara las propiedades de `_types.py` con las de `decl.rs`: al añadir una en Rust hay que añadirla también ahí.
+- `.github/workflows/tests.yml`: tests de Rust y de Python y una ventana real en Windows, macOS y Linux, más los tipos, en cada subida a `main` (salvo si solo cambian `avance.md` o `docs/`) y en los pull requests.
+- Versión subida a 0.1.1. **Para publicar: crear la etiqueta `v0.1.1`** (antes, subir una rama `release-0.1.1` para probar los paquetes).
+
 ## Dónde nos quedamos (25-12-2026)
 
-Lo último: la 0.1.0 en PyPI. Antes, menús, bandeja y notificaciones en los tres sistemas. Ese mismo día, el IME en `ly.input` y los menús en Windows. Antes, los diálogos de archivo del sistema, AccessKit, el dibujo por CPU y la app tipo git.
+Lo último: la 0.1.1, preparada y sin publicar. Antes, la 0.1.0 en PyPI.
 
-Estado de los tests: 52 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 18 en `layrs-platform` (17 en Linux, 11 en macOS), 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 51 en Python. Todos pasan.
+Estado de los tests: 52 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 18 en `layrs-platform` (17 en Linux, 11 en macOS), 1 en `layrs-text`, 2 unitarios y 1 de integración en `layrs-render` y 52 en Python. Todos pasan.
 
 ## Siguiente
 
-**0.1.1 (lo próximo; preparar sin publicar hasta que se confirme):**
-
-1. Mensajes de error en inglés (Python y Rust; los tests que comprueban textos cambian con ellos).
-2. Ejemplos numerados (`00` a `10`) en inglés.
-3. Tipos en la API pública: el paquete lleva `py.typed`, pero `ly.button`, `ly.row`, etc. no tienen anotaciones.
-4. Tests en GitHub en cada subida a `main` (hoy solo corren en ramas `native-*` y `release-*`, a mano o con etiquetas).
+**Publicar la 0.1.1** cuando se confirme.
 
 **0.2.0:** `ly.image`, `ly.textarea` y deshacer/rehacer en los campos de texto.
 

@@ -1527,7 +1527,7 @@ dependencies = [
 
 [[package]]
 name = "layrs-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "layrs-style",
  "layrs-text",
@@ -1536,14 +1536,14 @@ dependencies = [
 
 [[package]]
 name = "layrs-icons"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kurbo",
 ]
 
 [[package]]
 name = "layrs-platform"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -1570,7 +1570,7 @@ dependencies = [
 
 [[package]]
 name = "layrs-py"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "layrs-core",
  "layrs-icons",
@@ -1581,7 +1581,7 @@ dependencies = [
 
 [[package]]
 name = "layrs-render"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytemuck",
  "layrs-core",
@@ -1593,11 +1593,11 @@ dependencies = [
 
 [[package]]
 name = "layrs-style"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "layrs-text"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fontique",
  "layrs-style",
