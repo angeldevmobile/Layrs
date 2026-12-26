@@ -402,7 +402,7 @@ Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `
 - Lienzo (`canvas.py`, `layrs-render/src/drawing.rs`) y gráficos (`charts.py`, colores `chart-1` a `chart-8` del tema, comprobados para daltonismo).
 - Texto con formato y seleccionable: `rich.py` y `layrs-core/src/rich.rs`. La selección es de un solo texto y los enlaces solo van con el ratón.
 - Arrastrar y soltar: `layrs-core/src/drag.rs`. Los archivos del sistema se probaron en una ventana real de Windows (`tests/native/windows_files.py`). En X11 y macOS no se han probado con archivos reales; en Wayland `winit` 0.30 no los ofrece.
-- Varias ventanas: `windows.py`; en `layrs-platform/src/lib.rs` cada ventana es un `Win` con su `Ui`, y `App::enter` cambia la actual. Probado en Windows (`tests/native/windows.py`). Falta mirarlo en Linux y macOS reales.
+- Varias ventanas: `windows.py`; en `layrs-platform/src/lib.rs` cada ventana es un `Win` con su `Ui`, y `App::enter` cambia la actual. Probado en Windows, macOS, X11 y Sway (`tests/native/two_windows.py`, también en GitHub).
 - Recarga en vivo: `python -m layrs app.py` (`live.py`). Reconoce cada `ly.state` por archivo, función y texto de su línea.
 - Ejemplo de todo esto: `examples/14_dashboard.py`.
 
