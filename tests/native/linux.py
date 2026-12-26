@@ -55,7 +55,7 @@ def clipboard(text=None):
 
 
 def window():
-    found = xdo("search", "--onlyvisible", "--name", "^Notas$").split()
+    found = xdo("search", "--onlyvisible", "--name", "^Notes$").split()
     return found[-1] if found else None
 
 
@@ -139,7 +139,7 @@ def drive():
     time.sleep(1)
     shot("4_notification")
     click(*NOTIFICATION)
-    check("click on the notification", lambda: "notificación" in ui.status(), lambda: ui.status())
+    check("click on the notification", lambda: "notification" in ui.status(), lambda: ui.status())
     activate()
     key("alt+F4")
     time.sleep(0.5)

@@ -141,10 +141,10 @@ impl Theme {
             .map(|k| (distance(k, name), *k))
             .filter(|(d, _)| *d <= limit)
             .min()
-            .map(|(_, k)| format!(" (¿quisiste decir '{k}'?)"))
+            .map(|(_, k)| format!(" (did you mean '{k}'?)"))
             .unwrap_or_default();
         Err(format!(
-            "color desconocido '{name}'{hint}. Los colores del tema son: {}. Para agregar uno: ly.theme(colors={{\"{name}\": \"#rrggbb\"}}).",
+            "unknown color '{name}'{hint}. The theme colors are: {}. To add one: ly.theme(colors={{\"{name}\": \"#rrggbb\"}}).",
             known.join(", ")
         ))
     }
@@ -182,7 +182,7 @@ impl Theme {
                         "light" => Mode::Light,
                         "dark" => Mode::Dark,
                         "system" => Mode::System,
-                        other => return Err(format!("mode debe ser light, dark o system, no '{other}'")),
+                        other => return Err(format!("mode must be light, dark or system, not '{other}'")),
                     }
                 }
                 "breakpoints" => {
@@ -200,14 +200,14 @@ impl Theme {
                             "color" => self.scrollbar.color = ColorRef::parse(expect_str(v, k)?)?,
                             "size" => self.scrollbar.size = positive(v, k)?,
                             "min_thumb" => self.scrollbar.min_thumb = positive(v, k)?,
-                            other => return Err(format!("scrollbar no acepta '{other}' (show, color, size, min_thumb)")),
+                            other => return Err(format!("scrollbar does not accept '{other}' (show, color, size, min_thumb)")),
                         }
                     }
                 }
                 "transition" => {
                     self.transition = match timing(v, key)? {
                         Timing::Ms(ms) => ms,
-                        Timing::Theme => return Err("transition del tema espera milisegundos".into()),
+                        Timing::Theme => return Err("the theme's transition expects milliseconds".into()),
                     }
                 }
                 "easing" => self.easing = easing(v, key)?,
@@ -219,7 +219,7 @@ impl Theme {
                 "double_click" => self.double_click = Some(positive(v, key)?),
                 "placeholder_color" => self.placeholder_color = ColorRef::parse(expect_str(v, key)?)?,
                 "selection_color" => self.selection_color = ColorRef::parse(expect_str(v, key)?)?,
-                other => return Err(format!("ly.theme no acepta '{other}'")),
+                other => return Err(format!("ly.theme does not accept '{other}'")),
             }
         }
         Ok(())
@@ -228,7 +228,7 @@ impl Theme {
 
 fn positive(v: &Value, key: &str) -> Result<f32, String> {
     let n = expect_num(v, key)?;
-    if n > 0.0 { Ok(n) } else { Err(format!("'{key}' debe ser mayor que 0")) }
+    if n > 0.0 { Ok(n) } else { Err(format!("'{key}' must be greater than 0")) }
 }
 
 fn distance(a: &str, b: &str) -> usize {
@@ -251,7 +251,7 @@ fn colors_into(target: &mut HashMap<String, Color>, v: &Value) -> Result<(), Str
         let color = match ColorRef::parse(expect_str(c, name)?)? {
             ColorRef::Rgba(c) => c,
             ColorRef::Token(t, _) => {
-                return Err(format!("el color '{name}' del tema debe ser hex o de paleta, no el token '{t}'"));
+                return Err(format!("the theme color '{name}' must be hex or from the palette, not the token '{t}'"));
             }
         };
         target.insert(name.clone(), color);
@@ -269,8 +269,8 @@ mod tests {
         theme.apply(&Value::Map(vec![("colors".into(), Value::Map(vec![("brand".into(), "#ff6600".into())]))])).unwrap();
         assert!(theme.check_colors(["brand", "primary", "on-primary"]).is_ok());
         let err = theme.check_colors(["brnad"]).unwrap_err();
-        assert!(err.contains("'brnad'") && err.contains("¿quisiste decir 'brand'?"), "{err}");
+        assert!(err.contains("'brnad'") && err.contains("did you mean 'brand'?"), "{err}");
         let err = theme.check_colors(["zzzzzz"]).unwrap_err();
-        assert!(!err.contains("quisiste") && err.contains("ly.theme(colors="), "{err}");
+        assert!(!err.contains("did you mean") && err.contains("ly.theme(colors="), "{err}");
     }
 }

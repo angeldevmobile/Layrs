@@ -31,7 +31,7 @@ def _check(items):
     items = list(items)
     for item in items:
         if item is not None and item != "-" and not isinstance(item, MenuItem):
-            raise TypeError(f"un menú espera ly.menu_item(...), ly.menu(...) o '-' (separador), no {item!r}")
+            raise TypeError(f"a menu expects ly.menu_item(...), ly.menu(...) or '-' (separator), not {item!r}")
     return items
 
 
@@ -115,7 +115,7 @@ def open_context(items):
 def _icon(value):
     value = str(value)
     if not is_icon(value) and not value.lower().endswith(".png"):
-        raise ValueError(f"icon={value!r}: usa un icono de Lucide (como en ly.icon) o la ruta de un .png")
+        raise ValueError(f"icon={value!r}: use a Lucide icon (as in ly.icon) or the path of a .png")
     return value
 
 

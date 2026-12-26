@@ -152,17 +152,17 @@ struct CpuGfx {
 fn gpu_backend(window: &Arc<Window>, width: u32, height: u32) -> Result<Backend, String> {
     let mut context = RenderContext::new();
     let surface = pollster::block_on(context.create_surface(window.clone(), width, height, wgpu::PresentMode::AutoVsync))
-        .map_err(|e| format!("no se pudo crear la superficie gráfica: {e}"))?;
+        .map_err(|e| format!("could not create the graphics surface: {e}"))?;
     let device = &context.devices[surface.dev_id].device;
     let renderer = Renderer::new(device, RendererOptions { antialiasing_support: AaSupport::area_only(), ..Default::default() })
-        .map_err(|e| format!("no se pudo iniciar el renderizador: {e}"))?;
+        .map_err(|e| format!("could not start the renderer: {e}"))?;
     Ok(Backend::Gpu(Box::new(GpuGfx { context, surface, renderer, scene: Scene::new() })))
 }
 
 fn cpu_backend(window: &Arc<Window>, width: u32, height: u32) -> Result<Backend, String> {
-    let context = softbuffer::Context::new(window.clone()).map_err(|e| format!("no se pudo abrir la pantalla: {e}"))?;
+    let context = softbuffer::Context::new(window.clone()).map_err(|e| format!("could not open the display: {e}"))?;
     let mut surface =
-        softbuffer::Surface::new(&context, window.clone()).map_err(|e| format!("no se pudo crear la superficie: {e}"))?;
+        softbuffer::Surface::new(&context, window.clone()).map_err(|e| format!("could not create the surface: {e}"))?;
     resize_buffer(&mut surface, width, height);
     let hz = window.current_monitor().and_then(|m| m.refresh_rate_millihertz()).filter(|&hz| hz >= 24_000).unwrap_or(60_000);
     Ok(Backend::Cpu(Box::new(CpuGfx {
@@ -409,7 +409,7 @@ impl App<'_> {
                 let params =
                     RenderParams { base_color: layrs_render::peniko_color(base), width, height, antialiasing_method: AaConfig::Area };
                 if let Err(e) = g.renderer.render_to_texture(&handle.device, &handle.queue, &g.scene, &g.surface.target_view, &params) {
-                    eprintln!("layrs: error de render: {e}");
+                    eprintln!("layrs: render error: {e}");
                     return;
                 }
                 if !gfx.shown {

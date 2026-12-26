@@ -153,18 +153,18 @@ impl ColorRef {
                 let pct: f32 = pct
                     .trim()
                     .parse()
-                    .map_err(|_| format!("opacidad inválida en el color '{s}'"))?;
+                    .map_err(|_| format!("invalid opacity in color '{s}'"))?;
                 (base.trim(), pct / 100.0)
             }
             None => (s, 1.0),
         };
         if base.is_empty() {
-            return Err(format!("color vacío en '{s}'"));
+            return Err(format!("empty color in '{s}'"));
         }
         if base.starts_with('#') {
             return Color::hex(base)
                 .map(|c| ColorRef::Rgba(c.with_alpha(alpha)))
-                .ok_or_else(|| format!("color hex inválido '{base}'"));
+                .ok_or_else(|| format!("invalid hex color '{base}'"));
         }
         let named = match base {
             "transparent" => Some(Color::TRANSPARENT),
@@ -180,7 +180,7 @@ impl ColorRef {
         {
             return palette(name, step)
                 .map(|c| ColorRef::Rgba(c.with_alpha(alpha)))
-                .ok_or_else(|| format!("color de paleta desconocido '{base}'"));
+                .ok_or_else(|| format!("unknown palette color '{base}'"));
         }
         Ok(ColorRef::Token(base.to_string(), alpha))
     }

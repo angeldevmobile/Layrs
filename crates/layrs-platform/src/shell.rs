@@ -49,19 +49,19 @@ pub struct Image {
 
 impl Image {
     pub fn png(path: &Path) -> Result<Image, String> {
-        let fail = |e: String| format!("no se pudo leer el icono {}: {e}", path.display());
+        let fail = |e: String| format!("could not read the icon {}: {e}", path.display());
         let file = std::fs::File::open(path).map_err(|e| fail(e.to_string()))?;
         let mut decoder = png::Decoder::new(std::io::BufReader::new(file));
         decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
         let mut reader = decoder.read_info().map_err(|e| fail(e.to_string()))?;
-        let size = reader.output_buffer_size().ok_or_else(|| fail("es demasiado grande".into()))?;
+        let size = reader.output_buffer_size().ok_or_else(|| fail("it is too large".into()))?;
         let mut data = vec![0; size];
         let info = reader.next_frame(&mut data).map_err(|e| fail(e.to_string()))?;
         data.truncate(info.buffer_size());
         let rgba = match info.color_type {
             png::ColorType::Rgba => data,
             png::ColorType::GrayscaleAlpha => data.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
-            other => return Err(fail(format!("formato {other:?} no soportado"))),
+            other => return Err(fail(format!("unsupported format {other:?}"))),
         };
         Ok(Image { rgba, width: info.width, height: info.height })
     }

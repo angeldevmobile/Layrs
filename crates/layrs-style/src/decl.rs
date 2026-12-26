@@ -217,7 +217,7 @@ impl Props {
         let mut props = Props::default();
         for (key, value) in ordered {
             props.set(key, value).map_err(|e| match state {
-                Some(s) => format!("en {s}: {e}"),
+                Some(s) => format!("in {s}: {e}"),
                 None => e,
             })?;
         }
@@ -235,7 +235,7 @@ impl Props {
             "display" => self.display = r!(|v, k| match p::expect_str(v, k)? {
                 "flex" => Ok(Display::Flex),
                 "grid" => Ok(Display::Grid),
-                other => Err(format!("'{k}': '{other}' no es válido (flex o grid)")),
+                other => Err(format!("'{k}': '{other}' is not valid (flex or grid)")),
             }),
             "direction" => self.direction = r!(p::direction),
             "w" => self.w = r!(len),
@@ -350,7 +350,7 @@ impl Props {
             "stroke" => self.stroke = r!(p::expect_num),
             "ring" => self.ring = r!(p::border),
             "ring_offset" => self.ring_offset = r!(p::expect_num),
-            _ => return Err(format!("propiedad de estilo desconocida '{key}'")),
+            _ => return Err(format!("unknown style property '{key}'")),
         }
         Ok(())
     }

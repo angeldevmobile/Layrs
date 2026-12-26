@@ -87,7 +87,7 @@ def _as_text(value):
 
 def _handler(name, fn):
     if fn is not None and not callable(fn):
-        raise TypeError(f"{name} debe ser una función")
+        raise TypeError(f"{name} must be a function")
     return fn
 
 
@@ -134,7 +134,7 @@ def _create(kind, *, node_id=None, text=None, effects=None, events=None, content
         _layrs.set_live(node_id, _live(live))
     if context_menu is not None:
         if not callable(context_menu) and not isinstance(context_menu, (list, tuple)):
-            raise TypeError("context_menu= espera una lista de ly.menu_item(...) o una función que la devuelva")
+            raise TypeError("context_menu= expects a list of ly.menu_item(...) or a function that returns one")
         _layrs.set_context(node_id, bool(context_menu))
         events = {**(events or {}), "context": lambda: _open_context(context_menu)}
     own = {"click": _handler("on_click", on_click), "focus": _handler("on_focus", on_focus),
@@ -161,7 +161,7 @@ def _live(value):
         return "off"
     if value in ("off", "polite", "assertive"):
         return value
-    raise ValueError(f"live debe ser True, False, 'polite' o 'assertive', no {value!r}")
+    raise ValueError(f"live must be True, False, 'polite' or 'assertive', not {value!r}")
 
 
 def box(**props):
@@ -201,7 +201,7 @@ def button(label="", on_click=None, **props):
 def input(value="", *, bind=None, placeholder=None, password=False, on_change=None, on_submit=None,
           on_focus=None, on_blur=None, **props):
     if bind is not None and not isinstance(bind, Signal):
-        raise TypeError("bind= espera un ly.state(...)")
+        raise TypeError("bind= expects a ly.state(...)")
     on_change = _handler("on_change", on_change)
     node_id = _layrs.new_id()
     effects = []
@@ -244,7 +244,7 @@ def _mask(value):
         return "•"
     if isinstance(value, str) and len(value) == 1:
         return value
-    raise ValueError(f"password= espera True, False o un solo carácter de máscara, no {value!r}")
+    raise ValueError(f"password= expects True, False or a single mask character, not {value!r}")
 
 
 _CONTENT_KEYS = {"direction", "gap", "gap_x", "gap_y", "p", "px", "py", "pt", "pr", "pb", "pl",
@@ -293,7 +293,7 @@ def scroll(axis="y", *, style=None, on_scroll=None, **props):
 def _scroll(cls, axis, style, on_scroll, props):
     on_scroll = _handler("on_scroll", on_scroll)
     if axis not in _AXES:
-        raise ValueError(f"axis debe ser 'y', 'x' o 'both', no {axis!r}")
+        raise ValueError(f"axis must be 'y', 'x' or 'both', not {axis!r}")
     outer_styles, inner_styles = [], []
     for d in as_dicts(style):
         o, i = _split(d)

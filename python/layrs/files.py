@@ -8,7 +8,7 @@ def _filters(filters):
     if filters is None:
         return []
     if not isinstance(filters, dict):
-        raise TypeError("filters= espera un dict como {'Imágenes': ['png', 'jpg']}")
+        raise TypeError("filters= expects a dict like {'Images': ['png', 'jpg']}")
     result = []
     for name, extensions in filters.items():
         if isinstance(extensions, str):
@@ -20,7 +20,7 @@ def _filters(filters):
 
 def _text(name, value):
     if value is not None and not isinstance(value, str):
-        raise TypeError(f"{name}= espera un texto")
+        raise TypeError(f"{name}= expects a str")
     return value
 
 

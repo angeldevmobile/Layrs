@@ -19,7 +19,7 @@ _attach_lock = threading.Lock()
 
 def app(title="Layrs", size=(800, 600), reply_wait=32, render="auto"):
     if render not in _RENDERS:
-        raise ValueError(f"render={render!r} no existe: usa 'auto', 'cpu' o 'gpu'")
+        raise ValueError(f"render={render!r} is not valid: use 'auto', 'cpu' or 'gpu'")
 
     def register(main):
         _app.update(main=main, title=title, size=size, reply_wait=reply_wait, render=render)
@@ -30,14 +30,14 @@ def app(title="Layrs", size=(800, 600), reply_wait=32, render="auto"):
 
 def on_start(fn):
     if not callable(fn):
-        raise TypeError("@ly.on_start decora una función")
+        raise TypeError("@ly.on_start decorates a function")
     _on_start.append(fn)
     return fn
 
 
 def call_soon(fn, *args):
     if not callable(fn):
-        raise TypeError("ly.call_soon espera una función y sus argumentos")
+        raise TypeError("ly.call_soon expects a function and its arguments")
     with _attach_lock:
         loop = _loop[0]
         if loop is None:
@@ -191,7 +191,7 @@ def _dispatch():
 def run(main=None, *, title=None, size=None):
     main = main or _app["main"]
     if main is None:
-        raise RuntimeError("define la interfaz con @ly.app(...) o pásala a ly.run(main)")
+        raise RuntimeError("define the interface with @ly.app(...) or pass it to ly.run(main)")
     width, height = size or _app["size"]
     main()
     _layrs.flush()

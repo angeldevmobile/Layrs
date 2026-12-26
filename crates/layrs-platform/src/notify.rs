@@ -13,7 +13,7 @@ pub struct Notice {
 pub fn show(notice: Notice, proxy: EventLoopProxy<Wake>) {
     std::thread::spawn(move || {
         if let Err(e) = system(notice, proxy) {
-            eprintln!("layrs: no se pudo mostrar la notificación: {e}");
+            eprintln!("layrs: could not show the notification: {e}");
         }
     });
 }
@@ -31,7 +31,7 @@ fn register(id: &str, app: &str) -> Result<(), String> {
     let (key, name, value) = (wide(&format!("Software\\Classes\\AppUserModelId\\{id}")), wide("DisplayName"), wide(app));
     let bytes = (value.len() * 2) as u32;
     let code = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_SZ, value.as_ptr().cast(), bytes) };
-    if code == 0 { Ok(()) } else { Err(format!("no se pudo registrar la app (error {code})")) }
+    if code == 0 { Ok(()) } else { Err(format!("could not register the app (error {code})")) }
 }
 
 #[cfg(windows)]

@@ -43,7 +43,7 @@ fn app_menu(title: &str) -> Result<Submenu, String> {
     let others = PredefinedMenuItem::hide_others(Some(&pick("Ocultar otros", "Hide Others")));
     let all = PredefinedMenuItem::show_all(Some(&pick("Mostrar todo", "Show All")));
     Submenu::with_items(title, true, &[&hide, &others, &all, &PredefinedMenuItem::separator(), &quit])
-        .map_err(|e| format!("no se pudo crear el menú: {e}"))
+        .map_err(|e| format!("could not create the menu: {e}"))
 }
 
 #[derive(Default)]
@@ -67,7 +67,7 @@ impl Native {
     fn set_bar(&mut self, entries: &[MenuEntry]) -> Result<(), String> {
         let title = self.window.as_ref().map(|w| w.title()).unwrap_or_default();
         let bar = build(entries)?;
-        bar.menu.prepend(&app_menu(&title)?).map_err(|e| format!("no se pudo mostrar el menú: {e}"))?;
+        bar.menu.prepend(&app_menu(&title)?).map_err(|e| format!("could not show the menu: {e}"))?;
         bar.menu.init_for_nsapp();
         self.bar = Some(bar);
         Ok(())

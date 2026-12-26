@@ -294,7 +294,7 @@ def test_enter_exit_presets():
     assert merged.props["enter"] == {"opacity": 0.5, "scale": 0.95}
     node = ly.box(style=ly.slide(), visible=ly.state(False), transition=200)
     node.remove()
-    with pytest.raises(ValueError, match="dirección"):
+    with pytest.raises(ValueError, match="direction"):
         ly.slide("arriba")
     with pytest.raises(ValueError):
         ly.box(enter={"opacidad": 0})
@@ -312,13 +312,13 @@ def test_collapse_presets_combine():
 def test_unknown_theme_colors_raise_with_suggestion():
     ly.theme(colors={"brand": "#ff6600"}, dark={"brand-soft": "#ffaa55"})
     ly.box(bg="brand/50", border="1 brand-soft", hover={"color": "brand"})
-    with pytest.raises(ValueError, match="quisiste decir 'brand'"):
+    with pytest.raises(ValueError, match="did you mean 'brand'"):
         ly.box(bg="brnad")
     with pytest.raises(ValueError, match="primary"):
         ly.text("x", hover={"color": "primay"})
-    with pytest.raises(ValueError, match="desconocido 'nada'"):
+    with pytest.raises(ValueError, match="unknown color 'nada'"):
         ly.box(border={"base": "1 subtle", "md": "1 nada"})
-    with pytest.raises(ValueError, match="desconocido"):
+    with pytest.raises(ValueError, match="unknown color"):
         ly.theme(selection_color="resaltado")
     _layrs.flush()
 
@@ -328,7 +328,7 @@ def test_focus_ring_styles_and_theme():
     ly.theme(focus_ring="2 primary/60", focus_ring_offset=2)
     focusable = ly.box(on_click=lambda: None)
     focusable.focus()
-    with pytest.raises(ValueError, match="desconocido"):
+    with pytest.raises(ValueError, match="unknown color"):
         ly.box(focus_visible={"ring": "2 primero"})
     _layrs.flush()
 
@@ -540,7 +540,7 @@ def test_switch_validates_cases():
         with ly.switch("a"):
             ly.case("a", lambda: None)
             ly.case("a", lambda: None)
-    with pytest.raises(TypeError, match="función"):
+    with pytest.raises(TypeError, match="function"):
         with ly.switch("a"):
             ly.case("a", "no")
     from layrs.switch import _open
@@ -721,7 +721,7 @@ def test_menus_build_update_and_clean_up(monkeypatch):
     ly.tray(None)
     assert sent[-1] == ("window", "remove_tray")
 
-    with pytest.raises(ValueError, match="atajo"):
+    with pytest.raises(ValueError, match="shortcut"):
         ly.menu_item("x", key="Ctrl+Nada")
     with pytest.raises(TypeError, match="menu_item"):
         ly.menu("x", ["texto"])

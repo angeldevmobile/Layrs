@@ -139,7 +139,7 @@ impl Native {
             let _ = unsafe { old.menu.remove_for_hwnd(hwnd) };
         }
         if let Some(bar) = bar {
-            unsafe { bar.menu.init_for_hwnd(hwnd) }.map_err(|e| format!("no se pudo mostrar el menú: {e}"))?;
+            unsafe { bar.menu.init_for_hwnd(hwnd) }.map_err(|e| format!("could not show the menu: {e}"))?;
             self.shared.bar.replace(Some(bar));
             self.theme_bar();
         }

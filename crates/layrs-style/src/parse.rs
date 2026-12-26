@@ -107,11 +107,11 @@ pub fn timing(v: &Value, key: &str) -> Result<Timing, String> {
                 Some(n) => n.trim().parse::<f32>().ok(),
                 None => s.strip_suffix('s').and_then(|n| n.trim().parse::<f32>().ok()).map(|n| n * 1000.0),
             };
-            parsed.ok_or_else(|| format!("'{key}' espera milisegundos (120, \"120ms\", \"0.2s\" o \"theme\"), no '{s}'"))?
+            parsed.ok_or_else(|| format!("'{key}' expects milliseconds (120, \"120ms\", \"0.2s\" or \"theme\"), not '{s}'"))?
         }
-        _ => return Err(format!("'{key}' espera un número de milisegundos, recibió {}", v.type_name())),
+        _ => return Err(format!("'{key}' expects a number of milliseconds, got {}", v.type_name())),
     };
-    if ms.is_finite() && ms >= 0.0 { Ok(Timing::Ms(ms)) } else { Err(format!("'{key}' no puede ser negativo")) }
+    if ms.is_finite() && ms >= 0.0 { Ok(Timing::Ms(ms)) } else { Err(format!("'{key}' cannot be negative")) }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -152,27 +152,27 @@ pub enum Radius {
 }
 
 pub fn expect_map<'a>(v: &'a Value, key: &str) -> Result<&'a [(String, Value)], String> {
-    v.as_map().ok_or_else(|| format!("'{key}' espera un dict, recibió {}", v.type_name()))
+    v.as_map().ok_or_else(|| format!("'{key}' expects a dict, got {}", v.type_name()))
 }
 
 pub fn expect_num(v: &Value, key: &str) -> Result<f32, String> {
     match v {
         Value::Num(n) => Ok(*n as f32),
-        _ => Err(format!("'{key}' espera un número, recibió {}", v.type_name())),
+        _ => Err(format!("'{key}' expects a number, got {}", v.type_name())),
     }
 }
 
 pub fn expect_str<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
     match v {
         Value::Str(s) => Ok(s),
-        _ => Err(format!("'{key}' espera un texto, recibió {}", v.type_name())),
+        _ => Err(format!("'{key}' expects a str, got {}", v.type_name())),
     }
 }
 
 pub fn boolean(v: &Value, key: &str) -> Result<bool, String> {
     match v {
         Value::Bool(b) => Ok(*b),
-        _ => Err(format!("'{key}' espera True o False, recibió {}", v.type_name())),
+        _ => Err(format!("'{key}' expects True or False, got {}", v.type_name())),
     }
 }
 
@@ -191,7 +191,7 @@ pub fn length(v: &Value, key: &str) -> Result<Length, String> {
     let s = match v {
         Value::Num(n) => return Ok(Length::Px(*n as f32)),
         Value::Str(s) => s.trim(),
-        _ => return Err(format!("'{key}' espera un número o texto, recibió {}", v.type_name())),
+        _ => return Err(format!("'{key}' expects a number or a str, got {}", v.type_name())),
     };
     match s {
         "fill" => return Ok(Length::Pct(100.0)),
@@ -207,7 +207,7 @@ pub fn length(v: &Value, key: &str) -> Result<Length, String> {
     if let Some(n) = number_with_suffix(s, "px").or_else(|| s.parse().ok()) {
         return Ok(Length::Px(n));
     }
-    Err(format!("'{key}': '{s}' no es una medida válida (usa 16, \"50%\", \"2rem\", \"fill\" o \"auto\")"))
+    Err(format!("'{key}': '{s}' is not a valid size (use 16, \"50%\", \"2rem\", \"fill\" or \"auto\")"))
 }
 
 pub fn color(v: &Value, key: &str) -> Result<ColorRef, String> {
@@ -248,7 +248,7 @@ pub fn radius(v: &Value, key: &str) -> Result<Radius, String> {
             }
             Ok(Radius::Corners(c))
         }
-        _ => Err(format!("'{key}' espera un número, \"full\" o 4 valores (sup-izq, sup-der, inf-der, inf-izq)")),
+        _ => Err(format!("'{key}' expects a number, \"full\" or 4 values (top-left, top-right, bottom-right, bottom-left)")),
     }
 }
 
@@ -260,15 +260,15 @@ pub fn tracks(v: &Value, key: &str) -> Result<Vec<Track>, String> {
             Value::Str(s) => number_with_suffix(s, "fr")
                 .map(Track::Fr)
                 .or_else(|| number_with_suffix(s, "px").or_else(|| s.parse().ok()).map(Track::Px))
-                .ok_or_else(|| format!("'{key}': pista de grid inválida '{s}'")),
-            _ => Err(format!("'{key}': pista de grid inválida ({})", v.type_name())),
+                .ok_or_else(|| format!("'{key}': invalid grid track '{s}'")),
+            _ => Err(format!("'{key}': invalid grid track ({})", v.type_name())),
         }
     };
     match v {
         Value::Num(n) if *n >= 1.0 => Ok(vec![Track::Fr(1.0); *n as usize]),
         Value::Str(s) => s.split_whitespace().map(|p| one(&Value::Str(p.into()))).collect(),
         Value::List(items) => items.iter().map(one).collect(),
-        _ => Err(format!("'{key}' espera un número de columnas o una lista de pistas")),
+        _ => Err(format!("'{key}' expects a number of tracks or a list of them")),
     }
 }
 
@@ -276,7 +276,7 @@ pub fn font_size(v: &Value, key: &str) -> Result<f32, String> {
     let named = match v {
         Value::Num(n) => return Ok(*n as f32),
         Value::Str(s) => s.as_str(),
-        _ => return Err(format!("'{key}' espera un número o un tamaño (xs, sm, base, lg, xl, 2xl...)")),
+        _ => return Err(format!("'{key}' expects a number or a size (xs, sm, base, lg, xl, 2xl...)")),
     };
     Ok(match named {
         "xs" => 12.0,
@@ -288,7 +288,7 @@ pub fn font_size(v: &Value, key: &str) -> Result<f32, String> {
         "3xl" => 30.0,
         "4xl" => 36.0,
         "5xl" => 48.0,
-        _ => return Err(format!("'{key}': tamaño desconocido '{named}'")),
+        _ => return Err(format!("'{key}': unknown size '{named}'")),
     })
 }
 
@@ -296,7 +296,7 @@ pub fn font_weight(v: &Value, key: &str) -> Result<f32, String> {
     let named = match v {
         Value::Num(n) => return Ok(*n as f32),
         Value::Str(s) => s.as_str(),
-        _ => return Err(format!("'{key}' espera un número o un peso (light, normal, bold...)")),
+        _ => return Err(format!("'{key}' expects a number or a weight (light, normal, bold...)")),
     };
     Ok(match named {
         "thin" => 100.0,
@@ -306,7 +306,7 @@ pub fn font_weight(v: &Value, key: &str) -> Result<f32, String> {
         "semibold" => 600.0,
         "bold" => 700.0,
         "black" => 900.0,
-        _ => return Err(format!("'{key}': peso desconocido '{named}'")),
+        _ => return Err(format!("'{key}': unknown weight '{named}'")),
     })
 }
 
@@ -316,7 +316,7 @@ macro_rules! keyword_parser {
             match expect_str(v, key)? {
                 $($word => Ok($variant),)+
                 other => Err(format!(
-                    "'{key}': '{other}' no es válido (opciones: {})",
+                    "'{key}': '{other}' is not valid (options: {})",
                     [$($word),+].join(", ")
                 )),
             }

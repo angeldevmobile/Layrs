@@ -43,7 +43,7 @@ _SLIDES = {"up": ("translate_y", 1), "down": ("translate_y", -1), "left": ("tran
 
 def slide(direction="up", distance=16):
     if direction not in _SLIDES:
-        raise ValueError(f"slide: dirección '{direction}' no válida (up, down, left, right)")
+        raise ValueError(f"slide: invalid direction '{direction}' (up, down, left, right)")
     key, sign = _SLIDES[direction]
     return _presence(opacity=0, **{key: sign * distance})
 
@@ -61,4 +61,4 @@ def as_dicts(value):
         return [value]
     if isinstance(value, (list, tuple)):
         return [d for item in value for d in as_dicts(item)]
-    raise TypeError(f"style= espera ly.style(...), un dict o una lista de ellos, no {type(value).__name__}")
+    raise TypeError(f"style= expects ly.style(...), a dict or a list of them, not {type(value).__name__}")

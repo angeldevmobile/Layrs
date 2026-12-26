@@ -70,7 +70,7 @@ def drive():
 @ly.app(title="Layrs smoke", size=SIZE)
 def main():
     with ly.column(fill=True, center=True, bg=lambda: "#10a040" if done() else "#e0107f"):
-        ly.text(lambda: "Funciona" if done() else "Layrs", size="4xl", weight="bold", color="#ffffff")
+        ly.text(lambda: "Working" if done() else "Layrs", size="4xl", weight="bold", color="#ffffff")
 
 
 ly.on_start(lambda: threading.Thread(target=drive, daemon=True).start())

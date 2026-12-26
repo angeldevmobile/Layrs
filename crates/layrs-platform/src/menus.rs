@@ -19,7 +19,7 @@ pub fn accelerator(key: &str) -> Result<Accelerator, String> {
         .collect::<Vec<_>>()
         .join("+")
         .parse()
-        .map_err(|_| format!("atajo desconocido {key:?}: usa algo como \"Ctrl+O\", \"Ctrl+Shift+S\" o \"F5\""))
+        .map_err(|_| format!("unknown shortcut {key:?}: use something like \"Ctrl+O\", \"Ctrl+Shift+S\" or \"F5\""))
 }
 
 pub fn check_key(key: &str) -> Result<(), String> {
@@ -45,7 +45,7 @@ pub fn build(entries: &[MenuEntry]) -> Result<Built, String> {
 }
 
 fn fill(entries: &[MenuEntry], items: &mut HashMap<u64, Item>, append: &dyn Fn(&dyn IsMenuItem) -> muda::Result<()>) -> Result<(), String> {
-    let add = |item: &dyn IsMenuItem| append(item).map_err(|e| format!("no se pudo crear el menú: {e}"));
+    let add = |item: &dyn IsMenuItem| append(item).map_err(|e| format!("could not create the menu: {e}"));
     for entry in entries {
         match entry {
             MenuEntry::Separator => add(&PredefinedMenuItem::separator())?,
@@ -145,7 +145,7 @@ impl Tray {
     }
 
     pub fn apply(&mut self, command: Shell) -> Result<(), String> {
-        let failed = |e: tray_icon::Error| format!("no se pudo actualizar la bandeja: {e}");
+        let failed = |e: tray_icon::Error| format!("could not update the tray: {e}");
         match (command, &self.icon) {
             (Shell::Tray { id, image, tooltip, close_to_tray }, _) => {
                 self.clear();
@@ -155,7 +155,7 @@ impl Tray {
                     .with_tooltip(tooltip)
                     .with_menu_on_left_click(cfg!(target_os = "macos"))
                     .build()
-                    .map_err(|e| format!("no se pudo crear el icono de la bandeja: {e}"))?;
+                    .map_err(|e| format!("could not create the tray icon: {e}"))?;
                 self.icon = Some((tray, close_to_tray));
             }
             (Shell::TrayImage(image), Some((tray, _))) => tray.set_icon(Some(icon(image)?)).map_err(failed)?,
@@ -173,7 +173,7 @@ impl Tray {
 }
 
 fn icon(image: Image) -> Result<tray_icon::Icon, String> {
-    tray_icon::Icon::from_rgba(image.rgba, image.width, image.height).map_err(|e| format!("icono de bandeja inválido: {e}"))
+    tray_icon::Icon::from_rgba(image.rgba, image.width, image.height).map_err(|e| format!("invalid tray icon: {e}"))
 }
 
 #[cfg(test)]

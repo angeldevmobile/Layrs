@@ -87,18 +87,18 @@ def switch(value, *, keep_alive=False, view_style=None, style=None, **props):
 
 def case(value, view, *, keep_alive=None):
     if not _open:
-        raise RuntimeError("ly.case va dentro de un bloque 'with ly.switch(...)'")
+        raise RuntimeError("ly.case goes inside a 'with ly.switch(...)' block")
     if not callable(view):
-        raise TypeError("ly.case espera un valor y una función que construya la vista")
+        raise TypeError("ly.case expects a value and a function that builds the view")
     owner = _open[-1]
     if owner._find(value) is not None:
-        raise ValueError(f"ly.switch ya tiene un ly.case para {value!r}")
+        raise ValueError(f"ly.switch already has a ly.case for {value!r}")
     owner._cases.append(_Case(value, view, owner._keep_alive if keep_alive is None else bool(keep_alive)))
 
 
 def dynamic(build, *, style=None, **props):
     if not callable(build):
-        raise TypeError("ly.dynamic espera una función que construya el contenido")
+        raise TypeError("ly.dynamic expects a function that builds the content")
     props.setdefault("direction", "column")
     node = _create("box", style=style, **props)
 

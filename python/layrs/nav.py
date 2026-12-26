@@ -15,7 +15,7 @@ ICON = make_style(color="muted", shrink=0, transition="theme", hover={"color": "
 def _entry(item):
     if isinstance(item, dict):
         if "value" not in item:
-            raise ValueError(f"cada elemento de ly.nav necesita 'value': {item!r}")
+            raise ValueError(f"each ly.nav item needs a 'value': {item!r}")
         value = item["value"]
         return value, item.get("icon"), item.get("label", str(value))
     if isinstance(item, (tuple, list)):
@@ -23,7 +23,7 @@ def _entry(item):
             return item[0], None, item[1]
         if len(item) == 3:
             return tuple(item)
-        raise ValueError(f"cada elemento de ly.nav es (valor, etiqueta) o (valor, icono, etiqueta), no {item!r}")
+        raise ValueError(f"each ly.nav item is (value, label) or (value, icon, label), not {item!r}")
     return item, None, str(item)
 
 
@@ -76,7 +76,7 @@ class _Nav:
 def nav(items, *, bind=None, direction="column", item_style=None, label_style=None, icon_style=None,
         labels_from=None, on_change=None, arrows=True, style=None, **props):
     if bind is not None and not isinstance(bind, Signal):
-        raise TypeError("bind= espera un ly.state(...)")
+        raise TypeError("bind= expects a ly.state(...)")
     on_change = _handler("on_change", on_change)
     props.setdefault("gap", 2)
     container = _create("box", direction=direction, style=style, **props)

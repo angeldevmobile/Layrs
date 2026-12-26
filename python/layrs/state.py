@@ -3,9 +3,9 @@ import threading
 _local = threading.local()
 _ui_thread = [None]
 
-WRONG_THREAD = ("el estado se cambió desde otro hilo mientras la app está abierta. Los cambios van en el hilo "
-                "de la interfaz: usa ly.call_soon(estado.set, valor), o en código async "
-                "'resultado = await asyncio.to_thread(...)' y asigna el resultado después")
+WRONG_THREAD = ("the state was changed from another thread while the app is open. Changes belong in the interface "
+                "thread: use ly.call_soon(state.set, value), or in async code "
+                "'result = await asyncio.to_thread(...)' and assign the result afterwards")
 
 
 def _current():
@@ -83,7 +83,7 @@ class Store:
         try:
             return self._signals[name]
         except KeyError:
-            raise AttributeError(f"el estado no tiene el campo '{name}'") from None
+            raise AttributeError(f"the state has no field '{name}'") from None
 
     def __setattr__(self, name, value):
         signals = self._signals
@@ -96,7 +96,7 @@ class Store:
 def state(value=None, **fields):
     if fields:
         if value is not None:
-            raise TypeError("usa ly.state(valor) o ly.state(campo=valor, ...), no ambos")
+            raise TypeError("use ly.state(value) or ly.state(field=value, ...), not both")
         return Store(fields)
     return Signal(value)
 

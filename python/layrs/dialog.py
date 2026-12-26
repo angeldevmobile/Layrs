@@ -24,7 +24,7 @@ class DialogNode(Node):
 
 def dialog(open, *, on_close=None, backdrop="black/55", style=None, **props):
     if not is_reactive(open) and not isinstance(open, bool):
-        raise TypeError("open= espera un ly.state(...), una función o un bool")
+        raise TypeError("open= expects a ly.state(...), a function or a bool")
     on_close = _handler("on_close", on_close)
     if on_close is None and isinstance(open, Signal):
         def on_close():

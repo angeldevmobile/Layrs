@@ -38,7 +38,7 @@ fn to_value(obj: &Bound<'_, PyAny>) -> PyResult<Value> {
         obj.try_iter()?.map(|item| to_value(&item?)).collect::<PyResult<_>>().map(Value::List)
     } else {
         let name = obj.get_type().name()?;
-        Err(PyTypeError::new_err(format!("valor de estilo no soportado: {name}")))
+        Err(PyTypeError::new_err(format!("unsupported style value: {name}")))
     }
 }
 
@@ -46,7 +46,7 @@ fn to_decl(styles: &Bound<'_, PyList>) -> PyResult<Decl> {
     let mut decl = Decl::default();
     for item in styles.iter() {
         let Value::Map(entries) = to_value(&item)? else {
-            return Err(PyTypeError::new_err("cada estilo debe ser un dict"));
+            return Err(PyTypeError::new_err("each style must be a dict"));
         };
         decl.merge(&Decl::parse(&entries).map_err(PyValueError::new_err)?);
     }
@@ -65,7 +65,7 @@ fn kind(name: &str) -> PyResult<Kind> {
         "icon" => Ok(Kind::Icon),
         "spinner" => Ok(Kind::Spinner),
         "layer" => Ok(Kind::Layer),
-        other => Err(PyValueError::new_err(format!("tipo de nodo desconocido '{other}'"))),
+        other => Err(PyValueError::new_err(format!("unknown node kind '{other}'"))),
     }
 }
 
@@ -188,7 +188,7 @@ fn set_live(id: u64, live: &str) -> PyResult<()> {
         "off" => Live::Off,
         "polite" => Live::Polite,
         "assertive" => Live::Assertive,
-        other => return Err(PyValueError::new_err(format!("live debe ser 'off', 'polite' o 'assertive', no '{other}'"))),
+        other => return Err(PyValueError::new_err(format!("live must be 'off', 'polite' or 'assertive', not '{other}'"))),
     };
     queue(Command::SetLive { id, live });
     Ok(())
@@ -204,7 +204,7 @@ fn file_dialog(
     folder: Option<std::path::PathBuf>,
     name: Option<String>,
 ) -> PyResult<Vec<String>> {
-    let mode = FileDialog::parse(mode).ok_or_else(|| PyValueError::new_err(format!("modo de diálogo desconocido: '{mode}'")))?;
+    let mode = FileDialog::parse(mode).ok_or_else(|| PyValueError::new_err(format!("unknown dialog mode: '{mode}'")))?;
     let request = FileRequest { title, filters, folder, name };
     let paths = py.detach(move || layrs_platform::file_dialog(mode, request));
     Ok(paths.into_iter().map(|p| p.to_string_lossy().into_owned()).collect())
@@ -305,7 +305,7 @@ fn window(action: &str) -> PyResult<()> {
         "hide" => Shell::Hide,
         "quit" => Shell::Quit,
         "remove_tray" => Shell::RemoveTray,
-        other => return Err(PyValueError::new_err(format!("acción de ventana desconocida: '{other}'"))),
+        other => return Err(PyValueError::new_err(format!("unknown window action: '{other}'"))),
     });
     Ok(())
 }
@@ -352,7 +352,7 @@ fn flush() {
 #[pyo3(signature = (title, width, height, reply_wait=0.032, render="auto"))]
 fn run(py: Python<'_>, title: String, width: f64, height: f64, reply_wait: f64, render: &str) -> PyResult<()> {
     let render = Render::parse(render)
-        .ok_or_else(|| PyValueError::new_err(format!("render={render:?} no existe: usa \"auto\", \"cpu\" o \"gpu\"")))?;
+        .ok_or_else(|| PyValueError::new_err(format!("render={render:?} is not valid: use \"auto\", \"cpu\" or \"gpu\"")))?;
     flush();
     let out = CHANNEL.0.lock().unwrap().clone();
     let reply_wait = Duration::from_secs_f64(reply_wait.max(0.0));

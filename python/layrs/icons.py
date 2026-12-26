@@ -22,8 +22,8 @@ def _check(name):
     name = str(name)
     if name not in names():
         close = difflib.get_close_matches(name, names(), n=3)
-        hint = f"; ¿quisiste decir {', '.join(repr(c) for c in close)}?" if close else ""
-        raise ValueError(f"icono desconocido {name!r}{hint}")
+        hint = f"; did you mean {' or '.join(repr(c) for c in close)}?" if close else ""
+        raise ValueError(f"unknown icon {name!r}{hint}")
     return name
 
 

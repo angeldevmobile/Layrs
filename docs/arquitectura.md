@@ -219,7 +219,7 @@ Orden de las capas de estado, de menor a mayor prioridad: `hover`, `active`, `fo
 - **Datos.** `tools/gen_icons.py <carpeta de lucide-static>` lee los SVG del paquete npm `lucide-static` y escribe `crates/layrs-icons/data/lucide.txt`: una línea por icono con `nombre`, los trazos y las partes rellenas, cada figura como un path SVG separado por `|` (los `circle`, `rect`, `line`, `polyline` y `ellipse` se convierten a path). Los alias (por ejemplo `alert-circle`) se guardan como `nombre<TAB>=destino`. Para actualizar Lucide basta con volver a correr el script. La licencia (ISC, con la parte MIT de Feather) se copia a `data/LICENSE-lucide` y queda en el binario (`ly.icon.license()`).
 - **Medida.** Un icono es cuadrado. Sin `w`/`h` mide `size × 1.25` redondeado, es decir 20 px con el texto por defecto de 16 px, así acompaña al texto de al lado. `ly.icon(size=24)` fija `w` y `h`.
 - **Dibujo.** Se escala la caja de 24 × 24 de Lucide al lado menor del contenido y se centra. Se dibuja con trazo redondeado de ancho `stroke` (por defecto 2, en unidades de la caja de 24, así que escala con el icono) y se rellenan las partes con `fill`. El color es `color`, así que las capas `hover`, `active` y `disabled` funcionan igual que en el texto.
-- **Validación.** Python revisa el nombre al crear el nodo (y cada vez que cambia, si es reactivo) y propone nombres parecidos: `icono desconocido 'git-comit'; ¿quisiste decir 'git-commit', ...?`. `ly.icon.names()` da la lista completa.
+- **Validación.** Python revisa el nombre al crear el nodo (y cada vez que cambia, si es reactivo) y propone nombres parecidos: `unknown icon 'git-comit'; did you mean 'git-commit' or ...?`. `ly.icon.names()` da la lista completa.
 
 ## Dueños de los nodos
 

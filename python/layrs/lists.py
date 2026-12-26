@@ -109,20 +109,20 @@ def _key_function(key):
     if key is None:
         return _default_key
     if not callable(key):
-        raise TypeError("key= debe ser una función que reciba un elemento y devuelva su clave")
+        raise TypeError("key= must be a function that takes an item and returns its key")
     return lambda item, index: key(item)
 
 
 def list_view(items, row, *, key=None, gap=0, estimate=None, overscan=200, axis="y", on_scroll=None, style=None,
               **props):
     if not callable(row):
-        raise TypeError("row= debe ser una función que construya una fila")
+        raise TypeError("row= must be a function that builds a row")
     if estimate is not None and estimate <= 0:
-        raise ValueError("estimate debe ser mayor que 0")
+        raise ValueError("estimate must be greater than 0")
     if gap < 0 or overscan < 0:
-        raise ValueError("gap y overscan no pueden ser negativos")
+        raise ValueError("gap and overscan cannot be negative")
     if axis not in ("y", "both"):
-        raise ValueError(f"axis de ly.list debe ser 'y' o 'both', no {axis!r}")
+        raise ValueError(f"axis of ly.list must be 'y' or 'both', not {axis!r}")
     on_scroll = _handler("on_scroll", on_scroll)
     rows = None
 
