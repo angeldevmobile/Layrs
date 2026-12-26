@@ -459,11 +459,11 @@ impl Ui {
             let mut props = node.style.text.clone();
             props.truncate = !edit.multiline();
             let width = (edit.multiline() && node.content.w > 0.0).then_some(node.content.w);
-            let mut layout = self.text.build(&edit::edit_text(text, edit), &props);
+            let mut layout = self.text.build_field(&edit::edit_text(text, edit), &props);
             layrs_text::break_lines(&mut layout, width, if edit.multiline() { props.align } else { TextAlign::Start });
             edit.selection = edit.selection.refresh(&layout);
             edit.placeholder_layout = edit.placeholder.as_ref().map(|p| {
-                let mut l = self.text.build(p, &props);
+                let mut l = self.text.build_field(p, &props);
                 layrs_text::break_lines(&mut l, width, if edit.multiline() { props.align } else { TextAlign::Start });
                 l
             });

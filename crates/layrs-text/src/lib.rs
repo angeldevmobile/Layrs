@@ -1,7 +1,7 @@
 use layrs_style::{TextAlign, TextProps};
 use parley::{
     Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight, LayoutContext, LineHeight,
-    StyleProperty, TextWrapMode,
+    OverflowWrap, StyleProperty, TextWrapMode,
 };
 
 pub use parley;
@@ -25,11 +25,20 @@ impl TextEngine {
     }
 
     pub fn build(&mut self, text: &str, props: &TextProps) -> TextLayout {
+        self.build_with(text, props, OverflowWrap::Normal)
+    }
+
+    pub fn build_field(&mut self, text: &str, props: &TextProps) -> TextLayout {
+        self.build_with(text, props, OverflowWrap::BreakWord)
+    }
+
+    fn build_with(&mut self, text: &str, props: &TextProps, wrap: OverflowWrap) -> TextLayout {
         let mut builder = self.layouts.ranged_builder(&mut self.fonts, text, 1.0, true);
         builder.push_default(StyleProperty::FontFamily(FontFamily::Source(props.family.as_str().into())));
         builder.push_default(StyleProperty::FontSize(props.size));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(props.weight)));
         builder.push_default(StyleProperty::LineHeight(LineHeight::FontSizeRelative(props.line_height)));
+        builder.push_default(StyleProperty::OverflowWrap(wrap));
         if props.italic {
             builder.push_default(StyleProperty::FontStyle(FontStyle::Italic));
         }

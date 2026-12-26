@@ -1396,4 +1396,9 @@ fn textareas_wrap_grow_and_scroll() {
     ui.key_down(Key::Delete, NONE, &mut clip);
     ui.layout();
     assert_eq!((height(&ui), offset(&ui)), (two, 0.0));
+    ui.insert_text(&"abcdefghij".repeat(9));
+    ui.layout();
+    let node = ui.node(id).unwrap();
+    let layout = node.text_layout.as_ref().unwrap();
+    assert!(layout.len() > 2 && layout.width() <= node.content.w, "words wider than the field break");
 }
