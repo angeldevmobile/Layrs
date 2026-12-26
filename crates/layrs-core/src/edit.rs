@@ -407,19 +407,43 @@ impl Ui {
 
     pub(crate) fn replace(&mut self, id: NodeId, display: Range<usize>, insert: &str) {
         let Some(node) = self.node_mut(id) else { return };
-        let (Some(edit), Some(value)) = (node.edit.as_ref(), node.text.as_mut()) else { return };
+        let (Some(edit), Some(value)) = (node.edit.as_mut(), node.text.as_mut()) else { return };
         if display.is_empty() && insert.is_empty() {
             return;
         }
         let range = to_value(value, edit, display.start)..to_value(value, edit, display.end);
+        if edit.mask.is_none() {
+            let at = |c: Cursor| c.index().min(value.len());
+            let selection = (at(edit.selection.anchor()), at(edit.selection.focus()));
+            edit.history.record(value, range.clone(), insert, selection);
+        }
         value.replace_range(range.clone(), insert);
         let caret = range.start + insert.len();
-        let value = value.clone();
+        self.edited(id, (caret, caret));
+    }
+
+    pub fn can_undo(&self, id: NodeId, redo: bool) -> bool {
+        self.node(id).and_then(|n| n.edit.as_ref()).is_some_and(|e| e.history.can(redo))
+    }
+
+    pub fn undo(&mut self, id: NodeId, redo: bool) {
+        if self.focused() == Some(id) {
+            self.cancel_preedit();
+        }
+        let Some(node) = self.node_mut(id).filter(|n| !n.state.disabled) else { return };
+        let (Some(edit), Some(value)) = (node.edit.as_mut(), node.text.as_mut()) else { return };
+        if let Some(selection) = edit.history.travel(value, redo) {
+            self.edited(id, selection);
+        }
+    }
+
+    fn edited(&mut self, id: NodeId, (anchor, focus): (usize, usize)) {
+        let value = self.node(id).and_then(|n| n.text.clone()).unwrap_or_default();
         self.rebuild_text(id);
         let node = self.node_mut(id).unwrap();
         if let (Some(edit), Some(layout)) = (node.edit.as_mut(), node.text_layout.as_ref()) {
-            let at = to_display(&value, edit, caret);
-            edit.selection = Selection::from_byte_index(layout, at, Affinity::Downstream);
+            let at = |i| Cursor::from_byte_index(layout, to_display(&value, edit, i), Affinity::Downstream);
+            edit.selection = Selection::new(at(anchor), at(focus));
         }
         self.touch(id);
         self.events.push(Event::Change(id, value));
@@ -595,6 +619,12 @@ impl Ui {
         }
     }
 
+    pub(crate) fn settle_history(&mut self) {
+        if let Some(edit) = self.focus.node.and_then(|id| self.node_mut(id)?.edit.as_mut()) {
+            edit.history.settle();
+        }
+    }
+
     pub fn key_up(&mut self, key: Key) {
         if let Some((pressed, id)) = self.focus.pressed_key
             && pressed == key
@@ -611,6 +641,7 @@ impl Ui {
             return true;
         }
         self.set_keyboard_mode(true);
+        self.settle_history();
         if key == Key::Tab {
             self.cycle_focus(mods.shift);
             return true;
@@ -704,6 +735,8 @@ impl Ui {
                         self.insert_text(&if multiline { lines } else { lines.replace('\n', " ") });
                     }
                 }
+                'z' => self.undo(id, extend),
+                'y' => self.undo(id, true),
                 _ => return false,
             },
             Key::Char(_) | Key::Tab | Key::Space | Key::PageUp | Key::PageDown => return false,

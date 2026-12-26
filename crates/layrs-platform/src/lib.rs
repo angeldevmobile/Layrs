@@ -264,7 +264,7 @@ fn key(event: &KeyEvent) -> Option<Key> {
 struct EditMenu {
     input: NodeId,
     range: std::ops::Range<usize>,
-    keys: [(u64, char); 4],
+    keys: [(u64, char); 6],
 }
 
 struct App<'a> {
@@ -497,13 +497,15 @@ impl App<'_> {
         let copies = !range.is_empty() && node.edit.as_ref().is_some_and(|e| e.mask.is_none());
         let pastes = !cfg!(any(windows, target_os = "macos")) || self.clipboard.get().is_some_and(|t| !t.is_empty());
         let labels =
-            if spanish() { ["Cortar", "Copiar", "Pegar", "Seleccionar todo"] } else { ["Cut", "Copy", "Paste", "Select All"] };
-        let keys = ['x', 'c', 'v', 'a'].map(|key| (next_id(), key));
+            if spanish() { ["Deshacer", "Rehacer", "Cortar", "Copiar", "Pegar", "Seleccionar todo"] }
+            else { ["Undo", "Redo", "Cut", "Copy", "Paste", "Select All"] };
+        let keys = ['z', 'y', 'x', 'c', 'v', 'a'].map(|key| (next_id(), key));
         let mut entries: Vec<MenuEntry> = std::iter::zip(keys, labels)
-            .zip([copies, copies, pastes, !empty])
+            .zip([self.ui.can_undo(id, false), self.ui.can_undo(id, true), copies, copies, pastes, !empty])
             .map(|(((id, _), label), enabled)| MenuEntry::Item { id, label: label.into(), key: None, enabled, checked: None })
             .collect();
-        entries.insert(3, MenuEntry::Separator);
+        entries.insert(5, MenuEntry::Separator);
+        entries.insert(2, MenuEntry::Separator);
         self.edit_menu = Some(EditMenu { input, range, keys });
         if let Err(e) = self.native.apply(Shell::Popup(entries), &mut self.ui) {
             eprintln!("layrs: {e}");

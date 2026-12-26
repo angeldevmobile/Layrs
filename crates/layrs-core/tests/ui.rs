@@ -1419,3 +1419,111 @@ fn textareas_wrap_grow_and_scroll() {
     let layout = node.text_layout.as_ref().unwrap();
     assert!(layout.len() > 2 && layout.width() <= node.content.w, "words wider than the field break");
 }
+
+#[test]
+fn undo_goes_word_by_word_and_redo_comes_back() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let id = input(&mut ui, "");
+    let mut clip = FakeClipboard(Some(" pegado".into()));
+    let shift = Mods { shift: true, ..CMD };
+    ui.apply(Command::Focus { id: Some(id) });
+    let typed = |ui: &mut Ui, text: &str| text.chars().for_each(|c| ui.insert_text(&c.to_string()));
+    typed(&mut ui, "hola año ñu");
+    ui.key_down(Key::Char('v'), CMD, &mut clip);
+    ui.key_down(Key::Backspace, NONE, &mut clip);
+    ui.key_down(Key::Backspace, NONE, &mut clip);
+    let steps = ["hola año ñu pega", "hola año ñu pegado", "hola año ñu", "hola año ", "hola ", ""];
+    for (i, text) in steps.iter().enumerate() {
+        assert_eq!(value(&ui, id), *text, "step {i}");
+        ui.take_events();
+        ui.key_down(Key::Char('z'), CMD, &mut clip);
+        assert_eq!(last_change(&mut ui).as_deref(), steps.get(i + 1).copied());
+    }
+    assert!(!ui.can_undo(id, false) && ui.can_undo(id, true));
+    for (i, text) in steps.iter().rev().enumerate() {
+        assert_eq!((value(&ui, id).as_str(), caret(&ui)), (*text, text.len()));
+        ui.key_down(if i % 2 == 0 { Key::Char('y') } else { Key::Char('Z') }, if i % 2 == 0 { CMD } else { shift }, &mut clip);
+    }
+    ui.key_down(Key::Char('z'), CMD, &mut clip);
+    typed(&mut ui, "!");
+    assert!(!ui.can_undo(id, true), "a new edit drops what could be redone");
+
+    ui.key_down(Key::Char('a'), CMD, &mut clip);
+    typed(&mut ui, "ya");
+    ui.key_down(Key::Char('z'), CMD, &mut clip);
+    assert_eq!(value(&ui, id), "hola año ñu pegado!");
+    assert_eq!(ui.selection(), Some((id, 0..value(&ui, id).len())), "the replaced selection comes back");
+}
+
+#[test]
+fn text_set_by_the_app_starts_a_new_history() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let id = input(&mut ui, "");
+    let mut clip = FakeClipboard::default();
+    let set = |ui: &mut Ui, text: &str| ui.apply(Command::SetText { id, text: text.into() });
+    ui.apply(Command::Focus { id: Some(id) });
+    for c in ["a", "ñ", "o"] {
+        ui.insert_text(c);
+        let upper = value(&ui, id).to_uppercase();
+        set(&mut ui, &upper);
+    }
+    assert_eq!(value(&ui, id), "AÑO");
+    ui.key_down(Key::Char('z'), CMD, &mut clip);
+    assert_eq!(value(&ui, id), "", "a correction from on_change is undone with the typing");
+    ui.key_down(Key::Char('y'), CMD, &mut clip);
+    assert_eq!(value(&ui, id), "AÑO");
+
+    ui.insert_text("x");
+    ui.pointer_moved(390.0, 290.0);
+    ui.pointer_down(false);
+    ui.pointer_up();
+    set(&mut ui, "otra nota");
+    ui.apply(Command::Focus { id: Some(id) });
+    ui.key_down(Key::Char('z'), CMD, &mut clip);
+    assert_eq!(value(&ui, id), "otra nota");
+    ui.insert_text("x");
+    set(&mut ui, "");
+    assert!(!ui.can_undo(id, false), "clearing the field forgets it");
+
+    ui.apply(Command::SetMask { id, mask: Some('•') });
+    ui.insert_text("secreto");
+    ui.key_down(Key::Char('z'), CMD, &mut clip);
+    assert_eq!(value(&ui, id), "secreto", "passwords keep no history");
+}
+
+#[test]
+fn undo_and_redo_always_return_to_the_same_texts() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let id = textarea(&mut ui, "inicio", (3, 6));
+    let mut clip = FakeClipboard(Some("más\nlíneas 😀".into()));
+    ui.apply(Command::Focus { id: Some(id) });
+    let mut seed = 7u32;
+    let keys = [Key::Left, Key::Right, Key::Up, Key::End, Key::Backspace, Key::Delete, Key::Enter];
+    for _ in 0..600 {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        let r = (seed >> 16) as usize;
+        let mods = Mods { shift: r % 5 == 0, word: r % 7 == 0, command: false };
+        match r % 16 {
+            0..6 => ui.insert_text(["a", "ñ", " ", "b", "😀", "x"][r % 16]),
+            6..13 => _ = ui.key_down(keys[r % 16 - 6], mods, &mut clip),
+            13 => _ = ui.key_down(Key::Char('v'), CMD, &mut clip),
+            14 => _ = ui.key_down(Key::Char('z'), CMD, &mut clip),
+            _ => _ = ui.key_down(Key::Char('y'), CMD, &mut clip),
+        }
+    }
+    let end = value(&ui, id);
+    let mut back = vec![end];
+    while ui.can_undo(id, false) {
+        ui.undo(id, false);
+        back.push(value(&ui, id));
+    }
+    assert_eq!(back.last().unwrap(), "inicio");
+    assert!(back.len() > 30);
+    for text in back.iter().rev().skip(1) {
+        ui.undo(id, true);
+        assert_eq!(&value(&ui, id), text);
+    }
+}

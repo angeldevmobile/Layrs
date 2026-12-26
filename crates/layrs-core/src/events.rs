@@ -89,6 +89,7 @@ impl Ui {
     }
 
     pub fn pointer_down(&mut self, shift: bool) {
+        self.settle_history();
         if self.scrollbar_pointer_down() {
             return;
         }

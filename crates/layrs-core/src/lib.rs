@@ -3,6 +3,7 @@ mod anim;
 mod defaults;
 mod edit;
 mod events;
+mod history;
 mod layout;
 mod resize;
 mod scroll;
@@ -145,14 +146,15 @@ impl Ui {
             }
             Command::SetText { id, text } => {
                 let Some(node) = self.node_mut(id) else { return };
+                let text = if node.multiline() { edit::unix_lines(&text) } else { text };
                 if node.text.as_deref() == Some(text.as_str()) {
                     return;
                 }
-                let text = if node.multiline() { edit::unix_lines(&text) } else { text };
                 let at = text.len();
-                node.text = Some(text);
+                let old = node.text.replace(text);
                 node.text_layout = None;
                 if let Some(edit) = node.edit.as_mut() {
+                    edit.history.replaced(old.as_deref().unwrap_or(""), node.text.as_deref().unwrap_or(""));
                     edit.preedit = None;
                 }
                 self.rebuild_text(id);
@@ -176,6 +178,7 @@ impl Ui {
                 let Some(edit) = node.edit.as_mut() else { return };
                 if edit.mask != mask {
                     edit.mask = mask;
+                    edit.history.clear();
                     let at = node.text.as_ref().map_or(0, String::len);
                     self.rebuild_text(id);
                     self.collapse_at(id, at);
@@ -185,6 +188,7 @@ impl Ui {
                 let Some(node) = self.node_mut(id) else { return };
                 let Some(edit) = node.edit.as_mut() else { return };
                 let min = min.max(1);
+                edit.history.clear();
                 edit.rows = Some(Rows { min, max: max.max(min) });
                 node.scroller.get_or_insert(Scroller { axes: [false, true], ..Default::default() });
                 if let Some(text) = node.text.as_mut() {

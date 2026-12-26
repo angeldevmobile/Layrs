@@ -352,15 +352,15 @@ Lo último: la 0.1.1, preparada y sin publicar. Antes, la 0.1.0 en PyPI.
 
 Además, `ly.textarea` (0.2.0) está hecho en la rama `textarea`, sin unir a `main`. Ejemplo: `examples/11_textarea.py`. Falta probarlo con un IME real y con un lector de pantalla real, y hacer más rápida la escritura con textos de más de 100 KB (se rehace el layout entero en cada tecla).
 
-También en esa rama: `ly.text` parte las palabras de 20 caracteres o más que no caben.
+También en esa rama: `ly.text` parte las palabras de 20 caracteres o más que no caben. Y deshacer/rehacer (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z y clic derecho) en `ly.input` y `ly.textarea`.
 
-Estado de los tests: 55 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 19 en `layrs-platform` (18 en Linux, 12 en macOS), 2 en `layrs-text`, 2 unitarios y 2 de integración en `layrs-render` y 53 en Python. Todos pasan.
+Estado de los tests: 58 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 19 en `layrs-platform` (18 en Linux, 12 en macOS), 2 en `layrs-text`, 2 unitarios y 2 de integración en `layrs-render` y 53 en Python. Todos pasan.
 
 ## Siguiente
 
 **Publicar la 0.1.1** cuando se confirme.
 
-**0.2.0:** `ly.image` y deshacer/rehacer en los campos de texto.
+**0.2.0:** falta `ly.image`.
 
 **Después:** guía de la API en inglés y probar Linux con Wayland.
 
@@ -376,7 +376,7 @@ Nota para probar en ventana real: la pantalla está al 125 %; el script de captu
 - `ly.icon`: solo Lucide; falta permitir SVG propios. Algunos símbolos Unicode no tienen glifo en la fuente del sistema y se ven como un cuadro (falta revisar el respaldo de fuentes).
 - Animación del tamaño: el tamaño final se mide una vez al empezar; si el contenido cambia mientras tanto, el ajuste llega al final. No se anima el cambio de tamaño que viene de los hijos (por ejemplo, un texto más largo), igual que en CSS.
 - Si el ratón se mueve y hace clic en el mismo instante (lo hacen los scripts de prueba, no las personas), el clic puede llegar antes que el movimiento y aplicarse en la posición anterior.
-- `ly.input`: falta deshacer/rehacer (Ctrl+Z) y alineación distinta de la izquierda (`ly.textarea` sí la admite).
+- `ly.input`: falta alineación distinta de la izquierda (`ly.textarea` sí la admite).
 - `ly.scroll`: falta el desplazamiento suave (animado), las teclas (RePág, AvPág y flechas ya existen como `Key`, falta usarlas en `ly.scroll`) y que la barra se desvanezca en lugar de desaparecer de golpe.
 - `ly.list`: Una fila que se mueve más de 1000 posiciones al cambiar `items` se reconstruye en vez de reutilizarse.
 - En macOS y Linux el parpadeo del cursor y el tiempo de doble clic todavía no se leen del sistema (se usan 530 y 500 ms).

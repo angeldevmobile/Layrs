@@ -5,6 +5,8 @@ use layrs_style::{Decl, Interaction, Resolved, TextAlign, Value};
 use layrs_text::TextLayout;
 use layrs_text::parley::Selection;
 
+use crate::history::History;
+
 pub type NodeId = u64;
 
 pub const ROOT: NodeId = 0;
@@ -170,6 +172,7 @@ pub struct Edit {
     pub preedit: Option<Preedit>,
     pub rows: Option<Rows>,
     pub(crate) reveal: bool,
+    pub(crate) history: History,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

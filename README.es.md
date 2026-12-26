@@ -188,7 +188,9 @@ La etiqueta, `disabled=` y `checked=` aceptan estados y funciones. `&` marca la 
 
 `ly.textarea(bind=nota, rows=3, max_rows=8, on_submit=enviar)` es un campo de varias líneas: crece hasta `max_rows` y después se desplaza; `Ctrl+Enter` llama a `on_submit`.
 
-`ly.input` ya trae su menú de cortar, copiar, pegar y seleccionar todo con clic derecho; `context_menu=` lo sustituye y `context_menu=[]` lo quita.
+`Ctrl+Z` y `Ctrl+Y` (o `Ctrl+Shift+Z`) deshacen y rehacen en todos los campos de texto, salvo en contraseñas.
+
+`ly.input` ya trae su menú de deshacer, rehacer, cortar, copiar, pegar y seleccionar todo con clic derecho; `context_menu=` lo sustituye y `context_menu=[]` lo quita.
 
 En macOS, `Ctrl` en `key=` equivale a `Cmd`, y el icono de la barra abre su menú con cualquier clic. En Linux la barra y los menús contextuales los dibuja Layrs dentro de la ventana; la bandeja necesita un escritorio que la admita (en GNOME, la extensión AppIndicator) y, si no lo hay, cerrar la ventana cierra la app.
 
