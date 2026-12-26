@@ -13,6 +13,7 @@ const MAX_RECTS: usize = 6;
 const NEAR: f64 = 16.0;
 const SCROLLBAR: NodeId = 1 << 62;
 const CARET: NodeId = 1 << 61;
+const GHOST: NodeId = 1 << 60;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Blit {
@@ -88,6 +89,15 @@ impl Damage {
             forced: Vec::new(),
         };
         walk.node(ROOT, Affine::scale(scale), view, 1.0, 0);
+        if let Some((id, (dx, dy))) = ui.ghost()
+            && let Some(node) = ui.node(id)
+        {
+            let place = Affine::scale(scale) * Affine::translate((dx as f64, dy as f64));
+            let area = place.transform_rect_bbox(krect(ink_bounds(node).union(&node.bounds))).inflate(3.0, 3.0).intersect(window);
+            let mut h = DefaultHasher::new();
+            [q(dx as f64), q(dy as f64)].hash(&mut h);
+            walk.out.insert(id | GHOST, (area, h.finish()));
+        }
         let Walk { out: next, scroll, blit, edge, ancestors, sub, forced, .. } = walk;
         let mut changed = forced;
         for (id, (rect, sig)) in &next {
@@ -261,6 +271,16 @@ impl Walk<'_> {
         }
         if let Some(picture) = &node.picture {
             (picture.id, node.fit, node.picture_frame(self.now)).hash(h);
+        }
+        if let Some(extra) = &node.extra {
+            if let Some(drawing) = &extra.drawing {
+                drawing.id.hash(h);
+                for color in drawing.ops.iter().flat_map(|op| [&op.fill, &op.stroke]).flatten() {
+                    color_bits(self.ui.color(color)).hash(h);
+                }
+            }
+            extra.spans.iter().for_each(|s| s.color.as_ref().map(|c| color_bits(self.ui.color(c))).hash(h));
+            self.ui.marked(id).map(|s| (s.text_range(), color_bits(node.style.selection))).hash(h);
         }
         if matches!(node.kind, Kind::Spinner | Kind::Sweep) {
             self.now.hash(h);

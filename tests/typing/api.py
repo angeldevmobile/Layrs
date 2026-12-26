@@ -84,6 +84,16 @@ def main() -> None:
         rows = ly.table(commits, [(0, "Hash"), ly.table_column(1, "Count", width=80, align="end")], bind=chosen, grow=1)
         assert_type(rows.widths, list[float | None])
         assert_type(ly.shortcut("Ctrl+K", save).key, str)
+        ly.rich_text("a ", ly.span(name, weight="bold", color="primary", on_click=save), 3, selectable=True, size="lg")
+        ly.canvas(lambda p: p.line([(0, 0), (p.width, 5)], color="primary"), h=100,
+                  on_press=lambda at: print(at.x + 1), on_move=lambda at: print(at and at.y))
+        ly.line_chart(["a", "b"], {"x": [1, 2.5], "y": [None, 3]}, area=True, colors={"x": "primary"}, h=200)
+        ly.bar_chart(lambda: ["a"], lambda: [count()], stacked=True, horizontal=True, format=lambda v: f"{v + 1}")
+        ly.pie_chart(["a"], [1], hole=0, legend=False)
+        ly.box(drag={"id": 1}, drag_group="cards", on_drop=lambda card: print(card["id"]), drop={"bg": "primary/10"},
+               on_files=lambda paths: print(paths[0].upper()))
+    with ly.window(form.sent, title=lambda: name(), size=(300, 200), on_close=lambda: None, p=10) as extra:
+        assert_type(extra.id, int)
     with ly.dialog(form.sent, w=440):
         ly.text("Hi", context_menu=[ly.menu_item("Copy", save), "-"])
 
@@ -109,4 +119,9 @@ ly.checkbox(on_change=lambda: None)  # type: ignore
 ly.popover(True, placement="left")  # type: ignore
 ly.table_column("a", align="middle")  # type: ignore
 ly.shortcut("F5")  # type: ignore
+ly.span("a", colour="red")  # type: ignore
+ly.canvas(lambda: None)  # type: ignore
+ly.line_chart(["a"], ["x"])  # type: ignore
+ly.window(True, size=300)  # type: ignore
+ly.box(on_files=lambda: None)  # type: ignore
 count.set("3")  # type: ignore

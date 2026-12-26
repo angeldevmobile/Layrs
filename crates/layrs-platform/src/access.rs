@@ -286,7 +286,7 @@ impl Builder<'_> {
         }
         Some(match node.kind {
             Kind::Text if alt(node).is_some() || node.text.as_deref().is_some_and(|t| !t.trim().is_empty()) => Role::Label,
-            Kind::Icon | Kind::Image if alt(node).is_some() => Role::Image,
+            Kind::Icon | Kind::Image | Kind::Canvas if alt(node).is_some() => Role::Image,
             Kind::Button => Role::Button,
             Kind::Input if node.edit.as_ref().is_some_and(|e| e.mask.is_some()) => Role::PasswordInput,
             Kind::Input if node.multiline() => Role::MultilineTextInput,

@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
     from ._types import StyleProps, ThemeOptions
 
-STATES = ("hover", "pressed", "focus", "focus_visible", "disabled", "active", "enter", "exit")
+STATES = ("hover", "pressed", "focus", "focus_visible", "disabled", "active", "drop", "enter", "exit")
 
 
 class Style:

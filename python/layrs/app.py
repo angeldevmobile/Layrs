@@ -27,6 +27,7 @@ _on_start: list[Callable[[], object]] = []
 _loop: list[asyncio.AbstractEventLoop | None] = [None]
 _early: list[tuple[Any, tuple[Any, ...]]] = []
 _finished = [False]
+_live: dict[str, Any] = {"run": None, "task": None}
 _attach_lock = threading.Lock()
 
 
@@ -85,8 +86,9 @@ def _detach():
         _ui_thread[0] = None
 
 
-WITH_PAYLOAD = {"change", "scroll", "range", "image_error", "drag_start", "drag", "drag_end", "key", "adjust"}
-LATEST_ONLY = {"scroll", "range", "drag"}
+WITH_PAYLOAD = {"change", "scroll", "range", "image_error", "drag_start", "drag", "drag_end", "key", "adjust",
+                "link", "size", "hover", "drop", "files"}
+LATEST_ONLY = {"scroll", "range", "drag", "size", "hover"}
 
 
 def _flush_pending():
@@ -178,6 +180,7 @@ def _read_events(loop, closed):
 async def _serve():
     loop = asyncio.get_running_loop()
     loop.set_task_factory(_task_factory)
+    _live["task"] = asyncio.current_task()
     closed = asyncio.Event()
     _attach(loop)
     for fn in _on_start:
@@ -204,11 +207,19 @@ def _dispatch():
 
 def run(main: Callable[[], object] | None = None, *, title: str | None = None,
         size: tuple[float, float] | None = None) -> None:
+    if _live["run"] is not None:
+        _live["run"](main, title, size)
+        return
     main = main or _app["main"]
     if main is None:
         raise RuntimeError("define the interface with @ly.app(...) or pass it to ly.run(main)")
-    width, height = size or _app["size"]
+    _start(main, lambda: (title, size))
+
+
+def _start(main, options):
     main()
+    title, size = options()
+    width, height = size or _app["size"]
     _layrs.flush()
 
     dispatcher = threading.Thread(target=_dispatch, name="layrs-dispatch", daemon=True)

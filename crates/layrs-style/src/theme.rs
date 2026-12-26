@@ -54,6 +54,14 @@ const LIGHT: &[(&str, &str)] = &[
     ("on-danger", "#ffffff"),
     ("success", "#16a34a"),
     ("warning", "#d97706"),
+    ("chart-1", "#257de0"),
+    ("chart-2", "#f47230"),
+    ("chart-3", "#00b894"),
+    ("chart-4", "#f2a600"),
+    ("chart-5", "#ee7fac"),
+    ("chart-6", "#008a17"),
+    ("chart-7", "#6a4ce2"),
+    ("chart-8", "#ec4647"),
 ];
 
 const DARK: &[(&str, &str)] = &[
@@ -66,6 +74,14 @@ const DARK: &[(&str, &str)] = &[
     ("danger", "#ef4444"),
     ("success", "#22c55e"),
     ("warning", "#f59e0b"),
+    ("chart-1", "#338ced"),
+    ("chart-2", "#e76624"),
+    ("chart-3", "#00a888"),
+    ("chart-4", "#d28e05"),
+    ("chart-5", "#e24d8b"),
+    ("chart-6", "#0aac23"),
+    ("chart-7", "#9887ef"),
+    ("chart-8", "#eb6263"),
 ];
 
 fn table(entries: &[(&str, &str)]) -> HashMap<String, Color> {

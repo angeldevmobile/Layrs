@@ -5,7 +5,7 @@ use std::time::Duration;
 mod headless;
 mod images;
 
-use layrs_core::{Command, CursorShape, Event, Fit, Kind, Live, Phase, Place, Range64, Role, Shortcut, next_id};
+use layrs_core::{Command, CursorShape, Event, Fit, Kind, Live, Op, Phase, Place, Range64, Rect, RichSpan, Role, Shape, Shortcut, next_id};
 use layrs_platform::{FileDialog, FileRequest, Image, Inbox, MenuEntry, MenuUpdate, Outgoing, Render, Shell, WindowConfig};
 use layrs_style::{ColorRef, Decl, Theme, Value};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
@@ -71,6 +71,7 @@ fn kind(name: &str) -> PyResult<Kind> {
         "layer" => Ok(Kind::Layer),
         "float" => Ok(Kind::Float),
         "sweep" => Ok(Kind::Sweep),
+        "canvas" => Ok(Kind::Canvas),
         other => Err(PyValueError::new_err(format!("unknown node kind '{other}'"))),
     }
 }
@@ -300,6 +301,104 @@ fn list_forget_width(id: u64) {
     queue(Command::ListWidth { id });
 }
 
+fn to_color(name: Option<String>) -> PyResult<Option<ColorRef>> {
+    let Some(name) = name else { return Ok(None) };
+    let color = ColorRef::parse(&name).map_err(PyValueError::new_err)?;
+    if let ColorRef::Token(token, _) = &color {
+        KNOWN_THEME.lock().unwrap().check_colors([token.as_str()]).map_err(PyValueError::new_err)?;
+    }
+    Ok(Some(color))
+}
+
+type PySpan = (usize, Option<String>, Option<Py<PyAny>>, Option<Py<PyAny>>, [bool; 5]);
+
+#[pyfunction]
+fn set_spans(py: Python<'_>, id: u64, text: String, spans: Vec<PySpan>) -> PyResult<()> {
+    let (mut start, mut found) = (0, Vec::with_capacity(spans.len()));
+    let mut ends = text.char_indices().map(|(i, _)| i).chain([text.len()]);
+    ends.next();
+    for (i, (length, color, size, weight, [mono, italic, underline, strike, link])) in spans.into_iter().enumerate() {
+        let end = if length == 0 { start } else { ends.nth(length - 1).unwrap_or(text.len()) };
+        let size = size.map(|v| to_value(v.bind(py))).transpose()?;
+        let weight = weight.map(|v| to_value(v.bind(py))).transpose()?;
+        let span = layrs_core::text::Span {
+            range: start..end,
+            ink: i as u16,
+            size: size.map(|v| layrs_style::parse::font_size(&v, "size")).transpose().map_err(PyValueError::new_err)?,
+            weight: weight.map(|v| layrs_style::parse::font_weight(&v, "weight")).transpose().map_err(PyValueError::new_err)?,
+            family: None,
+            italic,
+            underline,
+            strike,
+        };
+        found.push(RichSpan { span, color: to_color(color)?, mono, link });
+        start = end;
+    }
+    queue(Command::SetSpans { id, text, spans: found });
+    Ok(())
+}
+
+#[pyfunction]
+fn set_selectable(id: u64, on: bool) {
+    queue(Command::SetSelectable { id, on });
+}
+
+type PyOp = (String, Vec<f32>, Option<String>, Option<String>, f32, bool, String, f32);
+
+fn to_shape(kind: &str, n: &[f32], text: String, weight: f32) -> Option<Shape> {
+    Some(match (kind, n) {
+        ("line" | "smooth" | "polygon", n) if n.len() % 2 == 0 => {
+            Shape::Path { points: n.to_vec(), closed: kind == "polygon", smooth: kind == "smooth" }
+        }
+        ("path", _) => Shape::Svg(text),
+        ("rect", &[x, y, w, h, a, b, c, d]) => Shape::Rect { rect: Rect { x, y, w, h }, radius: [a, b, c, d] },
+        ("ellipse", &[x, y, rx, ry]) => Shape::Ellipse { at: [x, y], radius: [rx, ry] },
+        ("arc", &[x, y, outer, inner, from, to]) => Shape::Arc { at: [x, y], outer, inner, from, to },
+        ("text", &[x, y, ax, ay, size]) => Shape::Text { at: [x, y], anchor: [ax, ay], text, size, weight, layout: None },
+        _ => return None,
+    })
+}
+
+#[pyfunction]
+fn set_drawing(id: u64, ops: Vec<PyOp>) -> PyResult<()> {
+    let mut found = Vec::with_capacity(ops.len());
+    for (kind, nums, fill, stroke, width, dashed, text, weight) in ops {
+        if !nums.iter().chain([&width, &weight]).all(|n| n.is_finite()) {
+            return Err(PyValueError::new_err(format!("the numbers of a drawing must be finite ({kind})")));
+        }
+        if kind == "path" {
+            layrs_render::check_path(&text).map_err(|e| PyValueError::new_err(format!("invalid path {text:?}: {e}")))?;
+        }
+        let shape = to_shape(&kind, &nums, text, weight)
+            .ok_or_else(|| PyValueError::new_err(format!("wrong numbers for a drawing of kind '{kind}'")))?;
+        found.push(Op { shape, fill: to_color(fill)?, stroke: to_color(stroke)?, width, dashed });
+    }
+    queue(Command::SetDrawing { id, ops: found });
+    Ok(())
+}
+
+#[pyfunction]
+fn track_pointer(id: u64) {
+    queue(Command::TrackPointer { id });
+}
+
+#[pyfunction]
+#[pyo3(signature = (id, group=None))]
+fn set_source(id: u64, group: Option<String>) {
+    queue(Command::SetSource { id, group });
+}
+
+#[pyfunction]
+#[pyo3(signature = (id, group=None))]
+fn set_target(id: u64, group: Option<String>) {
+    queue(Command::SetTarget { id, group });
+}
+
+#[pyfunction]
+fn accept_files(id: u64) {
+    queue(Command::AcceptFiles { id });
+}
+
 #[pyfunction]
 fn spanish() -> bool {
     layrs_platform::spanish()
@@ -422,6 +521,21 @@ fn window(action: &str) -> PyResult<()> {
 }
 
 #[pyfunction]
+fn add_window(id: u64, title: String, width: f64, height: f64) {
+    queue(Command::AddWindow { id, title, size: [width, height] });
+}
+
+#[pyfunction]
+fn title_window(id: u64, title: String) {
+    queue(Command::TitleWindow { id, title });
+}
+
+#[pyfunction]
+fn show_window(id: u64, on: bool) {
+    queue(Command::ShowWindow { id, on });
+}
+
+#[pyfunction]
 fn icon_names() -> Vec<&'static str> {
     layrs_icons::names()
 }
@@ -446,6 +560,12 @@ fn theme(patch: &Bound<'_, PyDict>) -> PyResult<()> {
     *known = next;
     queue(Command::Theme(value));
     Ok(())
+}
+
+#[pyfunction]
+fn reset_theme() {
+    *KNOWN_THEME.lock().unwrap() = Theme::default();
+    queue(Command::Theme(Value::Null));
 }
 
 #[pyfunction]
@@ -511,6 +631,16 @@ fn to_event(py: Python<'_>, event: Outgoing) -> Option<PyEvent> {
         }
         Outgoing::Event(Event::Key(id, name)) => Some(("key", Some(id), Some(PyString::new(py, &name).into_any().unbind()))),
         Outgoing::Event(Event::Adjust(id, value)) => Some(("adjust", Some(id), Some(PyFloat::new(py, value).into_any().unbind()))),
+        Outgoing::Event(Event::Link(id, index)) => Some(("link", Some(id), Some(index.into_pyobject(py).ok()?.into_any().unbind()))),
+        Outgoing::Event(Event::Size(id, size)) => Some(("size", Some(id), Some(PyTuple::new(py, size).ok()?.into_any().unbind()))),
+        Outgoing::Event(Event::Hover(id, at)) => {
+            let at = at.map(|at| PyTuple::new(py, at)).transpose().ok()?;
+            Some(("hover", Some(id), Some(at.map_or_else(|| py.None(), |at| at.into_any().unbind()))))
+        }
+        Outgoing::Event(Event::Drop(id, source)) => {
+            Some(("drop", Some(id), Some(source.into_pyobject(py).ok()?.into_any().unbind())))
+        }
+        Outgoing::Event(Event::Files(id, paths)) => Some(("files", Some(id), Some(PyList::new(py, paths).ok()?.into_any().unbind()))),
         Outgoing::Event(Event::Submit(id)) => Some(("submit", Some(id), None)),
         Outgoing::Event(Event::Focus(id)) => Some(("focus", Some(id), None)),
         Outgoing::Event(Event::Blur(id)) => Some(("blur", Some(id), None)),
@@ -563,6 +693,14 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_place, m)?)?;
     m.add_function(wrap_pyfunction!(list_forget_width, m)?)?;
     m.add_function(wrap_pyfunction!(spanish, m)?)?;
+    m.add_function(wrap_pyfunction!(set_spans, m)?)?;
+    m.add_function(wrap_pyfunction!(set_selectable, m)?)?;
+    m.add_function(wrap_pyfunction!(set_drawing, m)?)?;
+    m.add_function(wrap_pyfunction!(track_pointer, m)?)?;
+    m.add_function(wrap_pyfunction!(set_source, m)?)?;
+    m.add_function(wrap_pyfunction!(set_target, m)?)?;
+    m.add_function(wrap_pyfunction!(accept_files, m)?)?;
+    m.add_function(wrap_pyfunction!(reset_theme, m)?)?;
     m.add_function(wrap_pyfunction!(has_pending, m)?)?;
     m.add_function(wrap_pyfunction!(set_context, m)?)?;
     m.add_function(wrap_pyfunction!(check_key, m)?)?;
@@ -575,6 +713,9 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tray_menu, m)?)?;
     m.add_function(wrap_pyfunction!(window, m)?)?;
     m.add_function(wrap_pyfunction!(notify, m)?)?;
+    m.add_function(wrap_pyfunction!(add_window, m)?)?;
+    m.add_function(wrap_pyfunction!(title_window, m)?)?;
+    m.add_function(wrap_pyfunction!(show_window, m)?)?;
     m.add_function(wrap_pyfunction!(icon_names, m)?)?;
     m.add_function(wrap_pyfunction!(icon_license, m)?)?;
     m.add_function(wrap_pyfunction!(remove, m)?)?;

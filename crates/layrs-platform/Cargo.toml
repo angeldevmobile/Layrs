@@ -27,7 +27,8 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globali
 [target.'cfg(target_os = "macos")'.dependencies]
 dispatch2 = "0.3"
 mac-notification-sys = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSString"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSGeometry", "NSString"] }
 muda = { version = "0.22", default-features = false }
 tray-icon = { version = "0.29", default-features = false }
 

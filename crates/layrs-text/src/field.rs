@@ -154,7 +154,7 @@ impl Paragraph {
 }
 
 pub struct FieldLine<'a> {
-    pub line: Line<'a, ()>,
+    pub line: Line<'a, crate::Ink>,
     pub top: f32,
     pub range: Range<usize>,
 }

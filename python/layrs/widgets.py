@@ -4,18 +4,20 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from . import _layrs
-from .state import Effect, Signal, is_reactive, read
+from .state import Effect, Signal, is_reactive, read, untracked
 from .style import Style, as_dicts
 
 if TYPE_CHECKING:
     from typing_extensions import Self, Unpack
 
     from ._types import (BoxProps, ButtonProps, Dynamic, GlyphProps, GridProps, Handler, InputProps, PanelProps, Reactive,
-                         StyleLike, TextareaProps, Tracks)
+                         StyleLike, TextareaProps, TextProps, Tracks)
 
 _stack: list[int] = []
 _owners: list[Node] = []
 handlers: dict[int | None, dict[str, Any]] = {}
+_drags: dict[int, Any] = {}
+_roots: dict[int, Node] = {}
 
 
 class ScrollInfo(NamedTuple):
@@ -35,6 +37,8 @@ class Node:
         self._owner = _owners[-1] if _owners else None
         if self._owner is not None:
             self._owner._owned[node_id] = self
+        else:
+            _roots[node_id] = self
 
     def _host(self) -> int:
         return self.id
@@ -52,6 +56,8 @@ class Node:
         for effect in self._effects:
             effect.dispose()
         handlers.pop(self.id, None)
+        _drags.pop(self.id, None)
+        _roots.pop(self.id, None)
         for child in self._owned.values():
             child._dispose()
         self._owned.clear()
@@ -112,7 +118,7 @@ SELECTED = {"active": {"bg": "primary/15"}}
 
 def _create(kind: Any, *, node_id=None, text=None, effects=None, events=None, content=None, style=None,
             on_click=None, on_focus=None, on_blur=None, disabled=None, focusable=None, selected=None, alt=None, live=None,
-            context_menu=None, tooltip=None, index=None, cls: Any = None, **props: Any) -> Any:
+            context_menu=None, tooltip=None, drag=None, drag_group: Any = "", on_drop=None, on_files=None, index=None, cls: Any = None, **props: Any) -> Any:
     node_id = node_id or _layrs.new_id()
     effects = effects if effects is not None else []
     base = as_dicts(style)
@@ -157,12 +163,27 @@ def _create(kind: Any, *, node_id=None, text=None, effects=None, events=None, co
             raise TypeError("context_menu= expects a list of ly.menu_item(...) or a function that returns one")
         _layrs.set_context(node_id, bool(context_menu))
         events = {**(events or {}), "context": lambda: _open_context(context_menu)}
+    if drag is not None:
+        _layrs.set_source(node_id, str(drag_group))
+        _drags[node_id] = drag
+    if _handler("on_drop", on_drop) is not None:
+        _layrs.set_target(node_id, str(drag_group))
+        events = {**(events or {}), "drop": lambda source: _dropped(source, on_drop)}
+    if _handler("on_files", on_files) is not None:
+        _layrs.accept_files(node_id)
+        events = {**(events or {}), "files": on_files}
     own = {"click": _handler("on_click", on_click), "focus": _handler("on_focus", on_focus),
            "blur": _handler("on_blur", on_blur)}
     events = {k: v for k, v in {**(events or {}), **{k: v for k, v in own.items() if v}}.items() if v}
     if events:
         handlers[node_id] = events
     return (cls or Node)(node_id, effects)
+
+
+def _dropped(source, on_drop):
+    if source in _drags:
+        return on_drop(untracked(read, _drags[source]))
+    return None
 
 
 def _open_context(items):
@@ -202,8 +223,12 @@ def grid(cols: Dynamic[Tracks] = 1, **props: Unpack[GridProps]) -> Node:
     return _create("box", display="grid", cols=cols, **props)
 
 
-def text(content: object = "", **props: Unpack[BoxProps]) -> Node:
-    return _create("text", content=content, **props)
+def text(content: object = "", **props: Unpack[TextProps]) -> Node:
+    selectable = props.pop("selectable", False)
+    node = _create("text", content=content, **props)
+    if selectable:
+        _layrs.set_selectable(node.id, True)
+    return node
 
 
 def spinner(*, size: Dynamic[float] = 20, stroke: Dynamic[float] = 2, **props: Unpack[GlyphProps]) -> Node:

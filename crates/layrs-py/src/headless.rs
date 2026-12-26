@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use layrs_core::{Clipboard, Key, Mods, NodeId, Ui};
+use layrs_core::{Clipboard, Command, Key, Mods, NodeId, ROOT, Ui};
 use layrs_platform::Outgoing;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
@@ -23,7 +23,46 @@ impl Clipboard for Board {
 #[pyclass(unsendable)]
 pub struct Headless {
     ui: Ui,
+    key: NodeId,
+    others: Vec<(NodeId, Ui)>,
+    windows: Vec<(NodeId, String, bool)>,
+    size: (f32, f32),
     board: Board,
+}
+
+impl Headless {
+    fn each(&mut self) -> impl Iterator<Item = (NodeId, &mut Ui)> {
+        std::iter::once((self.key, &mut self.ui)).chain(self.others.iter_mut().map(|(key, ui)| (*key, ui)))
+    }
+
+    fn route(&mut self, command: Command) {
+        match command {
+            Command::AddWindow { id, title, .. } => {
+                let mut ui = self.ui.sibling();
+                ui.resize(self.size.0, self.size.1);
+                self.others.push((id, ui));
+                self.windows.push((id, title, false));
+            }
+            Command::TitleWindow { id, title } => self.windows.iter_mut().filter(|w| w.0 == id).for_each(|w| w.1 = title.clone()),
+            Command::ShowWindow { id, on } => self.windows.iter_mut().filter(|w| w.0 == id).for_each(|w| w.2 = on),
+            Command::Remove { id } if self.windows.iter().any(|w| w.0 == id) => {
+                if self.key == id {
+                    self.enter(ROOT);
+                }
+                self.others.retain(|(key, _)| *key != id);
+                self.windows.retain(|w| w.0 != id);
+            }
+            command => match command.target() {
+                None => self.each().for_each(|(_, ui)| ui.apply(command.clone())),
+                Some(id) => {
+                    let owner = self.each().find(|(key, ui)| *key == id || id != ROOT && ui.node(id).is_some()).map_or(ROOT, |w| w.0);
+                    if let Some((_, ui)) = self.each().find(|(key, _)| *key == owner) {
+                        ui.apply(command.inside(owner));
+                    }
+                }
+            },
+        }
+    }
 }
 
 #[pymethods]
@@ -32,21 +71,34 @@ impl Headless {
     fn new(width: f32, height: f32) -> Headless {
         let mut ui = Ui::new();
         ui.resize(width, height);
-        Headless { ui, board: Board::default() }
+        Headless { ui, key: ROOT, others: Vec::new(), windows: Vec::new(), size: (width, height), board: Board::default() }
+    }
+
+    #[pyo3(signature = (id=0))]
+    fn enter(&mut self, id: NodeId) {
+        if let Some(at) = self.others.iter().position(|(key, _)| *key == id) {
+            std::mem::swap(&mut self.ui, &mut self.others[at].1);
+            std::mem::swap(&mut self.key, &mut self.others[at].0);
+        }
+    }
+
+    fn windows(&self) -> Vec<(NodeId, String, bool)> {
+        self.windows.clone()
     }
 
     fn sync(&mut self) {
         for command in INBOX.drain() {
-            self.ui.apply(command);
+            self.route(command);
         }
         for command in std::mem::take(&mut *PENDING.lock().unwrap()) {
-            self.ui.apply(command);
+            self.route(command);
         }
-        self.ui.layout();
+        self.each().for_each(|(_, ui)| ui.layout());
     }
 
     fn events(&mut self, py: Python<'_>) -> Vec<PyEvent> {
-        self.ui.take_events().into_iter().filter_map(|e| to_event(py, Outgoing::Event(e))).collect()
+        let found: Vec<_> = self.each().flat_map(|(_, ui)| ui.take_events()).collect();
+        found.into_iter().filter_map(|e| to_event(py, Outgoing::Event(e))).collect()
     }
 
     fn pointer(&mut self, x: f32, y: f32) {
@@ -95,6 +147,24 @@ impl Headless {
         }
         self.ui.key_up(key);
         Ok(())
+    }
+
+    fn context(&mut self) {
+        self.ui.context_click();
+    }
+
+    fn clipboard(&self) -> Option<String> {
+        self.board.0.clone()
+    }
+
+    fn marked(&self) -> Option<String> {
+        self.ui.marked_text()
+    }
+
+    fn files(&mut self, paths: Vec<String>) {
+        let at = self.ui.pointer();
+        self.ui.files_moved(at);
+        self.ui.files_dropped(at, paths);
     }
 
     fn wait(&mut self, seconds: f64) {

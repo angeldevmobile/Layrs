@@ -12,8 +12,15 @@
 - **`ly.popover`**: a panel next to any widget.
 - **`tooltip=`** on every widget.
 - **`ly.shortcut`**: keyboard shortcuts without a menu.
+- **`ly.line_chart`, `ly.bar_chart` and `ly.pie_chart`**: with legend, values under the pointer and colours for light and dark mode.
+- **`ly.canvas`**: a surface to draw on, with shapes, SVG paths and text, that reports the pointer.
+- **`ly.rich_text` and `ly.span`**: several styles and links in one paragraph.
+- **`selectable=True`** in `ly.text` and `ly.rich_text`: select and copy.
+- **Drag and drop**: `drag=`, `on_drop=` and the `drop` style on every widget, and `on_files=` for files from the system (not on Wayland yet).
+- **`ly.window`**: more windows in the same app.
+- **Live reload**: `python -m layrs app.py` shows your changes when you save, and keeps the state.
 
-Screen readers know the kind, state and value of all of them.
+Screen readers know the kind, state and value of the new controls, and hear the data of the charts.
 
 ### Tested
 

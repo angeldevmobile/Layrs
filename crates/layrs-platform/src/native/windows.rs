@@ -4,13 +4,13 @@ use std::sync::Arc;
 
 use layrs_core::{Event, Kind, Ui};
 use muda::{ContextMenu, Menu, MenuTheme};
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows_sys::Win32::Graphics::Gdi::{RDW_INTERNALPAINT, RDW_UPDATENOW, RedrawWindow};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::{RDW_INTERNALPAINT, RDW_UPDATENOW, RedrawWindow, ScreenToClient};
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_F1, VK_F24, VK_MENU};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, DrawMenuBar, KillTimer, MSG, PostMessageW, SetTimer, TranslateAcceleratorW, WM_APP, WM_ENTERMENULOOP,
+    DefWindowProcW, DrawMenuBar, GetCursorPos, KillTimer, MSG, PostMessageW, SetTimer, TranslateAcceleratorW, WM_APP, WM_ENTERMENULOOP,
     WM_EXITMENULOOP, WM_KEYDOWN, WM_MENUCHAR, WM_SYSKEYDOWN, WM_TIMER,
 };
 use winit::dpi::LogicalPosition;
@@ -34,6 +34,14 @@ thread_local! {
     static POPUP: RefCell<Option<(Menu, LogicalPosition<f32>)>> = const { RefCell::new(None) };
     static REPAINT: Cell<bool> = const { Cell::new(false) };
     static PROXY: RefCell<Option<EventLoopProxy<Wake>>> = const { RefCell::new(None) };
+}
+
+pub fn pointer(window: &Window) -> Option<(f64, f64)> {
+    let RawWindowHandle::Win32(handle) = window.window_handle().ok()?.as_raw() else { return None };
+    let mut at = POINT { x: 0, y: 0 };
+    let found = unsafe { GetCursorPos(&mut at) != 0 && ScreenToClient(handle.hwnd.get() as HWND, &mut at) != 0 };
+    let scale = window.scale_factor();
+    found.then(|| (at.x as f64 / scale, at.y as f64 / scale))
 }
 
 pub fn repaint_under_menu() {
@@ -86,7 +94,7 @@ impl Native {
         builder.with_msg_hook(move |msg| shared.translate(unsafe { &*(msg as *const MSG) }));
     }
 
-    pub fn attach(&mut self, window: &Arc<Window>, proxy: EventLoopProxy<Wake>) {
+    pub fn attach(&mut self, window: &Arc<Window>, proxy: EventLoopProxy<Wake>, _: bool) {
         let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) else { return };
         self.shared.hwnd.set(handle.hwnd.get());
         unsafe { SetWindowSubclass(handle.hwnd.get() as HWND, Some(window_proc), SUBCLASS, 0) };
@@ -177,6 +185,10 @@ impl Native {
         POPUP.set(None);
         PROXY.set(None);
         menus::unlisten();
+        self.detach();
+    }
+
+    pub fn detach(&mut self) {
         unsafe { RemoveWindowSubclass(self.shared.hwnd.get() as HWND, Some(window_proc), SUBCLASS) };
         self.shared.hwnd.set(0);
     }

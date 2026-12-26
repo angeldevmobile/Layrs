@@ -99,7 +99,7 @@ fn base_style(kind: Kind, s: &Resolved) -> Style {
     let [bt, br, bb, bl] = s.borders.map(|e| LengthPercentage::length(e.width));
     let overflow = match (kind, s.clip) {
         (Kind::Scroll | Kind::List, _) => Overflow::Scroll,
-        (_, true) => Overflow::Clip,
+        (Kind::Canvas, _) | (_, true) => Overflow::Clip,
         (_, false) => Overflow::Visible,
     };
     Style {

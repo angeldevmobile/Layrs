@@ -13,6 +13,10 @@ use crate::{Shell, Wake};
 
 pub fn repaint_under_menu() {}
 
+pub fn pointer(_: &Window) -> Option<(f64, f64)> {
+    None
+}
+
 #[derive(Default)]
 pub struct Native {
     drawn: Drawn,
@@ -33,7 +37,7 @@ fn tray_host_running() -> bool {
 impl Native {
     pub fn hook(&self, _: &mut EventLoopBuilder<Wake>) {}
 
-    pub fn attach(&mut self, _: &Arc<Window>, proxy: EventLoopProxy<Wake>) {
+    pub fn attach(&mut self, _: &Arc<Window>, proxy: EventLoopProxy<Wake>, _: bool) {
         menus::listen(proxy);
     }
 
@@ -79,6 +83,8 @@ impl Native {
         }
         Ok(())
     }
+
+    pub fn detach(&mut self) {}
 
     pub fn close(&mut self) {
         self.tray.clear();

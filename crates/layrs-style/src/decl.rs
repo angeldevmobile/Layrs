@@ -80,6 +80,7 @@ pub struct Decl {
     pub focus_visible: Option<Box<Props>>,
     pub disabled: Option<Box<Props>>,
     pub active: Option<Box<Props>>,
+    pub drop: Option<Box<Props>>,
     pub enter: Option<Box<Props>>,
     pub exit: Option<Box<Props>>,
 }
@@ -92,9 +93,10 @@ pub struct Interaction {
     pub focus_visible: bool,
     pub disabled: bool,
     pub active: bool,
+    pub dropping: bool,
 }
 
-const STATES: &[&str] = &["hover", "pressed", "focus", "focus_visible", "disabled", "active", "enter", "exit"];
+const STATES: &[&str] = &["hover", "pressed", "focus", "focus_visible", "disabled", "active", "drop", "enter", "exit"];
 
 impl Decl {
     pub fn parse(entries: &[(String, Value)]) -> Result<Decl, String> {
@@ -107,6 +109,7 @@ impl Decl {
                 "focus_visible" => &mut decl.focus_visible,
                 "disabled" => &mut decl.disabled,
                 "active" => &mut decl.active,
+                "drop" => &mut decl.drop,
                 "enter" => &mut decl.enter,
                 "exit" => &mut decl.exit,
                 _ => continue,
@@ -130,6 +133,7 @@ impl Decl {
             (&mut self.focus_visible, &over.focus_visible),
             (&mut self.disabled, &over.disabled),
             (&mut self.active, &over.active),
+            (&mut self.drop, &over.drop),
             (&mut self.enter, &over.enter),
             (&mut self.exit, &over.exit),
         ] {
@@ -140,7 +144,7 @@ impl Decl {
     }
 
     pub fn responsive(&self) -> bool {
-        let layers = [&self.hover, &self.pressed, &self.focus, &self.focus_visible, &self.disabled, &self.active, &self.enter, &self.exit];
+        let layers = [&self.hover, &self.pressed, &self.focus, &self.focus_visible, &self.disabled, &self.active, &self.drop, &self.enter, &self.exit];
         self.base.responsive() || layers.into_iter().flatten().any(|p| p.responsive())
     }
 
@@ -153,7 +157,7 @@ impl Decl {
             }
         }
         let mut names = Vec::new();
-        let layers = [&self.hover, &self.pressed, &self.focus, &self.focus_visible, &self.disabled, &self.active, &self.enter, &self.exit];
+        let layers = [&self.hover, &self.pressed, &self.focus, &self.focus_visible, &self.disabled, &self.active, &self.drop, &self.enter, &self.exit];
         for props in std::iter::once(&self.base).chain(layers.into_iter().flatten().map(|b| &**b)) {
             let colors = [&props.bg, &props.color, &props.placeholder_color, &props.selection_color, &props.caret_color, &props.scrollbar_color];
             let borders = [&props.border_t, &props.border_r, &props.border_b, &props.border_l, &props.ring];
@@ -177,6 +181,7 @@ impl Decl {
             "focus_visible" => self.focus_visible.is_some(),
             "disabled" => self.disabled.is_some(),
             "active" => self.active.is_some(),
+            "drop" => self.drop.is_some(),
             "enter" => self.enter.is_some(),
             "exit" => self.exit.is_some(),
             _ => false,
@@ -191,6 +196,7 @@ impl Decl {
             (st.focused, &self.focus),
             (st.focus_visible, &self.focus_visible),
             (st.pressed && !st.disabled, &self.pressed),
+            (st.dropping && !st.disabled, &self.drop),
             (st.disabled, &self.disabled),
         ];
         for (on, layer) in layers {

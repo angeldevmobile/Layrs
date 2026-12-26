@@ -2,11 +2,13 @@ use layrs_core::style::{Color, Edge, ScrollbarShow};
 use std::sync::OnceLock;
 use std::time::Instant;
 
+use layrs_core::text::Ink;
 use layrs_core::text::parley::{Line, PositionedLayoutItem};
 use layrs_core::{Kind, Node, NodeId, ROOT, Rect, Ui, Visual};
 use vello::kurbo::{Affine, Arc, Cap, Circle, Join, Rect as KRect, RoundedRect, RoundedRectRadii, Shape, Stroke};
 
 mod canvas;
+mod drawing;
 mod damage;
 mod picture;
 pub use canvas::{Canvas, CpuRenderer};
@@ -27,6 +29,23 @@ pub(crate) fn paint_region(ui: &Ui, scene: &mut impl Canvas, base: Affine, cull:
     let caret = ui.caret_visible(now);
     let view = ui.node(ROOT).map(|n| n.rect).unwrap_or_default();
     paint_node(ui, ROOT, scene, base, Frame { caret, view, cull: intersect(view, cull), now });
+    if let Some((id, (dx, dy))) = ui.ghost()
+        && let Some(node) = ui.node(id)
+    {
+        let t = base * Affine::translate((dx as f64, dy as f64));
+        let all = node.rect.union(&node.bounds);
+        scene.push_opacity(t, 0.75, krect(all).inflate(64.0, 64.0));
+        paint_node(ui, id, scene, t, Frame { caret: false, view: all, cull: all, now });
+        scene.pop();
+    }
+}
+
+pub fn check_path(path: &str) -> Result<(), String> {
+    vello::kurbo::BezPath::from_svg(path).map(|_| ()).map_err(|e| e.to_string())
+}
+
+fn krect(r: Rect) -> KRect {
+    KRect::new(r.x as f64, r.y as f64, (r.x + r.w) as f64, (r.y + r.h) as f64)
 }
 
 fn rounded(rect: Rect, radius: [f32; 4], inset: f64) -> RoundedRect {
@@ -123,6 +142,8 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut impl Canvas, parent: Affine, fram
         paint_picture(node, &v, scene, t, frame.now);
     } else if node.kind == Kind::Spinner {
         paint_spinner(node, &v, scene, t, frame.now);
+    } else if node.kind == Kind::Canvas {
+        drawing::paint(ui, node, scene, t);
     } else if node.kind == Kind::Sweep {
         paint_sweep(node, &v, scene, t, frame.now);
     } else if node.kind == Kind::Input {
@@ -136,7 +157,22 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut impl Canvas, parent: Affine, fram
             scene.push_clip(t, &rounded(content, [0.0; 4], 0.0));
         }
         let layout = node.truncated.as_ref().map_or(layout, |(_, short)| short);
-        paint_text(scene, layout, origin, v.color, None);
+        if let Some(selection) = ui.marked(id) {
+            let tint = peniko_color(s.selection);
+            for (b, _) in selection.geometry(layout) {
+                scene.fill(origin, tint, &KRect::new(b.x0, b.y0, b.x1, b.y1));
+            }
+        }
+        let spans = node.extra.as_ref().map_or(&[][..], |e| &e.spans);
+        if spans.is_empty() {
+            paint_text(scene, layout, origin, v.color, None);
+        } else {
+            let base = peniko_color(v.color);
+            let ink = |i: Ink| spans.get(i as usize).and_then(|s| s.color.as_ref()).map_or(base, |c| peniko_color(ui.color(c)));
+            for line in layout.lines() {
+                paint_inked(scene, &line, origin, &ink);
+            }
+        }
         if clip_text {
             scene.pop();
         }
@@ -188,7 +224,7 @@ pub(crate) fn node_transform(node: &Node, v: &Visual, parent: Affine) -> Affine 
 }
 
 pub(crate) fn clips(node: &Node) -> bool {
-    node.style.clip || node.scroller.is_some() || node.resizing()
+    node.style.clip || node.scroller.is_some() || node.resizing() || node.kind == Kind::Canvas
 }
 
 fn paint_picture(node: &Node, v: &Visual, scene: &mut impl Canvas, t: Affine, now: Instant) {
@@ -385,10 +421,28 @@ fn paint_text(scene: &mut impl Canvas, layout: &layrs_core::text::TextLayout, or
     }
 }
 
-fn paint_line(scene: &mut impl Canvas, line: &Line<'_, ()>, origin: Affine, brush: vello::peniko::Color) {
+fn paint_line(scene: &mut impl Canvas, line: &Line<'_, Ink>, origin: Affine, brush: vello::peniko::Color) {
+    paint_inked(scene, line, origin, &|_| brush);
+}
+
+fn paint_inked(scene: &mut impl Canvas, line: &Line<'_, Ink>, origin: Affine, ink: &impl Fn(Ink) -> vello::peniko::Color) {
     for item in line.items() {
         let PositionedLayoutItem::GlyphRun(run) = item else { continue };
         let font_run = run.run();
+        let style = run.style();
+        let brush = ink(style.brush);
+        let m = font_run.font_metrics();
+        let mut rule = |offset: f32, size: f32| {
+            let y = (run.baseline() - offset) as f64;
+            let x = run.offset() as f64;
+            scene.fill(origin, brush, &KRect::new(x, y, x + run.advance() as f64, y + size.max(1.0) as f64));
+        };
+        if style.underline.is_some() {
+            rule(m.underline_offset, m.underline_size);
+        }
+        if style.strikethrough.is_some() {
+            rule(m.strikethrough_offset, m.strikethrough_size);
+        }
         let coords = bytemuck::cast_slice(font_run.normalized_coords());
         let glyphs = run.positioned_glyphs().map(|g| (g.id, g.x, g.y));
         scene.glyphs(origin, font_run.font(), font_run.font_size(), coords, glyphs, brush);

@@ -11,11 +11,24 @@ pub use parley;
 
 const LONG_WORD: usize = 20;
 
-pub type TextLayout = parley::Layout<()>;
+pub type Ink = u16;
+pub type TextLayout = parley::Layout<Ink>;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Span {
+    pub range: std::ops::Range<usize>,
+    pub ink: Ink,
+    pub size: Option<f32>,
+    pub weight: Option<f32>,
+    pub family: Option<String>,
+    pub italic: bool,
+    pub underline: bool,
+    pub strike: bool,
+}
 
 pub struct TextEngine {
     fonts: FontContext,
-    layouts: LayoutContext<()>,
+    layouts: LayoutContext<Ink>,
 }
 
 impl Default for TextEngine {
@@ -29,15 +42,23 @@ impl TextEngine {
         TextEngine { fonts: FontContext::new(), layouts: LayoutContext::new() }
     }
 
+    pub fn sibling(&self) -> Self {
+        TextEngine { fonts: self.fonts.clone(), layouts: LayoutContext::new() }
+    }
+
     pub fn build(&mut self, text: &str, props: &TextProps) -> TextLayout {
-        self.build_with(text, props, LONG_WORD)
+        self.build_with(text, props, LONG_WORD, &[])
+    }
+
+    pub fn build_rich(&mut self, text: &str, props: &TextProps, spans: &[Span]) -> TextLayout {
+        self.build_with(text, props, LONG_WORD, spans)
     }
 
     pub fn build_field(&mut self, text: &str, props: &TextProps) -> TextLayout {
-        self.build_with(text, props, 0)
+        self.build_with(text, props, 0, &[])
     }
 
-    fn build_with(&mut self, text: &str, props: &TextProps, breakable: usize) -> TextLayout {
+    fn build_with(&mut self, text: &str, props: &TextProps, breakable: usize, spans: &[Span]) -> TextLayout {
         let mut builder = self.layouts.ranged_builder(&mut self.fonts, text, 1.0, true);
         builder.push_default(StyleProperty::FontFamily(FontFamily::Source(props.family.as_str().into())));
         builder.push_default(StyleProperty::FontSize(props.size));
@@ -54,6 +75,28 @@ impl TextEngine {
             for word in text.split_whitespace().filter(|w| w.len() >= breakable && w.chars().count() >= breakable) {
                 let start = word.as_ptr() as usize - text.as_ptr() as usize;
                 builder.push(StyleProperty::OverflowWrap(OverflowWrap::BreakWord), start..start + word.len());
+            }
+        }
+        for span in spans.iter().filter(|s| !s.range.is_empty()) {
+            let mut push = |property: StyleProperty<'_, Ink>| builder.push(property, span.range.clone());
+            push(StyleProperty::Brush(span.ink));
+            if let Some(size) = span.size {
+                push(StyleProperty::FontSize(size));
+            }
+            if let Some(weight) = span.weight {
+                push(StyleProperty::FontWeight(FontWeight::new(weight)));
+            }
+            if let Some(family) = &span.family {
+                push(StyleProperty::FontFamily(FontFamily::Source(family.as_str().into())));
+            }
+            if span.italic {
+                push(StyleProperty::FontStyle(FontStyle::Italic));
+            }
+            if span.underline {
+                push(StyleProperty::Underline(true));
+            }
+            if span.strike {
+                push(StyleProperty::Strikethrough(true));
             }
         }
         builder.build(text)

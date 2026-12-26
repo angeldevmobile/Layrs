@@ -53,8 +53,13 @@ impl Ui {
             self.drag_event(Phase::Move);
             return;
         }
+        if self.drag_moved(x, y) {
+            return;
+        }
+        self.mark_moved(x, y);
         self.input_pointer_moved(x, y);
         self.update_hover(x, y);
+        self.track_pointer(x, y);
     }
 
     pub(crate) fn update_hover(&mut self, x: f32, y: f32) {
@@ -82,6 +87,9 @@ impl Ui {
         let Some(node) = self.node_mut(id) else { return };
         node.state.hovered = on;
         let (scroller, styled) = (node.scroller.is_some(), node.decl.hover.is_some());
+        if !on && node.extra.as_ref().is_some_and(|e| e.track) {
+            self.events.push(Event::Hover(id, None));
+        }
         self.paint_dirty |= scroller;
         if styled {
             self.restyle(id);
@@ -123,6 +131,21 @@ impl Ui {
             self.grab = Some(Grab { id, start });
             self.drag_event(Phase::Start);
         }
+        if input.is_none() && dragged.is_none() {
+            self.start_drag();
+            self.start_mark(shift);
+        } else {
+            self.clear_mark();
+        }
+    }
+
+    fn track_pointer(&mut self, x: f32, y: f32) {
+        for id in self.hovered.clone() {
+            if let Some(node) = self.node(id).filter(|n| n.extra.as_ref().is_some_and(|e| e.track)) {
+                let r = node.rect;
+                self.events.push(Event::Hover(id, Some([x - r.x, y - r.y])));
+            }
+        }
     }
 
     fn drag_event(&mut self, phase: Phase) {
@@ -151,6 +174,13 @@ impl Ui {
             if let Some((x, y)) = self.pointer {
                 self.update_hover(x, y);
             }
+        }
+        if self.drop_here() {
+            return;
+        }
+        if self.end_mark() && let Some(pressed) = self.press_target.take() {
+            self.set_pressed(pressed, false);
+            return;
         }
         self.input_pointer_up();
         let Some(pressed) = self.press_target.take() else { return };
@@ -183,7 +213,9 @@ impl Ui {
     pub fn context_click(&mut self) -> bool {
         let Some((x, y)) = self.pointer else { return false };
         let path = self.hit_path(x, y);
-        let Some(id) = path.iter().rev().copied().find(|id| self.opens_context(*id)) else { return false };
+        let selectable = path.last().copied().filter(|id| self.selectable(*id));
+        let own = path.iter().rev().copied().find(|id| self.opens_context(*id));
+        let Some(id) = own.or(selectable) else { return false };
         self.set_keyboard_mode(false);
         self.mute_tip();
         self.dismiss_floats();

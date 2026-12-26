@@ -16,6 +16,7 @@ Every example assumes `import layrs as ly`.
 - [Desktop integration](#desktop-integration)
 - [Keyboard and focus](#keyboard-and-focus)
 - [Accessibility](#accessibility)
+- [Live reload](#live-reload)
 - [Common mistakes](#common-mistakes)
 
 ## A first app
@@ -275,6 +276,7 @@ Every widget accepts [styles](#styles) and these arguments, except where noted:
 | `selected` | `True` applies the `active` style, by default a light `primary` background |
 | `focusable` | `False` keeps the widget clickable, but it never takes the focus |
 | `tooltip` | A short text, shown when the pointer rests on the widget or the keyboard focuses it |
+| `drag`, `drag_group`, `on_drop`, `on_files` | See [Drag and drop](#drag-and-drop) |
 | `context_menu` | A list of [menu items](#menus), or a function that returns one |
 | `alt`, `live` | See [Accessibility](#accessibility) |
 
@@ -298,6 +300,20 @@ with ly.row(on_click=lambda: print("opened"), gap=8, p=8, align="center", radius
 ly.text("A title", size="2xl", weight="bold")
 ly.text("A path that may be long", truncate=True, mono=True, color="muted")
 ```
+
+`selectable=True` lets the user select the text with the mouse and copy it with `Ctrl+C` or the right-click menu. A selection covers one text at a time.
+
+`ly.rich_text` joins parts with different styles in one paragraph. Each part is a value, a signal, a function or a `ly.span`:
+
+```python
+name = ly.state("Ada")
+
+ly.rich_text("Hello, ", ly.span(name, weight="bold"), ". Read the ",
+             ly.span("guide", on_click=lambda: print("opened")), " or run ",
+             ly.span("pip install layrs", mono=True, color="muted"), selectable=True)
+```
+
+`ly.span` accepts `color`, `size`, `weight`, `italic`, `mono`, `underline`, `strike` and `on_click`. With `on_click` it looks like a link. Links work with the mouse only, so offer the same action in a button too if it matters.
 
 Text styles are not inherited: `color=` on a box does not change the text inside it. Set them on each `ly.text`, or share a [reusable style](#reusable-styles).
 
@@ -510,6 +526,62 @@ ly.table(files, [
 | `sort` | `False` turns it off; a function receives the row and returns what to sort by |
 | `resizable` | `False` fixes the width |
 
+### Charts
+
+```python
+months = ["Jan", "Feb", "Mar", "Apr"]
+sales = ly.state({"Online": [12, 18, 15, 24], "Shops": [20, 17, 19, 16]})
+
+ly.line_chart(months, sales)
+ly.bar_chart(months, sales, stacked=True)
+ly.line_chart(months, [3, 5, None, 9], area=True, smooth=True, h=160)
+ly.pie_chart(["Rent", "Food", "Travel"], [900, 420, 260])
+```
+
+The first argument holds the labels, and the second one a list of numbers, or a dict of lists to compare several series. `None` leaves a gap. Both accept signals and functions, and the chart is drawn again when they change. Resting the pointer on a chart shows its values, and a screen reader hears them all.
+
+| Argument | |
+|---|---|
+| `min`, `max` | Limits of the values. By default they come from the data, and bars and areas start at 0 |
+| `format` | A function that turns a number into the text to show: `format=lambda v: f"{v:.0f} €"` |
+| `colors` | A dict from the name of a series to its colour. Without names, one colour. Set it if series come and go, so that each one keeps its colour |
+| `legend`, `axes` | `False` hides them. `ly.pie_chart` has no `axes`, `min` or `max` |
+| `area`, `smooth`, `markers` | Only in `ly.line_chart`: fill below the line, a curve through the points, and a dot on each one |
+| `stacked`, `horizontal` | Only in `ly.bar_chart` |
+| `hole` | Only in `ly.pie_chart`: size of the hole, from 0 to 1 (0.62) |
+
+The colours are the theme tokens `chart-1` to `chart-8`, chosen to be told apart also with colour blindness. A chart takes up to 8 series. In `ly.pie_chart`, the parts from the eighth on are added up as "Other". A chart is 260 pixels tall unless you set `h` or `grow`.
+
+### Canvas
+
+`ly.canvas(draw)` gives you a surface to draw on. `draw` receives a painter, and runs again when the size or a signal that it reads changes:
+
+```python
+points = ly.state([])
+
+def draw(p):
+    p.rect(0, 0, p.width, p.height, fill="surface", stroke="subtle", radius=8)
+    if len(points()) > 1:
+        p.line(points(), color="primary", width=3)
+    p.text(p.width / 2, 12, "Draw here", color="muted", anchor="center")
+
+ly.canvas(draw, h=240, on_press=lambda at: points.set([at]), on_drag=lambda at: points.set(points() + [at]))
+```
+
+| Method | Draws |
+|---|---|
+| `line(points)` | A line through the points. `smooth=True` makes it a curve, for points that go from left to right |
+| `polygon(points)` | A closed shape |
+| `rect(x, y, w, h)` | A rectangle. `radius` is a number, or one for each corner |
+| `circle(x, y, radius)`, `ellipse(x, y, rx, ry)` | |
+| `arc(x, y, radius, start, end)` | A slice, in degrees clockwise from the top. `inner` leaves a hole |
+| `path(d)` | An SVG path, such as `"M0 0 L10 10"` |
+| `text(x, y, content)` | One line. `anchor` is `"start"`, `"center"` or `"end"`, and `baseline` is `"top"`, `"middle"` or `"bottom"` |
+
+Shapes accept `fill`, `stroke`, `width` and, except `arc`, `dashed`. Lines use `color`. Every colour can be a theme token. `p.width` and `p.height` are the size of the canvas, and nothing is drawn outside it.
+
+`on_press`, `on_drag`, `on_release` and `on_move` receive a point with `x` and `y` inside the canvas. `on_move` receives `None` when the pointer leaves. Give the canvas an `alt=` if the drawing carries information. The types for annotations are `ly.Painter`, `ly.Point` and `ly.Span`.
+
 ### Navigation
 
 `ly.nav(items, bind=...)` is a group of options with one chosen, for sidebars and tabs:
@@ -633,7 +705,7 @@ Some widgets have their own: `placeholder_color`, `selection_color` and `caret_c
 
 ### Colours
 
-- **Theme tokens:** `background`, `surface`, `text`, `muted`, `subtle`, `primary`, `on-primary`, `danger`, `on-danger`, `success` and `warning`. They change between light and dark mode, so prefer them.
+- **Theme tokens:** `background`, `surface`, `text`, `muted`, `subtle`, `primary`, `on-primary`, `danger`, `on-danger`, `success`, `warning` and `chart-1` to `chart-8`. They change between light and dark mode, so prefer them.
 - **Palette:** a name and a step, such as `blue-500`. The names are `slate`, `gray`, `zinc`, `neutral`, `stone`, `red`, `orange`, `amber`, `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `violet`, `purple`, `fuchsia`, `pink` and `rose`. The steps are 50, 100 to 900 in hundreds, and 950.
 - **Hex:** `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`.
 - `white`, `black` and `transparent`.
@@ -658,6 +730,7 @@ ly.box(h=40, bg="surface", border="1 subtle", transition=120, on_click=lambda: N
 | `focus` | With the focus |
 | `focus_visible` | With the focus, if it came from the keyboard. Always in text fields |
 | `pressed` | While it is pressed |
+| `drop` | While something that it accepts is dragged over it |
 | `disabled` | While `disabled=` is true |
 | `enter`, `exit` | See [Animation](#animation) |
 
@@ -820,6 +893,50 @@ def finished():
 - `ly.show_window()`, `ly.hide_window()` and `ly.quit()` act on the window and the app.
 - On Linux the tray depends on the desktop. GNOME needs the AppIndicator extension.
 
+### Drag and drop
+
+`drag=` makes a widget draggable and says what it carries. `on_drop=` receives that value where the user lets go:
+
+```python
+todo, done = ly.state(["Paint", "Sand"]), ly.state([])
+
+def finish(task):
+    todo.set([t for t in todo() if t != task])
+    done.set(done() + [task])
+
+with ly.row(gap=16):
+    ly.list(todo, lambda task: ly.text(task, drag=task, p=8), h=200, grow=1)
+    ly.list(done, lambda task: ly.text(task, p=8), h=200, grow=1, on_drop=finish, drop={"bg": "primary/15"})
+```
+
+- `drag` can be any value except `None`. If it is a signal or a function, it is read when the user drops.
+- `drag_group="cards"` on both sides keeps apart things that do not mix.
+- `Escape` cancels the drag.
+- A drag stays inside its window. Offer another way to do the same with the keyboard.
+
+`on_files=` receives a list of paths when the user drops files from the system on a widget:
+
+```python
+ly.box(h=120, border="2 muted dashed", radius=12, center=True, drop={"border": "2 primary dashed"},
+       on_files=lambda paths: print(paths))
+```
+
+On Linux with Wayland, files cannot be dropped yet.
+
+### Several windows
+
+`ly.window(open)` is another window of the app. It is shown while `open` is true, and what you put in it lives in the same state:
+
+```python
+settings = ly.state(False)
+
+ly.button("Settings", on_click=lambda: settings.set(True))
+with ly.window(settings, title="Settings", size=(420, 320), p=20, gap=12):
+    ly.toggle("Notifications")
+```
+
+The close button sets the signal to `False`. If `open` is a function, or you want to ask first, use `on_close=`. The content is built once and keeps its state while the window is closed. Closing the main window ends the app. The menu bar and the keys of its items belong to the main window; `ly.shortcut` works in all of them.
+
 ## Keyboard and focus
 
 This works without extra code:
@@ -866,6 +983,21 @@ ly.text(lambda: f"{results()} results", live=True)  # read aloud when it changes
 ```
 
 `live` accepts `True` or `"polite"`, which waits for a pause, and `"assertive"`, which interrupts. Use `alt` in images that carry information; without it they are treated as decoration.
+
+## Live reload
+
+Start the app like this while you work on it:
+
+```bash
+python -m layrs app.py
+```
+
+Each time you save one of its `.py` files, the interface is built again in the same window, in about a tenth of a second for a small app.
+
+- The signals keep their value, unless you change the line that creates them. Only plain values are kept, such as numbers, texts, dates, lists and dicts; objects of your own classes start again.
+- With an error, the window shows it. Save again once it is fixed.
+- `@ly.on_start` functions run again, and async tasks are cancelled first. Threads and other things that you started yourself go on, so your code may start them twice. The environment variable `LAYRS_LIVE` is `1` in this mode.
+- The initial size of the window and `render` need a restart.
 
 ## Common mistakes
 

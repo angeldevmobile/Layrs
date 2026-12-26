@@ -396,7 +396,15 @@ Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `
 
 ## Siguiente
 
-**En marcha: 0.2.0.** Hecho: widgets de uso diario (`controls.py`, `select.py`, `dates.py`, `tables.py`, `popover.py`, `shortcuts.py`; ejemplo `examples/13_widgets.py`). Falta: arrastrar y soltar (también archivos del sistema), lienzo de dibujo con gráficos, texto con formato y seleccionable, varias ventanas y recarga en vivo. No publicar sin que lo pida Ángel.
+**0.2.0: todo lo pedido está hecho, sin publicar.** No publicar sin que lo pida Ángel. Al publicar: versión en `pyproject.toml`, `Cargo.toml` y `__init__.py`, y la cabecera de la guía.
+
+- Widgets de uso diario: `controls.py`, `select.py`, `dates.py`, `tables.py`, `popover.py`, `shortcuts.py` (ejemplo `13_widgets.py`).
+- Lienzo (`canvas.py`, `layrs-render/src/drawing.rs`) y gráficos (`charts.py`, colores `chart-1` a `chart-8` del tema, comprobados para daltonismo).
+- Texto con formato y seleccionable: `rich.py` y `layrs-core/src/rich.rs`. La selección es de un solo texto y los enlaces solo van con el ratón.
+- Arrastrar y soltar: `layrs-core/src/drag.rs`. Los archivos del sistema se probaron en una ventana real de Windows (`tests/native/windows_files.py`). En X11 y macOS no se han probado con archivos reales; en Wayland `winit` 0.30 no los ofrece.
+- Varias ventanas: `windows.py`; en `layrs-platform/src/lib.rs` cada ventana es un `Win` con su `Ui`, y `App::enter` cambia la actual. Probado en Windows (`tests/native/windows.py`). Falta mirarlo en Linux y macOS reales.
+- Recarga en vivo: `python -m layrs app.py` (`live.py`). Reconoce cada `ly.state` por archivo, función y texto de su línea.
+- Ejemplo de todo esto: `examples/14_dashboard.py`.
 
 `_layrs.Headless` mueve la interfaz sin ventana (ratón, teclado y capturas); `tests/python/screen.py` lo envuelve para los tests.
 

@@ -27,6 +27,13 @@ thread_local! {
 
 pub fn repaint_under_menu() {}
 
+pub fn pointer(window: &Window) -> Option<(f64, f64)> {
+    let RawWindowHandle::AppKit(handle) = window.window_handle().ok()?.as_raw() else { return None };
+    let view: &objc2_app_kit::NSView = unsafe { handle.ns_view.cast().as_ref() };
+    let at = view.convertPoint_fromView(view.window()?.mouseLocationOutsideOfEventStream(), None);
+    Some((at.x, at.y))
+}
+
 fn open_popup() {
     let Some(popup) = POPUP.take() else { return };
     if let Ok(RawWindowHandle::AppKit(handle)) = popup.window.window_handle().map(|h| h.as_raw()) {
@@ -56,10 +63,10 @@ pub struct Native {
 impl Native {
     pub fn hook(&self, _: &mut EventLoopBuilder<Wake>) {}
 
-    pub fn attach(&mut self, window: &Arc<Window>, proxy: EventLoopProxy<Wake>) {
+    pub fn attach(&mut self, window: &Arc<Window>, proxy: EventLoopProxy<Wake>, main: bool) {
         self.window = Some(window.clone());
         menus::listen(proxy);
-        if let Err(e) = self.set_bar(&[]) {
+        if main && let Err(e) = self.set_bar(&[]) {
             eprintln!("layrs: {e}");
         }
     }
@@ -117,6 +124,10 @@ impl Native {
             other => self.tray.apply(other)?,
         }
         Ok(())
+    }
+
+    pub fn detach(&mut self) {
+        self.window = None;
     }
 
     pub fn close(&mut self) {

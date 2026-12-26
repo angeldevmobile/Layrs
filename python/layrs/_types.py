@@ -1,5 +1,5 @@
 from collections.abc import Callable, Mapping, Sequence
-from typing import TYPE_CHECKING, Literal, TypeAlias, TypedDict, TypeVar, Union
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias, TypedDict, TypeVar, Union
 
 if TYPE_CHECKING:
     import os
@@ -119,6 +119,7 @@ class StyleProps(Layer, total=False):
     focus: Layer
     focus_visible: Layer
     active: Layer
+    drop: Layer
     enter: Layer
     exit: Layer
     disabled: Layer
@@ -203,6 +204,7 @@ class _Common(TypedDict, total=False):
     focus: Reactive[Layer]
     focus_visible: Reactive[Layer]
     active: Reactive[Layer]
+    drop: Reactive[Layer]
     enter: Reactive[Layer]
     exit: Reactive[Layer]
     disabled: Reactive[bool]
@@ -212,6 +214,10 @@ class _Common(TypedDict, total=False):
     live: bool | Literal["off", "polite", "assertive"]
     context_menu: Sequence[MenuEntry] | Callable[[], Sequence[MenuEntry] | None]
     tooltip: Reactive[str | None]
+    drag: object
+    drag_group: str
+    on_drop: Callable[[Any], object] | None
+    on_files: Callable[[list[str]], object] | None
 
 
 class _Style(TypedDict, total=False):
@@ -268,6 +274,10 @@ class BoxProps(_Common, _Rows, _Visible, _Style, _Events, _Flow, _Size, total=Fa
     pass
 
 
+class TextProps(BoxProps, total=False):
+    selectable: bool
+
+
 class GridProps(_Common, _Rows, _Visible, _Style, _Events, _Direction, _Gap, _Size, total=False):
     pass
 
@@ -296,6 +306,10 @@ class TextareaProps(_Common, _Visible, _Style, _Click, _Direction, _Gap, _Cols, 
     pass
 
 
+class WindowProps(_Common, _Rows, _Events, _Flow, total=False):
+    pass
+
+
 class PanelProps(DialogProps, _Visible, total=False):
     pass
 
@@ -317,6 +331,14 @@ class RadioProps(_Common, _Visible, _Style, _Gap, _Cols, _Display, _Size, _Rows,
 
 
 class TableProps(_Common, _Visible, _Style, total=False):
+    pass
+
+
+class CanvasProps(_Common, _Rows, _Visible, _Style, _Events, _Flow, total=False):
+    pass
+
+
+class ChartProps(_Common, _Visible, _Style, total=False):
     pass
 
 

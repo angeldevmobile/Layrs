@@ -177,6 +177,7 @@ impl ColorRef {
         }
         if let Some((name, step)) = base.rsplit_once('-')
             && let Ok(step) = step.parse::<u16>()
+            && HUES.iter().any(|(n, ..)| *n == name)
         {
             return palette(name, step)
                 .map(|c| ColorRef::Rgba(c.with_alpha(alpha)))

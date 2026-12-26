@@ -116,6 +116,7 @@ pub enum CursorShape {
     Pointer,
     Text,
     Columns,
+    Grabbing,
 }
 
 pub trait Clipboard {
@@ -373,6 +374,22 @@ impl Ui {
             self.finish_preedit();
         }
         let (px, py) = self.pointer.unwrap_or_default();
+        let count = self.count_click(id);
+        self.focus(Some(id));
+        let (x, y) = self.local_point(id, px, py);
+        let multiline = self.node(id).is_some_and(Node::multiline);
+        self.select_with(id, |sel, field| match count {
+            1 if shift => field.shift_click(sel, x, y),
+            1 => field.caret_at(x, y).into(),
+            2 => field.word_at(x, y),
+            _ if multiline => field.paragraph_at(y),
+            _ => field.all(),
+        });
+        self.focus.dragging = count == 1;
+    }
+
+    pub(crate) fn count_click(&mut self, id: NodeId) -> u8 {
+        let (px, py) = self.pointer.unwrap_or_default();
         let now = Instant::now();
         let count = match self.focus.last_click {
             Some((at, node, (lx, ly), n))
@@ -386,17 +403,7 @@ impl Ui {
             _ => 1,
         };
         self.focus.last_click = Some((now, id, (px, py), count));
-        self.focus(Some(id));
-        let (x, y) = self.local_point(id, px, py);
-        let multiline = self.node(id).is_some_and(Node::multiline);
-        self.select_with(id, |sel, field| match count {
-            1 if shift => field.shift_click(sel, x, y),
-            1 => field.caret_at(x, y).into(),
-            2 => field.word_at(x, y),
-            _ if multiline => field.paragraph_at(y),
-            _ => field.all(),
-        });
-        self.focus.dragging = count == 1;
+        count
     }
 
     pub(crate) fn input_pointer_moved(&mut self, x: f32, y: f32) {
@@ -696,6 +703,12 @@ impl Ui {
         if self.composing() {
             return true;
         }
+        if key == Key::Escape && self.cancel_drag() {
+            return true;
+        }
+        if mods.command && self.marked_key(key, clipboard) {
+            return true;
+        }
         if let Some((id, name)) = self.shortcut(key, mods) {
             self.set_keyboard_mode(true);
             self.settle_history();
@@ -802,6 +815,12 @@ impl Ui {
     }
 
     pub fn cursor_shape(&self) -> CursorShape {
+        if self.ghost().is_some() {
+            return CursorShape::Grabbing;
+        }
+        if self.over_link() {
+            return CursorShape::Pointer;
+        }
         let drag = |id: NodeId| self.node(id).filter(|n| !n.state.disabled)?.extra.as_ref()?.drag;
         if let Some(cursor) = self.grabbed().and_then(drag) {
             return cursor;
@@ -816,6 +835,9 @@ impl Ui {
             }
             if node.clickable && !node.state.disabled {
                 return CursorShape::Pointer;
+            }
+            if node.extra.as_ref().is_some_and(|e| e.selectable) {
+                return CursorShape::Text;
             }
         }
         CursorShape::Default

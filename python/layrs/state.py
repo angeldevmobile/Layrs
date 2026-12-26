@@ -13,6 +13,7 @@ T = TypeVar("T")
 
 _local = threading.local()
 _ui_thread: list[int | None] = [None]
+_made: list[Callable[[Any], None] | None] = [None]
 
 WRONG_THREAD = ("the state was changed from another thread while the app is open. Changes belong in the interface "
                 "thread: use ly.call_soon(state.set, value), or in async code "
@@ -25,11 +26,13 @@ def _current():
 
 
 class Signal(Generic[T]):
-    __slots__ = ("_value", "_subscribers")
+    __slots__ = ("_value", "_subscribers", "__weakref__")
 
     def __init__(self, value: T) -> None:
         self._value = value
         self._subscribers: set[Effect] = set()
+        if _made[0] is not None:
+            _made[0](self)
 
     def __call__(self) -> T:
         effect = _current()

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use layrs_style::{Decl, Interaction, Resolved, TextAlign, Value};
+use layrs_style::{ColorRef, Decl, Interaction, Resolved, TextAlign, Value};
 use layrs_text::{Field, Selection, TextLayout};
 
 use crate::edit::{CursorShape, Shortcut};
@@ -35,6 +35,7 @@ pub enum Kind {
     Float,
     Tip,
     Sweep,
+    Canvas,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -101,6 +102,53 @@ pub struct Extra {
     pub tip: Option<String>,
     pub follow: Option<NodeId>,
     pub place: Place,
+    pub spans: Vec<RichSpan>,
+    pub selectable: bool,
+    pub drawing: Option<Arc<Drawing>>,
+    pub size: Option<[f32; 2]>,
+    pub track: bool,
+    pub source: Option<String>,
+    pub target: Option<String>,
+    pub files: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RichSpan {
+    pub span: layrs_text::Span,
+    pub color: Option<ColorRef>,
+    pub mono: bool,
+    pub link: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Drawing {
+    pub id: u64,
+    pub ops: Vec<Op>,
+}
+
+impl PartialEq for Drawing {
+    fn eq(&self, other: &Drawing) -> bool {
+        self.id == other.id
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum Shape {
+    Path { points: Vec<f32>, closed: bool, smooth: bool },
+    Svg(String),
+    Rect { rect: Rect, radius: [f32; 4] },
+    Ellipse { at: [f32; 2], radius: [f32; 2] },
+    Arc { at: [f32; 2], outer: f32, inner: f32, from: f32, to: f32 },
+    Text { at: [f32; 2], anchor: [f32; 2], text: String, size: f32, weight: f32, layout: Option<Box<TextLayout>> },
+}
+
+#[derive(Clone, Debug)]
+pub struct Op {
+    pub shape: Shape,
+    pub fill: Option<ColorRef>,
+    pub stroke: Option<ColorRef>,
+    pub width: f32,
+    pub dashed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -368,7 +416,7 @@ impl Edit {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Command {
     Create {
         id: NodeId,
@@ -399,6 +447,13 @@ pub enum Command {
     SetFollow { id: NodeId, source: NodeId },
     SetPlace { id: NodeId, place: Place },
     ListWidth { id: NodeId },
+    SetSpans { id: NodeId, text: String, spans: Vec<RichSpan> },
+    SetSelectable { id: NodeId, on: bool },
+    SetDrawing { id: NodeId, ops: Vec<Op> },
+    TrackPointer { id: NodeId },
+    SetSource { id: NodeId, group: Option<String> },
+    SetTarget { id: NodeId, group: Option<String> },
+    AcceptFiles { id: NodeId },
     SetPlaceholder { id: NodeId, text: Option<String> },
     SetMask { id: NodeId, mask: Option<char> },
     SetRows { id: NodeId, min: u16, max: u16 },
@@ -416,6 +471,9 @@ pub enum Command {
     ListScrollToIndex { id: NodeId, index: usize },
     Remove { id: NodeId },
     Theme(Value),
+    AddWindow { id: NodeId, title: String, size: [f64; 2] },
+    TitleWindow { id: NodeId, title: String },
+    ShowWindow { id: NodeId, on: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -447,5 +505,10 @@ pub enum Event {
     Drag(NodeId, Phase, DragInfo),
     Key(NodeId, String),
     Adjust(NodeId, f64),
+    Link(NodeId, usize),
+    Size(NodeId, [f32; 2]),
+    Hover(NodeId, Option<[f32; 2]>),
+    Drop(NodeId, NodeId),
+    Files(NodeId, Vec<String>),
     ListRange(NodeId, usize, usize, Option<usize>),
 }

@@ -1,12 +1,15 @@
 mod access;
 mod anim;
 mod defaults;
+mod drag;
 mod edit;
 mod events;
 mod float;
 mod history;
 mod layout;
 mod resize;
+mod rich;
+mod windows;
 mod scroll;
 mod tree;
 mod vlist;
@@ -23,8 +26,8 @@ pub use edit::{Clipboard, CursorShape, Key, Mods, Shortcut, layout_text, line_he
 pub use anim::{Leaving, Visual};
 pub use scroll::scrollbar;
 pub use tree::{
-    Access, Command, DragInfo, Edit, Event, Extra, Fit, Kind, Live, Node, NodeId, Phase, Picture, Place, Preedit, ROOT, Range64, Rect,
-    Role, Rows, Scroller, Timeline, next_id,
+    Access, Command, DragInfo, Drawing, Edit, Event, Extra, Fit, Kind, Live, Node, NodeId, Op, Phase, Picture, Place, Preedit, ROOT,
+    Range64, Rect, RichSpan, Role, Rows, Scroller, Shape, Timeline, next_id,
 };
 
 pub struct Ui {
@@ -51,6 +54,9 @@ pub struct Ui {
     context_origin: (f32, f32),
     grab: Option<events::Grab>,
     tip: float::Tip,
+    marked: Option<rich::Marked>,
+    carry: Option<drag::Carry>,
+    files_over: Option<NodeId>,
 }
 
 impl Default for Ui {
@@ -61,10 +67,14 @@ impl Default for Ui {
 
 impl Ui {
     pub fn new() -> Self {
+        Self::with_text(TextEngine::new())
+    }
+
+    fn with_text(text: TextEngine) -> Self {
         let mut ui = Ui {
             nodes: Vec::new(),
             taffy: TaffyTree::new(),
-            text: TextEngine::new(),
+            text,
             theme: Theme::default(),
             system_dark: false,
             size: (800.0, 600.0),
@@ -85,6 +95,9 @@ impl Ui {
             context_origin: (0.0, 0.0),
             grab: None,
             tip: Default::default(),
+            marked: None,
+            carry: None,
+            files_over: None,
         };
         ui.insert(ROOT, None, None, Kind::Box, defaults::root(), None, false);
         ui
@@ -161,10 +174,14 @@ impl Ui {
                 let at = text.len();
                 let old = node.text.replace(text);
                 node.text_layout = None;
+                if let Some(extra) = node.extra.as_mut() {
+                    extra.spans.clear();
+                }
                 if let Some(edit) = node.edit.as_mut() {
                     edit.history.replaced(old.as_deref().unwrap_or(""), node.text.as_deref().unwrap_or(""));
                     edit.preedit = None;
                 }
+                self.forget_mark(id);
                 self.rebuild_text(id);
                 self.collapse_at(id, at);
             }
@@ -299,6 +316,24 @@ impl Ui {
                 self.set_extra(id, |e| e.place = place);
                 self.layout_dirty = true;
             }
+            Command::SetSpans { id, text, spans } => {
+                self.set_extra(id, |e| e.spans = spans);
+                if let Some(node) = self.node_mut(id) {
+                    node.text = Some(text);
+                    self.forget_mark(id);
+                    self.rebuild_text(id);
+                }
+            }
+            Command::SetSelectable { id, on } => {
+                self.set_extra(id, |e| e.selectable = on);
+                self.forget_mark(id);
+            }
+            Command::SetDrawing { id, ops } => self.set_drawing(id, ops),
+            Command::AddWindow { .. } | Command::TitleWindow { .. } | Command::ShowWindow { .. } => {}
+            Command::TrackPointer { id } => self.set_extra(id, |e| e.track = true),
+            Command::SetSource { id, group } => self.set_extra(id, |e| e.source = group),
+            Command::SetTarget { id, group } => self.set_extra(id, |e| e.target = group),
+            Command::AcceptFiles { id } => self.set_extra(id, |e| e.files = true),
             Command::ListWidth { id } => {
                 if let Some(list) = self.list_mut(id) {
                     list.forget_width();
@@ -314,6 +349,10 @@ impl Ui {
                 }
             }
             Command::Remove { id } => self.remove(id),
+            Command::Theme(layrs_style::Value::Null) => {
+                self.theme = Theme::default();
+                self.restyle_all();
+            }
             Command::Theme(patch) => {
                 if self.theme.apply(&patch).is_ok() {
                     self.restyle_all();
@@ -491,6 +530,7 @@ impl Ui {
         if self.grab.as_ref().is_some_and(|g| g.id == id) {
             self.grab = None;
         }
+        self.forget_mark(id);
         self.forget_focus(id);
         self.modal_return.retain(|(layer, _)| *layer != id);
         if self.scroll_drag.as_ref().is_some_and(|d| d.id == id) {
@@ -523,7 +563,15 @@ impl Ui {
                 l
             });
         } else {
-            node.text_layout = Some(self.text.build(&shown_text(text), &node.style.text));
+            let spans = node.extra.as_ref().map_or(&[][..], |e| &e.spans);
+            node.text_layout = Some(if spans.is_empty() {
+                self.text.build(&shown_text(text), &node.style.text)
+            } else {
+                let mono = &self.theme.mono_font;
+                let family = |s: &RichSpan| if s.mono { Some(mono.clone()) } else { s.span.family.clone() };
+                let spans: Vec<_> = spans.iter().map(|s| layrs_text::Span { family: family(s), ..s.span.clone() }).collect();
+                self.text.build_rich(text, &node.style.text, &spans)
+            });
         }
         node.truncated = None;
         node.text_sizes = Default::default();
@@ -729,6 +777,16 @@ impl Ui {
         let node = self.node_mut(id).unwrap();
         node.rect = rect;
         node.content = content;
+        if node.kind == Kind::Canvas {
+            let extra = node.extra.get_or_insert_with(Default::default);
+            let size = Some([rect.w, rect.h]);
+            if extra.size != size {
+                extra.size = size;
+                self.awaiting_reply = true;
+                self.events.push(Event::Size(id, [rect.w, rect.h]));
+            }
+        }
+        let node = self.node_mut(id).unwrap();
         let truncate = node.style.text.truncate;
         let align = node.style.text.align;
         let input = node.edit.is_some();
