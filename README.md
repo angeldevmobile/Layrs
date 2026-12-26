@@ -84,6 +84,10 @@ ly.progress_ring(done, size=72, label=lambda v: f"{v:.0f} MB")
 
 ## What you can do
 
+- **Everyday widgets.** Checkboxes, dropdowns with search, date picker, sliders, sortable tables, popovers and tooltips.
+- **Charts and canvas.** Line, bar and pie charts, and a surface to draw whatever you need.
+- **Big apps.** Several windows, drag and drop, keyboard shortcuts and rich text.
+- **Live reload.** `python -m layrs app.py` shows your changes when you save, and keeps the state.
 - **Layouts that adapt.** Flexbox, grid, breakpoints and correct fractional scaling (125 %, 150 %).
 - **Reactive state.** Change a value and only what depends on it updates. No rebuilds, no virtual DOM.
 - **Huge lists.** `ly.list` only builds the visible rows, so a million rows scroll smoothly.

@@ -8,9 +8,9 @@ license.workspace = true
 accesskit = "0.25.2"
 accesskit_winit = "0.34"
 arboard = { version = "3.7.0", default-features = false }
-layrs-core = { version = "0.1.0", path = "../layrs-core" }
-layrs-render = { version = "0.1.0", path = "../layrs-render" }
-layrs-style = { version = "0.1.0", path = "../layrs-style" }
+layrs-core = { version = "0.2.0", path = "../layrs-core" }
+layrs-render = { version = "0.2.0", path = "../layrs-render" }
+layrs-style = { version = "0.2.0", path = "../layrs-style" }
 pollster = "1.0.3"
 png = "0.18"
 rfd = "0.18"

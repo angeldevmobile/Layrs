@@ -396,7 +396,7 @@ Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `
 
 ## Siguiente
 
-**0.2.0: todo lo pedido está hecho, sin publicar.** No publicar sin que lo pida Ángel. Al publicar: versión en `pyproject.toml`, `Cargo.toml` y `__init__.py`, y la cabecera de la guía.
+**0.2.0: etiqueta `v0.2.0` del 26-12-2026.** Contiene:
 
 - Widgets de uso diario: `controls.py`, `select.py`, `dates.py`, `tables.py`, `popover.py`, `shortcuts.py` (ejemplo `13_widgets.py`).
 - Lienzo (`canvas.py`, `layrs-render/src/drawing.rs`) y gráficos (`charts.py`, colores `chart-1` a `chart-8` del tema, comprobados para daltonismo).

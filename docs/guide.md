@@ -1,6 +1,6 @@
 # Layrs guide
 
-This guide covers the whole public API of Layrs 0.1.2. The first half explains how to build an app; the second half is a reference for [widgets](#widgets), [styles](#styles) and [desktop features](#desktop-integration).
+This guide covers the whole public API of Layrs 0.2.0. The first half explains how to build an app; the second half is a reference for [widgets](#widgets), [styles](#styles) and [desktop features](#desktop-integration).
 
 Every example assumes `import layrs as ly`.
 

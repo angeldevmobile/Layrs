@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.2.0 (not released yet)
+## 0.2.0 (26 December 2026)
+
+This release adds the everyday widgets, charts, a canvas, drag and drop, several windows and live reload. Code written for 0.1.2 keeps working.
 
 ### New
 
@@ -26,6 +28,13 @@ Screen readers know the kind, state and value of the new controls, and hear the 
 ### Tested
 
 - Wayland on KDE Plasma, at 100 % and 125 %. It needed no changes.
+
+### Known limits
+
+- Dropping files from the system has only been tried by hand on Windows.
+- Links inside `ly.rich_text` work with the mouse only, and a selection covers one text at a time.
+
+To upgrade: `pip install --upgrade layrs`
 
 ## 0.1.2 (26 December 2026)
 
