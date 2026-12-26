@@ -379,13 +379,18 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - Pruebas: `tests/native/wayland.sh` (Sway) y `tests/native/gnome.sh`, también en `native.yml`. Usan un teclado y un ratón virtuales (`wayland_input.py`, con `pywayland`) y las interfaces D-Bus de GNOME.
 - Pendiente: KDE, una notificación propia de GNOME, un IME real, una GPU real en Wayland y que la barra de título siga el tema de la app (sale clara con `mode="dark"` si el sistema está en claro). Con CPU se repinta la ventana entera en cada cambio, porque Wayland alterna dos buffers: falta medirlo.
 
+## 0.1.2 (publicada en PyPI el 26-12-2026)
+
+- Los cuatro arreglos de Wayland, el error de `disabled={...}` y el README corregido. Etiqueta `v0.1.2` (commit `320fa6e`).
+- Instalada desde PyPI en un entorno limpio de Windows: 98 tests de Python pasan y la ventana abre. En Sway al 125 %, `tests/native/wayland.sh` pasa entero.
+
 ## Dónde nos quedamos (26-12-2026)
 
-La 0.1.1 está publicada y `main` está al día con `textarea`. Incluye, sin una 0.2.0 aparte: `ly.textarea` (ejemplo `examples/11_textarea.py`), deshacer/rehacer y `ly.image`. Falta probar `ly.textarea` con un IME y un lector de pantalla reales.
+La 0.1.2 está publicada y `main` está al día con `textarea`. La 0.1.1 incluyó, sin una 0.2.0 aparte: `ly.textarea` (ejemplo `examples/11_textarea.py`), deshacer/rehacer y `ly.image`. Falta probar `ly.textarea` con un IME y un lector de pantalla reales.
 
 También incluye: `ly.text` parte las palabras de 20 caracteres o más que no caben. Y deshacer/rehacer (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z y clic derecho) en `ly.input` y `ly.textarea`. Y `ly.image` (PNG, JPEG, WebP, GIF y SVG, animaciones, perfiles de color y URLs; ejemplo `examples/12_image.py`).
 
-Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 19 en `layrs-platform` (18 en Linux, 12 en macOS), 5 en `layrs-text`, 9 unitarios y 3 de integración en `layrs-render` y 96 en Python. Todos pasan.
+Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 19 en `layrs-platform` (18 en Linux, 12 en macOS), 5 en `layrs-text`, 9 unitarios y 3 de integración en `layrs-render` y 98 en Python. Todos pasan.
 
 ## Siguiente
 
