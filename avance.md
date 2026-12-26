@@ -339,6 +339,13 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - Los tests de animación y del cursor ya no dependen de lo rápida que sea la máquina.
 - Versión subida a 0.1.1. **Para publicar: crear la etiqueta `v0.1.1`** (antes, subir una rama `release-0.1.1` para probar los paquetes).
 
+## Seguridad (25-12-2026)
+
+- Revisión antes de la 0.1.1: nada malicioso en el código ni en los paquetes de la 0.1.0 publicados (huellas, procedencia, Defender, sin conexiones a internet, sin secretos en el historial).
+- Acciones de GitHub fijadas a un commit exacto; Dependabot propone las actualizaciones cada semana.
+- `.github/workflows/audit.yml` pasa `cargo audit` cada lunes y al cambiar `Cargo.lock`. Avisos conocidos sin vulnerabilidad: `ttf-parser`, `zvariant`, `zvariant_derive` y `zbus_names`, sin mantenimiento.
+- El entorno `pypi` solo admite etiquetas `v*` y pide aprobación en GitHub antes de publicar. `main` no se puede borrar ni reescribir.
+
 ## Dónde nos quedamos (25-12-2026)
 
 Lo último: la 0.1.1, preparada y sin publicar. Antes, la 0.1.0 en PyPI.
