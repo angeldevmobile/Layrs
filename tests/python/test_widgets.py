@@ -4,7 +4,7 @@ import pytest
 
 import layrs as ly
 from layrs import _layrs
-from screen import Screen
+from screen import Screen, needs_fonts
 
 
 @pytest.fixture(autouse=True)
@@ -12,6 +12,7 @@ def english(monkeypatch):
     monkeypatch.setattr(_layrs, "spanish", lambda: False)
 
 
+@needs_fonts
 def test_checkbox_by_mouse_and_keyboard():
     on, seen = ly.state(None), []
     screen = Screen(lambda: ly.checkbox("Send", bind=on, on_change=seen.append))
@@ -21,6 +22,7 @@ def test_checkbox_by_mouse_and_keyboard():
     assert on() is False and seen == [True, False]
 
 
+@needs_fonts
 def test_checkbox_that_follows_a_state_only_reports():
     on, seen = ly.state(False), []
     screen = Screen(lambda: ly.checkbox("Send", value=on, on_change=seen.append))
@@ -43,6 +45,7 @@ def test_disabled_controls_do_not_change():
     assert (on(), size(), volume()) == (False, "a", 5)
 
 
+@needs_fonts
 def test_toggle():
     on = ly.state(False)
     screen = Screen(lambda: ly.toggle("Wifi", bind=on))
@@ -50,6 +53,23 @@ def test_toggle():
     assert on() is True
 
 
+def test_controls_answer_on_their_own_mark():
+    sent, wifi, size = ly.state(False), ly.state(False), ly.state("a")
+    built = []
+
+    def main():
+        built.append(ly.checkbox("Send", bind=sent))
+        built.append(ly.toggle("Wifi", bind=wifi))
+        built.append(ly.radio(["a", "b"], bind=size))
+
+    screen = Screen(main)
+    for node, down in zip(built, (0.5, 0.5, 0.75)):
+        x, y, w, h = screen.rect(node)
+        screen.click((x + 6, y + h * down))
+    assert (sent(), wifi(), size()) == (True, True, "b")
+
+
+@needs_fonts
 def test_radio_moves_with_the_arrows_and_takes_one_tab_stop():
     size, name = ly.state("m"), ly.state("")
 
@@ -70,6 +90,7 @@ def test_radio_moves_with_the_arrows_and_takes_one_tab_stop():
     assert size() == "s"
 
 
+@needs_fonts
 def test_radio_options_can_change():
     options, size = ly.state(["a", "b"]), ly.state("a")
     screen = Screen(lambda: ly.radio(options, bind=size))
@@ -361,6 +382,7 @@ def test_table_cells_can_hold_widgets_and_read_objects():
         ly.table_column(3.5)
 
 
+@needs_fonts
 def test_shortcuts_without_a_menu():
     seen, name = [], ly.state("")
 

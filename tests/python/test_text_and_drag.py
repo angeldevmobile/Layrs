@@ -1,7 +1,7 @@
 import pytest
 
 import layrs as ly
-from screen import Screen
+from screen import Screen, needs_fonts
 
 
 def test_rich_text_joins_its_parts_and_follows_states():
@@ -14,6 +14,7 @@ def test_rich_text_joins_its_parts_and_follows_states():
     screen.ui.image()
 
 
+@needs_fonts
 def test_rich_text_links():
     seen = []
     screen = Screen(lambda: ly.rich_text(ly.span("one", on_click=lambda: seen.append(1)), " and ",
@@ -31,6 +32,7 @@ def test_wrong_spans_are_reported(span):
         ly.rich_text(ly.span("a", **span))
 
 
+@needs_fonts
 def test_selecting_and_copying_text():
     screen = Screen(lambda: ly.text("Copy these words", selectable=True, align_self="start"))
     x, y, w, h = screen.rect("Copy these words")
@@ -47,6 +49,7 @@ def test_selecting_and_copying_text():
     assert screen.ui.marked() == "Copy these words"
 
 
+@needs_fonts
 def test_selecting_inside_a_button_like_box_does_not_click():
     seen = []
 

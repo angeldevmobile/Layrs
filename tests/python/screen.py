@@ -1,5 +1,8 @@
 from importlib import import_module
 
+import pytest
+
+import layrs as ly
 from layrs import _layrs
 
 app = import_module("layrs.app")
@@ -64,3 +67,10 @@ class Screen:
 
         width, height, pixels = self.ui.image(scale)
         Image.frombytes("RGB", (width, height), pixels).save(path)
+
+
+def _has_fonts():
+    return Screen(lambda: ly.text("some words", align_self="start")).rect("some words")[2] > 0
+
+
+needs_fonts = pytest.mark.skipif(not _has_fonts(), reason="there are no fonts here")
