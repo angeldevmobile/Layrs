@@ -29,7 +29,7 @@ def test_guide_examples_run(code, monkeypatch):
     monkeypatch.setattr(ly, "run", run)
     monkeypatch.setattr(app, "_on_start", [])
     monkeypatch.setattr(app, "_early", [])
-    exec(compile(code, "guide", "exec"), {"ly": ly, "__name__": "guide"})
+    exec(compile(code, "guide", "exec"), {"ly": ly, "__name__": "guide", "__file__": __file__})
     _layrs.flush()
     assert bool(built) == ("ly.run()" in code)
 

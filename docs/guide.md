@@ -17,6 +17,7 @@ Every example assumes `import layrs as ly`.
 - [Keyboard and focus](#keyboard-and-focus)
 - [Accessibility](#accessibility)
 - [Live reload](#live-reload)
+- [Sharing your app](#sharing-your-app)
 - [Common mistakes](#common-mistakes)
 
 ## A first app
@@ -1018,6 +1019,52 @@ Each time you save one of its `.py` files, the interface is built again in the s
 - With an error, the window shows it. Save again once it is fixed.
 - `@ly.on_start` functions run again, and async tasks are cancelled first. Threads and other things that you started yourself go on, so your code may start them twice. The environment variable `LAYRS_LIVE` is `1` in this mode.
 - The initial size of the window and `render` need a restart.
+
+## Sharing your app
+
+[PyInstaller](https://pyinstaller.org) turns an app into a program that opens without installing Python or Layrs. It finds the Layrs engine by itself, so there is nothing to configure:
+
+```bash
+pip install pyinstaller
+pyinstaller --windowed --name "My app" app.py
+```
+
+The result is the folder `dist/My app`. Share the whole folder, not only the `.exe` in it.
+
+| Option | What it does |
+|---|---|
+| `--windowed` | Opens without a console behind the window |
+| `--onefile` | Makes a single file instead of a folder. It unpacks itself each time it opens |
+| `--icon app.ico` | Icon of the `.exe` file. The title bar of the window still shows the default one |
+| `--add-data "assets;assets"` | Includes a folder with your images and other files. On macOS and Linux, write `:` instead of `;` |
+
+As a reference, the [dashboard example](../examples/14_dashboard.py) takes 37 MB as a folder and 17 MB as a single file on Windows.
+
+**Your files.** Look for them next to the code, not in the folder the app was opened from:
+
+```python
+from pathlib import Path
+
+ASSETS = Path(__file__).parent / "assets"
+
+@ly.app(title="My app")
+def main():
+    ly.image(ASSETS / "logo.png", w=96)
+```
+
+**Errors.** Without a console, nobody sees the errors of your code. Write them to a file, at the top of `app.py`:
+
+```python
+import sys
+from pathlib import Path
+
+if sys.stderr is None:
+    sys.stderr = open(Path.home() / "my-app.log", "a", encoding="utf-8", buffering=1)
+```
+
+- PyInstaller makes programs for the system it runs on. For Windows, macOS and Linux, run it on each one.
+- Windows may warn about an unknown publisher when someone downloads your app. Signing it with a certificate identifies you as the publisher.
+- These steps have been tried on Windows and Linux, not yet on macOS.
 
 ## Common mistakes
 
