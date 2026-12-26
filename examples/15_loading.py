@@ -3,6 +3,7 @@ import math
 
 import layrs as ly
 
+SPINNERS = {"ring": "primary", "dots": "chart-2", "bars": "chart-3", "orbit": "chart-4", "pulse": "chart-5", "wave": "chart-7"}
 done = ly.state(0)
 time = ly.state(0.0)
 CARD = ly.style(bg="surface", border="1 subtle", radius=12, p=16, gap=12, align="center", justify="center")
@@ -13,15 +14,18 @@ def signal(p):
     p.line(points, color="chart-7", width=3, smooth=True)
 
 
+def loader(kind, color):
+    with ly.column(style=CARD):
+        ly.spinner(kind, size=36, stroke=4, color=color)
+        ly.text(kind, size="xs", color="muted")
+
+
 @ly.app(title="Loading", size=(660, 400))
 def main():
     with ly.column(fill=True, p=20, gap=16, justify="center"):
         with ly.grid(6, gap=12):
-            for kind, color in (("ring", "primary"), ("dots", "chart-2"), ("bars", "chart-3"), ("orbit", "chart-4"),
-                                ("pulse", "chart-5"), ("wave", "chart-7")):
-                with ly.column(style=CARD):
-                    ly.spinner(kind, size=36, stroke=4, color=color)
-                    ly.text(kind, size="xs", color="muted")
+            for kind, color in SPINNERS.items():
+                loader(kind, color)
         with ly.grid(3, gap=12):
             with ly.row(style=CARD, gap=20):
                 ly.progress_ring(done, size=72, stroke=7)
