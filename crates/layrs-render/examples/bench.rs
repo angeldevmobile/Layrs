@@ -148,13 +148,15 @@ fn textarea(name: &str, text: String) {
     paint(&ui);
     let open_ms = t.elapsed().as_secs_f64() * 1000.0;
     ui.select(id, text.len() / 2..text.len() / 2);
-    let key_ms = time(31, || {
+    let mut key = || {
         ui.insert_text("a");
         ui.take_events();
         ui.layout();
         paint(&ui);
-    });
-    println!("| {name} de {kb} KB | abrir {open_ms:.0} ms | tecla (editar + layout + escena) {key_ms:.2} ms |");
+    };
+    let first_ms = time(1, &mut key);
+    let key_ms = time(101, &mut key);
+    println!("| {name} de {kb} KB | abrir {open_ms:.0} ms | primera tecla {first_ms:.1} ms | tecla (editar + layout + escena) {key_ms:.2} ms |");
 }
 
 fn main() {

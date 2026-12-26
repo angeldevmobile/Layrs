@@ -15,6 +15,7 @@ const MAX_SIDE: u32 = 4096;
 const MIN_SIDE: u16 = 16;
 const MAX_BYTES: u64 = 512 << 20;
 const MAX_ANIMATION: usize = 96 << 20;
+const FRAME_COST: usize = 512;
 const SVG_SIDE: (f32, f32) = (512.0, 2048.0);
 
 pub struct Level {
@@ -102,6 +103,24 @@ fn is_svg(bytes: &[u8]) -> bool {
     head.starts_with(b"<") && head.windows(4).any(|w| w == b"<svg")
 }
 
+fn root(svg: &[u8]) -> Option<Vec<u8>> {
+    let start = svg.windows(4).position(|w| w == b"<svg")?;
+    let mut quote = None;
+    let end = svg[start..].iter().position(|c| {
+        match (quote, c) {
+            (Some(q), c) if q == *c => quote = None,
+            (None, b'"' | b'\'') => quote = Some(*c),
+            (None, b'>') => return true,
+            _ => {}
+        }
+        false
+    })?;
+    let tag = &svg[start..start + end];
+    let tag = tag.strip_suffix(b"/").unwrap_or(tag);
+    let has = |name: &[u8]| tag.windows(name.len()).any(|w| w == name);
+    (has(b"viewBox") || has(b"width") && has(b"height")).then(|| [tag, b"/>"].concat())
+}
+
 fn oriented([w, h]: [u32; 2], o: Orientation) -> [f32; 2] {
     let turned = matches!(o, Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH);
     if turned { [h as f32, w as f32] } else { [w as f32, h as f32] }
@@ -109,7 +128,7 @@ fn oriented([w, h]: [u32; 2], o: Orientation) -> [f32; 2] {
 
 pub fn probe(head: &[u8]) -> Option<[f32; 2]> {
     if is_svg(head) {
-        let size = tree(head, None).ok()?.size();
+        let size = tree(&root(head)?, None).ok()?.size();
         return Some([size.width(), size.height()]);
     }
     let mut decoder = ImageReader::new(Cursor::new(head)).with_guessed_format().ok()?.into_decoder().ok()?;
@@ -209,7 +228,7 @@ fn frames<'a>(decoder: impl AnimationDecoder<'a>) -> Result<Option<Picture>, Str
         size = [rgba.width() as f32, rgba.height() as f32];
         let mut made = from_rgba(rgba, true);
         made.drain(..skip.min(made.len() - 1));
-        total += weight(&made);
+        total += weight(&made) + FRAME_COST;
         kept.push(made);
         ends.push(end);
         while total > MAX_ANIMATION && kept[0].len() > 1 {
@@ -217,7 +236,7 @@ fn frames<'a>(decoder: impl AnimationDecoder<'a>) -> Result<Option<Picture>, Str
             for levels in &mut kept {
                 levels.remove(0);
             }
-            total = kept.iter().map(weight).sum();
+            total = kept.iter().map(|l| weight(l) + FRAME_COST).sum();
         }
         if total > MAX_ANIMATION {
             break;
@@ -353,6 +372,29 @@ mod tests {
         let (left, right) = (first.pixmap.sample(100, 100), first.pixmap.sample(400, 100));
         assert_eq!((left.r, left.a, right.a), (255, 255, 0));
         assert!(decode(b"<svg xmlns='http://www.w3.org/2000/svg'><rect").is_err());
+    }
+
+    #[test]
+    fn measuring_an_svg_ignores_what_it_draws() {
+        let sized = |attrs: &str, body: &str| format!("<!-- a > b --><svg xmlns='http://www.w3.org/2000/svg' {attrs}>{body}</svg>");
+        for attrs in ["width='30' height='20'", "viewBox='0 0 7 9'", "width='2in' height='50%' viewBox='0 0 4 4'", "width='10' viewBox='0 0 4 2' id='a>b'"] {
+            let code = sized(attrs, "<rect width='90' height='90'/>");
+            assert_eq!(probe(code.as_bytes()), Some(decode(code.as_bytes()).unwrap().size), "{attrs}");
+        }
+        let mut body = "<g id='a0'><rect width='5' height='5'/></g>".to_string();
+        for i in 1..18 {
+            body += &format!("<g id='a{i}'><use href='#a{0}'/><use href='#a{0}'/></g>", i - 1);
+        }
+        let code = sized("width='30' height='20'", &body);
+        let start = std::time::Instant::now();
+        assert_eq!(probe(code.as_bytes()), Some([30.0, 20.0]));
+        assert!(start.elapsed().as_millis() < 500);
+    }
+
+    #[test]
+    fn endless_tiny_frames_stop() {
+        let p = decode(&gif(1, &[20; 300_000], Repeat::Infinite)).unwrap();
+        assert!(frames_of(&p).len() < 200_000);
     }
 
     #[test]

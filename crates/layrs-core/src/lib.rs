@@ -663,14 +663,14 @@ impl Ui {
         root_style.size = Size { width: Dimension::length(width), height: Dimension::length(height) };
         self.taffy.set_style(root, root_style).expect("taffy style");
 
-        let nodes = &mut self.nodes;
+        let (nodes, engine) = (&mut self.nodes, &mut self.text);
         let input_width = self.theme.input_width;
         let available = Size { width: AvailableSpace::Definite(width), height: AvailableSpace::Definite(height) };
         self.taffy
             .compute_layout_with_measure(root, available, |inputs, _, id, style| {
                 let node = id.and_then(|id| nodes.get_mut(*id as usize)).and_then(Option::as_deref_mut);
                 compute_leaf_layout(inputs, style, |_, _| 0.0, |known, avail| match node {
-                    Some(node) => measure_text(node, known, avail, input_width),
+                    Some(node) => measure_text(node, engine, known, avail, input_width),
                     None => Size::ZERO,
                 })
             })
@@ -698,13 +698,15 @@ impl Ui {
         let is_list = node.list.is_some();
         let multiline = node.multiline();
         if multiline {
+            let node = self.nodes[id as usize].as_deref_mut().unwrap();
             let edit = node.edit.as_mut().unwrap();
-            edit.field.fit(Some(content.w), align);
+            edit.field.fit(&mut self.text, Some(content.w), align);
             if let Some(placeholder) = edit.placeholder_layout.as_mut() {
                 layrs_text::break_lines(placeholder, Some(content.w), align);
             }
             edit.selection = edit.field.refresh(edit.selection);
         }
+        let node = self.node_mut(id).unwrap();
         if !input {
             node.break_text(if truncate { None } else { Some(content.w + 0.5) }, align);
         }
@@ -744,14 +746,14 @@ fn shown_text(text: &str) -> String {
     text.replace('\t', "    ")
 }
 
-fn measure_text(node: &mut Node, known: Size<Option<f32>>, avail: Size<AvailableSpace>, input_width: f32) -> Size<f32> {
+fn measure_text(node: &mut Node, engine: &mut TextEngine, known: Size<Option<f32>>, avail: Size<AvailableSpace>, input_width: f32) -> Size<f32> {
     if node.kind == Kind::Input {
         let natural = if avail.width == AvailableSpace::MinContent { 0.0 } else { input_width };
         if let Some((edit, rows)) = node.edit.as_mut().and_then(|e| e.rows.map(|r| (e, r))) {
             let row = node.style.text.size * node.style.text.line_height;
             let width = known.width.unwrap_or(natural);
             let height = known.height.unwrap_or_else(|| {
-                let text = if rows.max > rows.min { edit.field.height_at(width) } else { 0.0 };
+                let text = if rows.max > rows.min { edit.field.height_at(engine, width, row * rows.max as f32) } else { 0.0 };
                 text.clamp(row * rows.min as f32, row * rows.max as f32).ceil()
             });
             return Size { width, height };

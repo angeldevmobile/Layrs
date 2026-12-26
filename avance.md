@@ -352,7 +352,17 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - El texto se guarda por párrafos (`layrs-text/src/field.rs`): una tecla solo rehace los que cambian. Editar + layout + escena: de 23 a 0,13 ms con 100 KB y de 260 a 1,9 ms con 1 MB (`bench.rs`). En ventana real, de la tecla al `on_change`: ~1,5 ms con 100 KB y ~5 ms con 1 MB.
 - Un test compara cursor, selección, clics y medidas con un único layout de parley sobre 300 textos al azar.
 - Corregido de paso: Ctrl+Retroceso al final del texto, tras una palabra de una sola letra, borraba también la anterior.
-- Pendiente: un solo párrafo de 100 KB sin saltos de línea sigue costando 22 ms por tecla, y abrir 1 MB tarda ~0,65 s.
+- Un párrafo gigante sin saltos de línea también es rápido: se parte en trozos al editarlo. En ventana real, con texto variado: ~3 ms por tecla con 100 KB y ~6 ms con 1 MB (antes, más de 22 y 260 ms). La primera tecla paga el corte: ~20-40 ms y ~170 ms.
+- Pendiente: abrir 1 MB tarda ~0,6 s; un texto que repite siempre la misma frase puede tardar ~45 ms por tecla con 100 KB.
+
+## Revisión de seguridad de las imágenes (26-12-2026)
+
+- Con las listas de la skill `rust-review` de Trail of Bits (revisadas, sin instalarla) y la skill `property-based-testing`, instalada en `~/.claude/skills`.
+- Corregido: un SVG de 1 KB con `<use>` encadenados congelaba la interfaz ~2 s, porque para saber su tamaño se procesaba entero en el hilo de Python. Ahora se lee solo la etiqueta `<svg>`. Mayor pausa medida con ese archivo: 20 ms.
+- Corregido: leer el tamaño se hacía con el candado de las imágenes tomado; un fallo del decodificador habría dejado sin cargar todas las siguientes.
+- Corregido: una animación con millones de fotogramas diminutos se saltaba el límite de memoria.
+- `crates/layrs-render/examples/hostile.rs` ataca el cargador con archivos dañados (`cargo run --release -p layrs-render --example hostile -- fuzz 1`): más de 500 000 archivos, ningún cierre.
+- Pendiente: dibujar un SVG hostil puede ocupar varios segundos uno de los hilos de carga (la interfaz no se detiene, pero otras imágenes pueden esperar).
 
 ## Dónde nos quedamos (26-12-2026)
 
@@ -360,7 +370,7 @@ Todo sale junto en la 0.1.1, sin una 0.2.0 aparte: `ly.textarea` (ejemplo `examp
 
 También incluye: `ly.text` parte las palabras de 20 caracteres o más que no caben. Y deshacer/rehacer (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z y clic derecho) en `ly.input` y `ly.textarea`. Y `ly.image` (PNG, JPEG, WebP, GIF y SVG, animaciones, perfiles de color y URLs; ejemplo `examples/12_image.py`).
 
-Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 19 en `layrs-platform` (18 en Linux, 12 en macOS), 4 en `layrs-text`, 7 unitarios y 3 de integración en `layrs-render` y 56 en Python. Todos pasan.
+Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 19 en `layrs-platform` (18 en Linux, 12 en macOS), 5 en `layrs-text`, 9 unitarios y 3 de integración en `layrs-render` y 56 en Python. Todos pasan.
 
 ## Siguiente
 

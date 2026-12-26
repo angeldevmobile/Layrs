@@ -322,13 +322,13 @@ impl Ui {
                 style.min_size.width = min_width;
                 self.taffy.set_style(layout_node, style).expect("taffy style");
             }
-            let nodes = &mut self.nodes;
+            let (nodes, engine) = (&mut self.nodes, &mut self.text);
             let available = Size { width: available, height: AvailableSpace::MaxContent };
             self.taffy
                 .compute_layout_with_measure(layout_node, available, |inputs, _, nid, style| {
                     let n = nid.and_then(|nid| nodes.get_mut(*nid as usize)).and_then(Option::as_deref_mut);
                     compute_leaf_layout(inputs, style, |_, _| 0.0, |known, avail| match n {
-                        Some(n) => measure_text(n, known, avail, input_width),
+                        Some(n) => measure_text(n, engine, known, avail, input_width),
                         None => Size::ZERO,
                     })
                 })

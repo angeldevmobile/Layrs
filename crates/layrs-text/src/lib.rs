@@ -100,9 +100,70 @@ mod tests {
         (0..random(seed) % 14).map(|_| PIECES[random(seed) % PIECES.len()]).collect()
     }
 
+    fn same(engine: &mut TextEngine, field: &mut Field, props: &TextProps, text: &str, width: f32, align: TextAlign, seed: &mut u32) {
+        use parley::{Affinity, Cursor, Selection as Whole};
+        let mut whole = engine.build_field(text, props);
+        break_lines(&mut whole, Some(width), align);
+        let near = |a: f64, b: f64| (a - b).abs() < 0.3 * whole.len() as f64;
+        assert_eq!(field.line_count(), whole.len(), "{text:?}");
+        assert!(near(field.height() as f64, whole.height() as f64), "{text:?}");
+        assert!(near(field.height_at(engine, width, f32::MAX) as f64, whole.height() as f64), "{text:?}");
+        field.fit(engine, Some(width), align);
+        let ranges: Vec<_> = field.lines(None).map(|l| l.range).collect();
+        assert_eq!(ranges, whole.lines().map(|l| l.text_range()).collect::<Vec<_>>(), "{text:?}");
+        for (l, w) in field.lines(None).zip(whole.lines()) {
+            let (l, w) = (l.line.metrics(), w.metrics());
+            assert!((l.offset - w.offset).abs() < 0.05 && (l.advance - w.advance).abs() < 0.05, "{align:?} {l:?} {w:?}");
+        }
+        for at in text.char_indices().map(|(i, _)| i).chain([text.len()]) {
+            let c = Cursor::from_byte_index(&whole, at, Affinity::Downstream);
+            let s: Selection = field.caret(at).into();
+            assert_eq!(s.focus().index(), c.index(), "{text:?} {at}");
+            let (a, b) = (field.caret_box(s.focus(), 1.0), c.geometry(&whole, 1.0));
+            assert!((a.x0 - b.x0).abs() < 0.1 && near(a.y0, b.y0) && near(a.y1, b.y1), "{text:?} {at} {a:?} {b:?}");
+            let w = Whole::from(c);
+            let check = |name: &str, s: Selection, w: Whole| {
+                assert_eq!(s.text_range(), w.text_range(), "{name} {text:?} {at} {width}");
+            };
+            check("right", field.step(s, true, false, true), w.next_visual(&whole, true));
+            check("left", field.step(s, false, false, true), w.previous_visual(&whole, true));
+            check("word right", field.step(s, true, true, true), w.next_visual_word(&whole, true));
+            check("word left", field.step(s, false, true, true), w.previous_visual_word(&whole, true));
+            check("home", field.line_start(s, true), w.line_start(&whole, true));
+            check("end", field.line_end(s, true), w.line_end(&whole, true));
+            for n in [-3, -1, 1, 2, isize::MAX, isize::MIN] {
+                check(&format!("lines {n} {align:?} {:?} {:?}", field.caret_box(s.focus(), 0.0), c.geometry(&whole, 0.0)), field.move_lines(s, n, true), w.move_lines(&whole, n, true));
+            }
+            if at < text.len() {
+                assert_eq!(field.previous_word(s.focus()), c.previous_logical_word(&whole).index(), "{text:?} {at}");
+            }
+            assert_eq!(field.next_word(s.focus()), c.next_logical_word(&whole).index(), "{text:?} {at}");
+            let to = random(seed) % (text.len() + 1);
+            if text.is_char_boundary(to) && to > at {
+                let mut boxes = Vec::new();
+                field.boxes(at..to, None, |b, _| boxes.push(b));
+                let marked = Whole::new(c, Cursor::from_byte_index(&whole, to, Affinity::Upstream)).geometry(&whole);
+                let area = |b: &parley::BoundingBox| (b.x1 - b.x0) * (b.y1 - b.y0);
+                let (a, b) = (boxes.iter().map(area).sum::<f64>(), marked.iter().map(|(b, _)| area(b)).sum::<f64>());
+                assert!(near(a / width as f64, b / width as f64), "{text:?} {at}..{to}: {boxes:?} {marked:?}");
+            }
+        }
+        let middles: Vec<f32> =
+            whole.lines().map(|l| (l.metrics().block_min_coord + l.metrics().block_max_coord) / 2.0).collect();
+        for _ in 0..20 {
+            let (x, y) = ((random(seed) % 260) as f32 - 10.0, middles[random(seed) % middles.len()]);
+            let at = |name: &str, s: Selection, w: Whole| assert_eq!(s.text_range(), w.text_range(), "{name} {text:?} {x},{y} {width}");
+            at("point", field.caret_at(x, y).into(), Whole::from_point(&whole, x, y));
+            at("word", field.word_at(x, y), Whole::word_from_point(&whole, x, y));
+            at("paragraph", field.paragraph_at(y), Whole::hard_line_from_point(&whole, x, y));
+            let (x2, y2) = (width - x, middles[random(seed) % middles.len()]);
+            at("target", field.word_at(x2, y2), Whole::word_from_point(&whole, x2, y2));
+            at("drag", field.extend_to(field.word_at(x, y), x2, y2), Whole::word_from_point(&whole, x, y).extend_to_point(&whole, x2, y2));
+        }
+    }
+
     #[test]
     fn fields_behave_like_one_layout() {
-        use parley::{Affinity, Cursor, Selection as Whole};
         let theme = Theme::default();
         let style = Resolved::new(&Props::default(), Ctx { theme: &theme, dark: false, width: 800.0 });
         let mut engine = TextEngine::new();
@@ -112,62 +173,51 @@ mod tests {
             let align = [TextAlign::Start, TextAlign::Center, TextAlign::End][round % 3];
             let text = sample(&mut seed);
             let width = 60.0 + (random(&mut seed) % 200) as f32;
-            let mut whole = engine.build_field(&text, &style.text);
-            break_lines(&mut whole, Some(width), align);
             field.update(&mut engine, text.clone(), &style.text, Some(width), align);
-            let near = |a: f64, b: f64| (a - b).abs() < 0.3 * whole.len() as f64;
-            assert_eq!(field.line_count(), whole.len(), "{text:?}");
-            assert!(near(field.height() as f64, whole.height() as f64), "{text:?}");
-            assert!(near(field.height_at(width) as f64, whole.height() as f64), "{text:?}");
-            field.fit(Some(width), align);
-            let ranges: Vec<_> = field.lines(None).map(|l| l.range).collect();
-            assert_eq!(ranges, whole.lines().map(|l| l.text_range()).collect::<Vec<_>>(), "{text:?}");
-            for at in text.char_indices().map(|(i, _)| i).chain([text.len()]) {
-                let c = Cursor::from_byte_index(&whole, at, Affinity::Downstream);
-                let s: Selection = field.caret(at).into();
-                assert_eq!(s.focus().index(), c.index(), "{text:?} {at}");
-                let (a, b) = (field.caret_box(s.focus(), 1.0), c.geometry(&whole, 1.0));
-                assert!((a.x0 - b.x0).abs() < 0.1 && near(a.y0, b.y0) && near(a.y1, b.y1), "{text:?} {at} {a:?} {b:?}");
-                let w = Whole::from(c);
-                let check = |name: &str, s: Selection, w: Whole| {
-                    assert_eq!(s.text_range(), w.text_range(), "{name} {text:?} {at} {width}");
-                };
-                check("right", field.step(s, true, false, true), w.next_visual(&whole, true));
-                check("left", field.step(s, false, false, true), w.previous_visual(&whole, true));
-                check("word right", field.step(s, true, true, true), w.next_visual_word(&whole, true));
-                check("word left", field.step(s, false, true, true), w.previous_visual_word(&whole, true));
-                check("home", field.line_start(s, true), w.line_start(&whole, true));
-                check("end", field.line_end(s, true), w.line_end(&whole, true));
-                for n in [-3, -1, 1, 2, isize::MAX, isize::MIN] {
-                    check("lines", field.move_lines(s, n, true), w.move_lines(&whole, n, true));
-                }
-                if at < text.len() {
-                    assert_eq!(field.previous_word(s.focus()), c.previous_logical_word(&whole).index(), "{text:?} {at}");
-                }
-                assert_eq!(field.next_word(s.focus()), c.next_logical_word(&whole).index(), "{text:?} {at}");
-                let to = random(&mut seed) % (text.len() + 1);
-                if text.is_char_boundary(to) && to > at {
-                    let mut boxes = Vec::new();
-                    field.boxes(at..to, None, |b, _| boxes.push(b));
-                    let marked = Whole::new(c, Cursor::from_byte_index(&whole, to, Affinity::Upstream)).geometry(&whole);
-                    let area = |b: &parley::BoundingBox| (b.x1 - b.x0) * (b.y1 - b.y0);
-                    let (a, b) = (boxes.iter().map(area).sum::<f64>(), marked.iter().map(|(b, _)| area(b)).sum::<f64>());
-                    assert!(near(a / width as f64, b / width as f64), "{text:?} {at}..{to}: {boxes:?} {marked:?}");
-                }
-            }
-            let middles: Vec<f32> =
-                whole.lines().map(|l| (l.metrics().block_min_coord + l.metrics().block_max_coord) / 2.0).collect();
-            for _ in 0..20 {
-                let (x, y) = ((random(&mut seed) % 260) as f32 - 10.0, middles[random(&mut seed) % middles.len()]);
-                let at = |name: &str, s: Selection, w: Whole| assert_eq!(s.text_range(), w.text_range(), "{name} {text:?} {x},{y} {width}");
-                at("point", field.caret_at(x, y).into(), Whole::from_point(&whole, x, y));
-                at("word", field.word_at(x, y), Whole::word_from_point(&whole, x, y));
-                at("paragraph", field.paragraph_at(y), Whole::hard_line_from_point(&whole, x, y));
-                let (x2, y2) = (width - x, middles[random(&mut seed) % middles.len()]);
-                at("target", field.word_at(x2, y2), Whole::word_from_point(&whole, x2, y2));
-                at("drag", field.extend_to(field.word_at(x, y), x2, y2), Whole::word_from_point(&whole, x, y).extend_to_point(&whole, x2, y2));
-            }
+            same(&mut engine, &mut field, &style.text, &text, width, align, &mut seed);
         }
+    }
+
+    #[test]
+    fn long_paragraphs_edited_in_pieces_stay_the_same() {
+        let words = ["a ", "palabra ", "una frase larga ", "😀 ", "ñandú, ", "foo-bar ", "   ", "9 ", "larguísimasinespaciosquenocabeenlalínea "];
+        let rounds = move |first: usize| {
+            let theme = Theme::default();
+            let style = Resolved::new(&Props::default(), Ctx { theme: &theme, dark: false, width: 800.0 });
+            let (mut engine, mut field, mut pieces) = (TextEngine::new(), Field::default(), 0);
+            let mut seed = 11 + first as u32;
+            for round in first..first + 3 {
+                let align = [TextAlign::Start, TextAlign::Start, TextAlign::Center][round % 3];
+                let mut width = 90.0 + (random(&mut seed) % 200) as f32;
+                let mut text: String = (0..70).map(|_| words[random(&mut seed) % words.len()]).collect();
+                field.update(&mut engine, text.clone(), &style.text, Some(width), align);
+                for step in 0..16 {
+                    let near = |at: usize, text: &str| (at..=text.len()).find(|i| text.is_char_boundary(*i)).unwrap();
+                    let from = near(random(&mut seed) % (text.len() + 1), &text);
+                    let to = near((from + [0, 0, 0, 1, 30][random(&mut seed) % 5]).min(text.len()), &text);
+                    let insert = ["x", " ", "\n", "", "palabra nueva ", "\n\nz", "שלום", "a"][random(&mut seed) % if step > 12 { 8 } else { 6 }];
+                    text.replace_range(from..to, insert);
+                    if step == 9 {
+                        width += 25.0;
+                    }
+                    field.update(&mut engine, text.clone(), &style.text, Some(width), align);
+                    pieces += field.pieces();
+                    if !text.contains('ש') {
+                        same(&mut engine, &mut field, &style.text, &text, width, align, &mut seed);
+                    } else {
+                        assert_eq!(field.pieces(), 0, "right-to-left text stays whole");
+                        text = text.replace("שלום", "");
+                        field.update(&mut engine, text.clone(), &style.text, Some(width), align);
+                    }
+                }
+            }
+            pieces
+        };
+        let pieces: usize = std::thread::scope(|s| {
+            let running: Vec<_> = [0, 3, 6, 9].map(|first| s.spawn(move || rounds(first))).into();
+            running.into_iter().map(|t| t.join().unwrap()).sum()
+        });
+        assert!(pieces > 200, "{pieces}");
     }
 
     #[test]

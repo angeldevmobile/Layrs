@@ -68,6 +68,10 @@ fn size(source: &Source) -> Option<[f32; 2]> {
 }
 
 impl State {
+    fn has(&self, key: &Key) -> bool {
+        self.cache.iter().any(|(k, _)| k == key)
+    }
+
     fn cached(&mut self, key: &Key) -> Option<Picture> {
         let at = self.cache.iter().position(|(k, _)| k == key)?;
         let entry = self.cache.remove(at);
@@ -88,6 +92,8 @@ impl State {
 
 pub fn request(id: NodeId, source: Option<Source>) -> Option<Command> {
     let known = source.as_ref().and_then(key);
+    let measured = source.as_ref().filter(|_| !known.as_ref().is_some_and(|k| STATE.lock().unwrap().has(k)));
+    let size = measured.and_then(|s| catch_unwind(|| size(s)).ok().flatten());
     let mut state = STATE.lock().unwrap();
     state.waiting.retain(|j| j.id != id);
     let Some(source) = source else {
@@ -98,7 +104,6 @@ pub fn request(id: NodeId, source: Option<Source>) -> Option<Command> {
         state.latest.remove(&id);
         return Some(Command::SetImage { id, picture: Some(picture) });
     }
-    let size = size(&source);
     state.tickets += 1;
     let ticket = state.tickets;
     state.latest.insert(id, ticket);
