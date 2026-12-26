@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Wayland:** copy and paste work without XWayland.
+- **Wayland:** `ly.hide_window()` and `close_to_tray=True` hide the window. They did nothing before.
+- **Wayland:** windows open at the size you ask for with fractional scaling (125 %, 150 %) and on GNOME, where the title bar used to take space from the content.
+
 ## 0.1.1 (26 December 2026)
 
 This release adds multi-line text fields, images, undo and redo, and types for the whole API.

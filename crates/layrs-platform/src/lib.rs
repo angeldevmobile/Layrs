@@ -130,6 +130,7 @@ struct Gfx {
     access: accesskit_winit::Adapter,
     backend: Backend,
     shown: bool,
+    fitted: bool,
 }
 
 enum Backend {
@@ -182,23 +183,48 @@ fn resize_buffer(surface: &mut softbuffer::Surface<Arc<Window>, Arc<Window>>, wi
 }
 
 #[derive(Default)]
-struct SystemClipboard(Option<arboard::Clipboard>);
+struct SystemClipboard {
+    system: Option<arboard::Clipboard>,
+    #[cfg(not(any(windows, target_os = "macos")))]
+    wayland: Option<smithay_clipboard::Clipboard>,
+}
 
 impl SystemClipboard {
     fn handle(&mut self) -> Option<&mut arboard::Clipboard> {
-        if self.0.is_none() {
-            self.0 = arboard::Clipboard::new().ok();
+        if self.system.is_none() {
+            self.system = arboard::Clipboard::new().ok();
         }
-        self.0.as_mut()
+        self.system.as_mut()
     }
+
+    #[cfg(not(any(windows, target_os = "macos")))]
+    fn attach(&mut self, window: &Window) {
+        use winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+        if self.wayland.is_none()
+            && let Ok(RawDisplayHandle::Wayland(display)) = window.display_handle().map(|h| h.as_raw())
+        {
+            self.wayland = Some(unsafe { smithay_clipboard::Clipboard::new(display.display.as_ptr()) });
+        }
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
+    fn attach(&mut self, _: &Window) {}
 }
 
 impl Clipboard for SystemClipboard {
     fn get(&mut self) -> Option<String> {
+        #[cfg(not(any(windows, target_os = "macos")))]
+        if let Some(clipboard) = &self.wayland {
+            return clipboard.load().ok();
+        }
         self.handle()?.get_text().ok()
     }
 
     fn set(&mut self, text: &str) {
+        #[cfg(not(any(windows, target_os = "macos")))]
+        if let Some(clipboard) = &self.wayland {
+            return clipboard.store(text);
+        }
         if let Some(clipboard) = self.handle() {
             let _ = clipboard.set_text(text);
         }
@@ -222,6 +248,11 @@ fn system_timings() -> (Option<f32>, Option<f32>) {
 #[cfg(not(windows))]
 fn system_timings() -> (Option<f32>, Option<f32>) {
     (None, None)
+}
+
+fn on_wayland(display: &impl winit::raw_window_handle::HasDisplayHandle) -> bool {
+    use winit::raw_window_handle::RawDisplayHandle;
+    matches!(display.display_handle().map(|h| h.as_raw()), Ok(RawDisplayHandle::Wayland(_)))
 }
 
 fn fit_to_screen(wanted: (f64, f64), screen: (f64, f64)) -> (f64, f64) {
@@ -277,6 +308,7 @@ struct App<'a> {
     inbox: &'a Inbox,
     out: Sender<Outgoing>,
     gfx: Option<Gfx>,
+    closed: bool,
     error: Option<String>,
     defer_until: Option<Instant>,
     proxy: EventLoopProxy<Wake>,
@@ -301,6 +333,7 @@ pub fn run(config: WindowConfig, inbox: &Inbox, out: Sender<Outgoing>) -> Result
         inbox,
         out,
         gfx: None,
+        closed: false,
         error: None,
         defer_until: None,
         proxy,
@@ -336,7 +369,9 @@ impl App<'_> {
     fn init(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
         let (width, height) = match event_loop.primary_monitor().or_else(|| event_loop.available_monitors().next()) {
             Some(monitor) => {
-                let screen = monitor.size().to_logical::<f64>(monitor.scale_factor());
+                // Wayland rounds the monitor scale up; the real one arrives in ScaleFactorChanged.
+                let scale = if on_wayland(event_loop) { 1.0 } else { monitor.scale_factor() };
+                let screen = monitor.size().to_logical::<f64>(scale);
                 fit_to_screen((self.config.width, self.config.height), (screen.width, screen.height))
             }
             None => (self.config.width, self.config.height),
@@ -371,10 +406,18 @@ impl App<'_> {
         self.ui.resize(logical.width, logical.height);
         window.request_redraw();
         let access = accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &window, self.proxy.clone());
+        self.clipboard.attach(&window);
         dialogs::set_parent(Some(window.clone()));
         self.native.attach(&window, self.proxy.clone());
-        self.gfx = Some(Gfx { window, access, backend, shown: false });
+        self.gfx = Some(Gfx { window, access, backend, shown: false, fitted: false });
         Ok(())
+    }
+
+    fn first_paint(&mut self, event_loop: &ActiveEventLoop) {
+        // On Wayland winit must draw the title bar first, or GNOME takes its height from the content.
+        if !on_wayland(event_loop) {
+            self.redraw();
+        }
     }
 
     fn redraw(&mut self) {
@@ -539,14 +582,14 @@ impl App<'_> {
     }
 
     fn run_shell(&mut self, event_loop: &ActiveEventLoop) {
-        if self.gfx.is_none() {
+        if self.gfx.is_none() && !self.closed {
             return;
         }
         let commands = std::mem::take(&mut *self.inbox.shell.lock().unwrap());
         for command in commands {
             match command {
                 Shell::Quit => event_loop.exit(),
-                Shell::Show => self.show(),
+                Shell::Show => self.show(event_loop),
                 Shell::Hide => self.hide(),
                 Shell::Notify { id, title, body } => {
                     let app = self.config.title.clone();
@@ -561,7 +604,17 @@ impl App<'_> {
         }
     }
 
-    fn show(&mut self) {
+    fn show(&mut self, event_loop: &ActiveEventLoop) {
+        if std::mem::take(&mut self.closed) {
+            match self.init(event_loop) {
+                Ok(()) => self.first_paint(event_loop),
+                Err(e) => {
+                    self.error = Some(e);
+                    event_loop.exit();
+                }
+            }
+            return;
+        }
         let Some(gfx) = self.gfx.as_mut() else { return };
         if let Backend::Cpu(c) = &mut gfx.backend {
             let (width, height) = c.renderer.size();
@@ -575,10 +628,22 @@ impl App<'_> {
     }
 
     fn hide(&mut self) {
-        if let Some(gfx) = self.gfx.as_mut() {
+        let Some(gfx) = self.gfx.as_mut() else { return };
+        if !on_wayland(&gfx.window) {
             gfx.shown = true;
             gfx.window.set_visible(false);
+            return;
         }
+        let size = gfx.window.inner_size().to_logical::<f64>(gfx.window.scale_factor());
+        (self.config.width, self.config.height) = (size.width, size.height);
+        dialogs::set_parent(None);
+        self.gfx = None;
+        self.closed = true;
+        self.ime = Default::default();
+        self.modifiers = ModifiersState::empty();
+        self.cursor = None;
+        self.ui.set_preedit("", None);
+        self.ui.pointer_left();
     }
 
     fn after_input(&mut self) {
@@ -600,15 +665,19 @@ impl App<'_> {
 }
 
 impl ApplicationHandler<Wake> for App<'_> {
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        self.clipboard = Default::default();
+    }
+
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.gfx.is_some() {
+        if self.gfx.is_some() || self.closed {
             return;
         }
         self.sync();
         match self.init(event_loop) {
             Ok(()) => {
                 self.run_shell(event_loop);
-                self.redraw();
+                self.first_paint(event_loop);
             }
             Err(e) => {
                 self.error = Some(e);
@@ -701,6 +770,20 @@ impl ApplicationHandler<Wake> for App<'_> {
                 let logical = size.to_logical::<f32>(scale);
                 self.ui.resize(logical.width, logical.height);
                 gfx.window.request_redraw();
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                let gfx = self.gfx.as_mut().unwrap();
+                if on_wayland(&gfx.window)
+                    && !std::mem::replace(&mut gfx.fitted, true)
+                    && let Some(monitor) = gfx.window.current_monitor().or_else(|| event_loop.available_monitors().next())
+                {
+                    let screen = monitor.size().to_logical::<f64>(scale_factor);
+                    let wanted = (self.config.width, self.config.height);
+                    let (width, height) = fit_to_screen(wanted, (screen.width, screen.height));
+                    if (width, height) != wanted {
+                        let _ = gfx.window.request_inner_size(LogicalSize::new(width, height));
+                    }
+                }
             }
             WindowEvent::ThemeChanged(theme) => {
                 self.ui.set_system_dark(theme == WinitTheme::Dark);

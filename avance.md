@@ -315,7 +315,7 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - **Linux**, probado en XFCE con X11 (Docker y Ubuntu en GitHub): todo lo anterior, y cerrar sin bandeja sale de la app. La barra y los menús los dibuja Layrs.
 - **macOS**, probado en un Mac de GitHub: barra, atajos con Cmd, menú de edición, contextual, bandeja, cerrar y salir. El sistema acepta la notificación y su clic (simulado) llega a la app.
 - Arreglado de paso: un clic sin mover el ratón después de cerrar un menú no hacía nada, y en Linux la ventana no se redibujaba al volver a la pantalla.
-- **Pendiente:** ver a ojo una notificación en un Mac (los de GitHub no muestran ninguna, ni las del sistema); probar Linux con Wayland y GNOME; en macOS la barra de título no sigue el tema de la app.
+- **Pendiente:** ver a ojo una notificación en un Mac (los de GitHub no muestran ninguna, ni las del sistema); en macOS la barra de título no sigue el tema de la app.
 - Las pruebas con ventana real están en `tests/native/` y corren en GitHub (`.github/workflows/native.yml`) al subir una rama `native-*` o a mano.
 
 ### Publicación en PyPI
@@ -370,6 +370,15 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - `tests/python/test_guide.py` ejecuta cada ejemplo de la guía y comprueba que aparezcan todos los nombres públicos, estilos y opciones del tema: al añadir uno hay que documentarlo.
 - Corregido en los README: `disabled={...}` en `ly.button` dejaba el botón desactivado siempre. El aspecto se cambia con `style=ly.style(disabled={...})`. La página de PyPI lo muestra mal hasta la próxima versión.
 
+## Linux con Wayland (26-12-2026)
+
+- Probado con ventana real en Docker (Ubuntu 24.04): GNOME 46 y Sway 1.9 sin X11, este al 100, 125 y 200 %. Escribir (también `ñ` y AltGr), menús, atajos, copiar y pegar, bandeja (GNOME), mover y ocultar.
+- Corregido: el portapapeles solo sabía de X11; ahora usa `smithay-clipboard` con la conexión de la ventana.
+- Corregido: `ly.hide_window()` y `close_to_tray=True` no hacían nada, porque Wayland no permite ocultar una ventana. Ahora se destruye y se crea otra al mostrarla, con el mismo tamaño; la posición la decide el escritorio.
+- Corregido: con escala fraccionaria la ventana salía recortada (`winit` redondea la escala del monitor), y en GNOME la barra de título le quitaba 35 px al contenido (había que dejar que `winit` la dibujara antes del primer pintado).
+- Pruebas: `tests/native/wayland.sh` (Sway) y `tests/native/gnome.sh`, también en `native.yml`. Usan un teclado y un ratón virtuales (`wayland_input.py`, con `pywayland`) y las interfaces D-Bus de GNOME.
+- Pendiente: KDE, una notificación propia de GNOME, un IME real, una GPU real en Wayland y que la barra de título siga el tema de la app (sale clara con `mode="dark"` si el sistema está en claro). Con CPU se repinta la ventana entera en cada cambio, porque Wayland alterna dos buffers: falta medirlo.
+
 ## Dónde nos quedamos (26-12-2026)
 
 La 0.1.1 está publicada y `main` está al día con `textarea`. Incluye, sin una 0.2.0 aparte: `ly.textarea` (ejemplo `examples/11_textarea.py`), deshacer/rehacer y `ly.image`. Falta probar `ly.textarea` con un IME y un lector de pantalla reales.
@@ -380,7 +389,7 @@ Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `
 
 ## Siguiente
 
-**Después:** probar Linux con Wayland.
+**Después:** publicar la 0.1.2 con los arreglos de Wayland.
 
 **Más adelante:** probar el IME con un teclado real (añadir coreano o japonés en Windows). Después, seguir el camino «nativa»: GPU compartida entre ventanas, y opcionalmente `ly.alert`/`ly.confirm` nativos. Pendientes pequeños: el hash que se sale en la app git con la ventana estrecha, una prueba de sesión larga para detectar fugas de memoria y el anclaje de la lista al vaciar el filtro. Falta probar el diálogo eligiendo una carpeta de verdad (solo se probó cancelando).
 
