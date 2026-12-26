@@ -137,7 +137,32 @@ fn list(count: usize) {
               salto a otra zona {jump_ms:.1} ms | filas construidas {} |", list.rows.len());
 }
 
+fn textarea(name: &str, text: String) {
+    let kb = text.len() / 1024;
+    let mut ui = Ui::new();
+    ui.resize(1280.0, 800.0);
+    let t = Instant::now();
+    let id = create(&mut ui, ROOT, Kind::Input, decl(&[("w", 800.0.into())]), Some(text.clone()), false);
+    ui.apply(Command::SetRows { id, min: 5, max: 20 });
+    ui.layout();
+    paint(&ui);
+    let open_ms = t.elapsed().as_secs_f64() * 1000.0;
+    ui.select(id, text.len() / 2..text.len() / 2);
+    let key_ms = time(31, || {
+        ui.insert_text("a");
+        ui.take_events();
+        ui.layout();
+        paint(&ui);
+    });
+    println!("| {name} de {kb} KB | abrir {open_ms:.0} ms | tecla (editar + layout + escena) {key_ms:.2} ms |");
+}
+
 fn main() {
+    let paragraph = "Un párrafo de prueba con palabras de distinto largo que ocupa más de una línea del campo de texto.\n";
+    for kb in [10, 100, 1024] {
+        textarea("campo con párrafos", paragraph.repeat(kb * 1024 / paragraph.len()));
+    }
+    textarea("un solo párrafo", paragraph.replace('\n', " ").repeat(100 * 1024 / paragraph.len()));
     for rows in [250, 2500] {
         tree(rows);
     }

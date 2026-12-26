@@ -1,8 +1,7 @@
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-use layrs_text::parley::{Affinity, Cursor, Selection};
-use layrs_text::TextLayout;
+use layrs_text::{Caret, Field, Selection};
 
 use layrs_style::Direction;
 
@@ -107,10 +106,11 @@ pub(crate) fn row_height(node: &Node) -> f32 {
 }
 
 pub(crate) fn text_height(node: &Node) -> f32 {
-    match &node.text_layout {
-        Some(layout) if layout.height() > 0.0 => layout.height(),
-        _ => row_height(node),
-    }
+    let height = match &node.edit {
+        Some(edit) => edit.field.height(),
+        None => node.text_layout.as_ref().map_or(0.0, |l| l.height()),
+    };
+    if height > 0.0 { height } else { row_height(node) }
 }
 
 pub fn line_height(node: &Node) -> f32 {
@@ -124,29 +124,6 @@ pub fn text_offset(node: &Node) -> (f32, f32) {
     let scroll = node.edit.as_ref().map_or(0.0, |e| e.scroll);
     let dy = ((node.content.h - line_height(node)) / 2.0).max(0.0);
     (node.content.x - scroll, node.content.y + dy)
-}
-
-fn backspace_range(layout: &TextLayout, display: &str, caret: Cursor, word: bool) -> Option<Range<usize>> {
-    let end = caret.index();
-    if word {
-        return Some(caret.previous_logical_word(layout).index()..end);
-    }
-    let cluster = caret.logical_clusters(layout)[0]?;
-    let start = if cluster.is_emoji() {
-        cluster.text_range().start
-    } else {
-        display.get(..end)?.char_indices().next_back()?.0
-    };
-    Some(start..end)
-}
-
-fn delete_range(layout: &TextLayout, caret: Cursor, word: bool) -> Option<Range<usize>> {
-    let start = caret.index();
-    if word {
-        return Some(start..caret.next_logical_word(layout).index());
-    }
-    let cluster = caret.logical_clusters(layout)[1]?;
-    Some(start..cluster.text_range().end)
 }
 
 impl Ui {
@@ -207,11 +184,8 @@ impl Ui {
             if let Some(node) = self.node_mut(new) {
                 node.state.focused = true;
                 node.state.focus_visible = keyboard || node.kind == Kind::Input;
-                if let (Some(edit), Some(layout)) = (node.edit.as_mut().filter(|e| !e.multiline()), node.text_layout.as_ref()) {
-                    edit.selection = Selection::new(
-                        Cursor::from_byte_index(layout, 0, Affinity::Downstream),
-                        Cursor::from_byte_index(layout, usize::MAX, Affinity::Upstream),
-                    );
+                if let Some(edit) = node.edit.as_mut().filter(|e| !e.multiline()) {
+                    edit.selection = edit.field.all();
                 }
             }
             self.focus.node = Some(new);
@@ -281,17 +255,17 @@ impl Ui {
     pub(crate) fn reveal_caret(&mut self, id: NodeId) {
         let Some(node) = self.node_mut(id) else { return };
         let (width, height) = (node.content.w, node.content.h);
-        let (Some(edit), Some(layout)) = (node.edit.as_mut(), node.text_layout.as_ref()) else { return };
+        let Some(edit) = node.edit.as_mut() else { return };
         if edit.multiline() {
             let Some(sc) = node.scroller.as_mut() else { return };
-            let b = edit.selection.focus().geometry(layout, 0.0);
+            let b = edit.field.caret_box(edit.selection.focus(), 0.0);
             let (top, bottom, at) = (b.y0 as f32, b.y1 as f32, sc.offset[1]);
             let to = if top < at { top } else if bottom > at + height { bottom - height } else { at };
             sc.offset[1] = to.clamp(0.0, sc.max(1));
             return;
         }
-        let caret = edit.selection.focus().geometry(layout, 0.0).x0 as f32;
-        let max = (layout.width() + 2.0 - width).max(0.0);
+        let caret = edit.field.caret_box(edit.selection.focus(), 0.0).x0 as f32;
+        let max = (edit.field.width() + 2.0 - width).max(0.0);
         if caret - edit.scroll > width - 2.0 {
             edit.scroll = caret - width + 2.0;
         }
@@ -308,10 +282,10 @@ impl Ui {
         (x - ox, (y - oy).clamp(0.0, (h - 1.0).max(0.0)))
     }
 
-    pub(crate) fn select_with(&mut self, id: NodeId, f: impl FnOnce(&Selection, &TextLayout) -> Selection) {
+    pub(crate) fn select_with(&mut self, id: NodeId, f: impl FnOnce(Selection, &Field) -> Selection) {
         let Some(node) = self.node_mut(id) else { return };
-        if let (Some(edit), Some(layout)) = (node.edit.as_mut(), node.text_layout.as_ref()) {
-            edit.selection = f(&edit.selection, layout);
+        if let Some(edit) = node.edit.as_mut() {
+            edit.selection = f(edit.selection, &edit.field);
         }
         self.touch(id);
     }
@@ -341,15 +315,12 @@ impl Ui {
         self.focus(Some(id));
         let (x, y) = self.local_point(id, px, py);
         let multiline = self.node(id).is_some_and(Node::multiline);
-        self.select_with(id, |sel, layout| match count {
-            1 if shift => sel.shift_click_extension(layout, x, y),
-            1 => Selection::from_point(layout, x, y),
-            2 => Selection::word_from_point(layout, x, y),
-            _ if multiline => Selection::hard_line_from_point(layout, x, y),
-            _ => Selection::new(
-                Cursor::from_byte_index(layout, 0, Affinity::Downstream),
-                Cursor::from_byte_index(layout, usize::MAX, Affinity::Upstream),
-            ),
+        self.select_with(id, |sel, field| match count {
+            1 if shift => field.shift_click(sel, x, y),
+            1 => field.caret_at(x, y).into(),
+            2 => field.word_at(x, y),
+            _ if multiline => field.paragraph_at(y),
+            _ => field.all(),
         });
         self.focus.dragging = count == 1;
     }
@@ -357,7 +328,7 @@ impl Ui {
     pub(crate) fn input_pointer_moved(&mut self, x: f32, y: f32) {
         let Some(id) = self.focus.node.filter(|_| self.focus.dragging) else { return };
         let (x, y) = self.local_point(id, x, y);
-        self.select_with(id, |sel, layout| sel.extend_to_point(layout, x, y));
+        self.select_with(id, |sel, field| field.extend_to(sel, x, y));
     }
 
     pub(crate) fn context_caret(&mut self, id: NodeId, x: f32, y: f32) {
@@ -370,9 +341,9 @@ impl Ui {
         }
         self.focus(Some(id));
         let (x, y) = self.local_point(id, x, y);
-        self.select_with(id, |sel, layout| {
-            let at = Selection::from_point(layout, x, y);
-            if kept && sel.text_range().contains(&at.focus().index()) { *sel } else { at }
+        self.select_with(id, |sel, field| {
+            let at = field.caret_at(x, y);
+            if kept && sel.text_range().contains(&at.index()) { sel } else { at.into() }
         });
     }
 
@@ -384,12 +355,7 @@ impl Ui {
     pub fn select(&mut self, id: NodeId, range: Range<usize>) {
         self.focus(Some(id));
         if self.focused() == Some(id) {
-            self.select_with(id, |_, l| {
-                Selection::new(
-                    Cursor::from_byte_index(l, range.start, Affinity::Downstream),
-                    Cursor::from_byte_index(l, range.end, Affinity::Upstream),
-                )
-            });
+            self.select_with(id, |_, field| field.select(range));
         }
     }
 
@@ -413,7 +379,7 @@ impl Ui {
         }
         let range = to_value(value, edit, display.start)..to_value(value, edit, display.end);
         if edit.mask.is_none() {
-            let at = |c: Cursor| c.index().min(value.len());
+            let at = |c: Caret| c.index().min(value.len());
             let selection = (at(edit.selection.anchor()), at(edit.selection.focus()));
             edit.history.record(value, range.clone(), insert, selection);
         }
@@ -441,8 +407,8 @@ impl Ui {
         let value = self.node(id).and_then(|n| n.text.clone()).unwrap_or_default();
         self.rebuild_text(id);
         let node = self.node_mut(id).unwrap();
-        if let (Some(edit), Some(layout)) = (node.edit.as_mut(), node.text_layout.as_ref()) {
-            let at = |i| Cursor::from_byte_index(layout, to_display(&value, edit, i), Affinity::Downstream);
+        if let Some(edit) = node.edit.as_mut() {
+            let at = |i| edit.field.caret(to_display(&value, edit, i));
             edit.selection = Selection::new(at(anchor), at(focus));
         }
         self.touch(id);
@@ -483,7 +449,7 @@ impl Ui {
         edit.preedit = Some(Preedit { text, cursor, replaced });
         self.focus.dragging = false;
         self.rebuild_text(id);
-        self.select_with(id, |_, l| Selection::from_byte_index(l, caret, Affinity::Downstream));
+        self.select_with(id, |_, field| field.caret(caret).into());
     }
 
     pub fn commit_text(&mut self, text: &str) {
@@ -495,11 +461,8 @@ impl Ui {
         let id = self.focus.node?;
         let p = self.node_mut(id)?.edit.as_mut()?.preedit.take()?;
         self.rebuild_text(id);
-        self.select_with(id, |_, l| {
-            Selection::new(
-                Cursor::from_byte_index(l, p.replaced.start, Affinity::Downstream),
-                Cursor::from_byte_index(l, p.replaced.end, Affinity::Downstream),
-            )
+        self.select_with(id, |_, field| {
+            Selection::new(field.caret(p.replaced.start), field.caret(p.replaced.end))
         });
         Some(p.text)
     }
@@ -512,17 +475,17 @@ impl Ui {
 
     pub fn ime_area(&self) -> Option<Rect> {
         let node = self.node(self.focus.node?)?;
-        let (edit, layout) = (node.edit.as_ref().filter(|e| e.mask.is_none())?, node.text_layout.as_ref()?);
+        let edit = node.edit.as_ref().filter(|e| e.mask.is_none())?;
         let caret = edit.selection.focus().index();
         let range = edit.preedit.as_ref().map_or(caret..caret, |p| p.target().unwrap_or(p.range()));
         let (ox, oy) = text_offset(node);
         let x = |i| {
-            let x = Cursor::from_byte_index(layout, i, Affinity::Downstream).geometry(layout, 0.0).x0 as f32;
+            let x = edit.field.caret_box(edit.field.caret(i), 0.0).x0 as f32;
             (ox + x).clamp(node.content.x, node.content.x + node.content.w)
         };
         let (x0, x1) = (x(range.start), x(range.end));
         if node.multiline() {
-            let b = Cursor::from_byte_index(layout, range.start, Affinity::Downstream).geometry(layout, 0.0);
+            let b = edit.field.caret_box(edit.field.caret(range.start), 0.0);
             let y = (oy + b.y0 as f32).clamp(node.content.y, node.content.y + node.content.h);
             return Some(Rect { x: x0, y, w: (x1 - x0).max(1.0), h: line_height(node) });
         }
@@ -676,8 +639,8 @@ impl Ui {
             };
         }
         let password = node.edit.as_ref().is_some_and(|e| e.mask.is_some());
-        let (sel, layout) = (node.edit.as_ref().unwrap().selection, node.text_layout.as_ref().unwrap());
-        let display = layout_text(node);
+        let edit = node.edit.as_ref().unwrap();
+        let sel = edit.selection;
         let extend = mods.shift;
         let multiline = node.multiline();
         let page = ((node.content.h / row_height(node)) as isize - 1).max(1);
@@ -685,28 +648,28 @@ impl Ui {
             Key::Left | Key::Right if !extend && !sel.is_collapsed() => {
                 let r = sel.text_range();
                 let at = if key == Key::Left { r.start } else { r.end };
-                self.select_with(id, |_, l| Selection::from_byte_index(l, at, Affinity::Downstream));
+                self.select_with(id, |_, field| field.caret(at).into());
             }
-            Key::Left if mods.word => self.select_with(id, |s, l| s.previous_visual_word(l, extend)),
-            Key::Left => self.select_with(id, |s, l| s.previous_visual(l, extend)),
-            Key::Right if mods.word => self.select_with(id, |s, l| s.next_visual_word(l, extend)),
-            Key::Right => self.select_with(id, |s, l| s.next_visual(l, extend)),
-            Key::Home if multiline && mods.command => self.select_with(id, |s, l| s.move_lines(l, isize::MIN, extend)),
-            Key::End if multiline && mods.command => self.select_with(id, |s, l| s.move_lines(l, isize::MAX, extend)),
-            Key::Up if multiline => self.select_with(id, |s, l| s.previous_line(l, extend)),
-            Key::Down if multiline => self.select_with(id, |s, l| s.next_line(l, extend)),
-            Key::PageUp if multiline => self.select_with(id, |s, l| s.move_lines(l, -page, extend)),
-            Key::PageDown if multiline => self.select_with(id, |s, l| s.move_lines(l, page, extend)),
+            Key::Left if mods.word => self.select_with(id, |s, field| field.step(s, false, true, extend)),
+            Key::Left => self.select_with(id, |s, field| field.step(s, false, false, extend)),
+            Key::Right if mods.word => self.select_with(id, |s, field| field.step(s, true, true, extend)),
+            Key::Right => self.select_with(id, |s, field| field.step(s, true, false, extend)),
+            Key::Home if multiline && mods.command => self.select_with(id, |s, field| field.move_lines(s, isize::MIN, extend)),
+            Key::End if multiline && mods.command => self.select_with(id, |s, field| field.move_lines(s, isize::MAX, extend)),
+            Key::Up if multiline => self.select_with(id, |s, field| field.move_lines(s, -1, extend)),
+            Key::Down if multiline => self.select_with(id, |s, field| field.move_lines(s, 1, extend)),
+            Key::PageUp if multiline => self.select_with(id, |s, field| field.move_lines(s, -page, extend)),
+            Key::PageDown if multiline => self.select_with(id, |s, field| field.move_lines(s, page, extend)),
             Key::Enter if multiline && !mods.command => self.replace_selection(id, "\n"),
-            Key::Home | Key::Up => self.select_with(id, |s, l| s.line_start(l, extend)),
-            Key::End | Key::Down => self.select_with(id, |s, l| s.line_end(l, extend)),
+            Key::Home | Key::Up => self.select_with(id, |s, field| field.line_start(s, extend)),
+            Key::End | Key::Down => self.select_with(id, |s, field| field.line_end(s, extend)),
             Key::Backspace | Key::Delete => {
                 let range = if !sel.is_collapsed() {
                     Some(sel.text_range())
                 } else if key == Key::Backspace {
-                    backspace_range(layout, &display, sel.focus(), mods.word)
+                    edit.field.erase_back(sel.focus(), mods.word)
                 } else {
-                    delete_range(layout, sel.focus(), mods.word)
+                    edit.field.erase_forward(sel.focus(), mods.word)
                 };
                 if let Some(range) = range {
                     self.replace(id, range, "");
@@ -715,12 +678,7 @@ impl Ui {
             Key::Enter => self.events.push(Event::Submit(id)),
             Key::Escape => self.focus(None),
             Key::Char(c) if mods.command => match c.to_ascii_lowercase() {
-                'a' => self.select_with(id, |_, l| {
-                    Selection::new(
-                        Cursor::from_byte_index(l, 0, Affinity::Downstream),
-                        Cursor::from_byte_index(l, usize::MAX, Affinity::Upstream),
-                    )
-                }),
+                'a' => self.select_with(id, |_, field| field.all()),
                 'c' | 'x' if !password => {
                     if let Some((_, text)) = self.selected(id).filter(|(r, _)| !r.is_empty()) {
                         clipboard.set(&text);

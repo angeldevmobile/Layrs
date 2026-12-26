@@ -1,4 +1,4 @@
-use layrs_text::parley::{Affinity, Cursor, Selection};
+use layrs_text::Selection;
 
 use crate::{Access, Event, Kind, NodeId, Ui};
 
@@ -46,9 +46,7 @@ impl Ui {
         }
         self.finish_preedit();
         self.focus_from_keyboard(id);
-        self.select_with(id, |_, l| {
-            Selection::new(Cursor::from_byte_index(l, anchor, Affinity::Downstream), Cursor::from_byte_index(l, focus, Affinity::Downstream))
-        });
+        self.select_with(id, |_, field| Selection::new(field.caret(anchor), field.caret(focus)));
     }
 
     pub(crate) fn set_access(&mut self, id: NodeId, f: impl FnOnce(&mut Access)) {

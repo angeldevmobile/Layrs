@@ -1,6 +1,6 @@
 # Avance de Layrs
 
-Última actualización: 25-12-2026 (IME)
+Última actualización: 26-12-2026 (textos largos)
 
 ## Hecho: versión 0.1 (MVP)
 
@@ -328,8 +328,9 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - `examples/showcase/dashboard.py` es funcional: 100 000 pedidos ficticios en SQLite en memoria, búsqueda, filtros, pedidos nuevos, devoluciones, stock, modo Live y tiempos medidos en Settings. Con 100 000 pedidos, el resumen del mes tarda 7 ms y listar todos 62 ms; con 500 000, 26 y 324 ms (consulta y actualización en Python, sin el dibujo). Falta probarlo escribiendo con el teclado.
 - Para la siguiente versión: subir el número en `pyproject.toml`, `Cargo.toml` y `python/layrs/__init__.py`, y crear la etiqueta `vX.Y.Z`. Una versión subida no se puede reutilizar ni editar.
 
-## Preparada: 0.1.1 (25-12-2026, sin publicar)
+## 0.1.1 (preparada el 25-12-2026)
 
+- Incluye también lo que iba a ser la 0.2.0: `ly.textarea`, deshacer/rehacer y `ly.image`.
 - Todos los mensajes de error, de Python y de Rust, en inglés. En la app git y en `avance.md`/`docs` sigue el español.
 - Ejemplos numerados en inglés, también los nombres de archivo (`01_hello_world.py`, `02_form.py`, `09_folder_picker.py`…).
 - Tipos en toda la API pública. Las propiedades de estilo están en `python/layrs/_types.py` y se pasan con `**props: Unpack[...]`: el editor autocompleta `bg=`, `hover={...}`, etc. y marca los nombres o valores mal escritos. `ly.state(0)` es un `Signal[int]`; `ly.state(campo=...)` da señales de tipo `Any`.
@@ -346,21 +347,24 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - `.github/workflows/audit.yml` pasa `cargo audit` cada lunes y al cambiar `Cargo.lock`. Avisos conocidos sin vulnerabilidad: `ttf-parser`, `zvariant`, `zvariant_derive` y `zbus_names`, sin mantenimiento.
 - El entorno `pypi` solo admite etiquetas `v*` y pide aprobación en GitHub antes de publicar. `main` no se puede borrar ni reescribir.
 
-## Dónde nos quedamos (25-12-2026)
+## Textos largos en `ly.textarea` (26-12-2026)
 
-Lo último: la 0.1.1, preparada y sin publicar. Antes, la 0.1.0 en PyPI.
+- El texto se guarda por párrafos (`layrs-text/src/field.rs`): una tecla solo rehace los que cambian. Editar + layout + escena: de 23 a 0,13 ms con 100 KB y de 260 a 1,9 ms con 1 MB (`bench.rs`). En ventana real, de la tecla al `on_change`: ~1,5 ms con 100 KB y ~5 ms con 1 MB.
+- Un test compara cursor, selección, clics y medidas con un único layout de parley sobre 300 textos al azar.
+- Corregido de paso: Ctrl+Retroceso al final del texto, tras una palabra de una sola letra, borraba también la anterior.
+- Pendiente: un solo párrafo de 100 KB sin saltos de línea sigue costando 22 ms por tecla, y abrir 1 MB tarda ~0,65 s.
 
-Además, `ly.textarea` (0.2.0) está hecho en la rama `textarea`, sin unir a `main`. Ejemplo: `examples/11_textarea.py`. Falta probarlo con un IME real y con un lector de pantalla real, y hacer más rápida la escritura con textos de más de 100 KB (se rehace el layout entero en cada tecla).
+## Dónde nos quedamos (26-12-2026)
 
-También en esa rama: `ly.text` parte las palabras de 20 caracteres o más que no caben. Y deshacer/rehacer (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z y clic derecho) en `ly.input` y `ly.textarea`. Y `ly.image` (PNG, JPEG, WebP, GIF y SVG, animaciones, perfiles de color y URLs; ejemplo `examples/12_image.py`).
+Todo sale junto en la 0.1.1, sin una 0.2.0 aparte: `ly.textarea` (ejemplo `examples/11_textarea.py`), deshacer/rehacer y `ly.image`. Falta probar `ly.textarea` con un IME y un lector de pantalla reales.
 
-Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 19 en `layrs-platform` (18 en Linux, 12 en macOS), 2 en `layrs-text`, 7 unitarios y 3 de integración en `layrs-render` y 56 en Python. Todos pasan.
+También incluye: `ly.text` parte las palabras de 20 caracteres o más que no caben. Y deshacer/rehacer (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z y clic derecho) en `ly.input` y `ly.textarea`. Y `ly.image` (PNG, JPEG, WebP, GIF y SVG, animaciones, perfiles de color y URLs; ejemplo `examples/12_image.py`).
+
+Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 19 en `layrs-platform` (18 en Linux, 12 en macOS), 4 en `layrs-text`, 7 unitarios y 3 de integración en `layrs-render` y 56 en Python. Todos pasan.
 
 ## Siguiente
 
-**Publicar la 0.1.1** cuando se confirme.
-
-**0.2.0:** las tres novedades (`ly.textarea`, deshacer/rehacer y `ly.image`) están hechas en la rama `textarea`. Falta unirla a `main` después de publicar la 0.1.1 y subir la versión.
+**Publicar la 0.1.1:** unir `textarea` a `main` y crear la etiqueta `v0.1.1`; la subida a PyPI se aprueba en GitHub.
 
 **Después:** guía de la API en inglés y probar Linux con Wayland.
 

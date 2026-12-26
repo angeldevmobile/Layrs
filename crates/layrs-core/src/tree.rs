@@ -5,8 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use layrs_style::{Decl, Interaction, Resolved, TextAlign, Value};
-use layrs_text::TextLayout;
-use layrs_text::parley::Selection;
+use layrs_text::{Field, Selection, TextLayout};
 
 use crate::history::History;
 
@@ -242,6 +241,7 @@ impl Scroller {
 
 #[derive(Default)]
 pub struct Edit {
+    pub field: Field,
     pub selection: Selection,
     pub scroll: f32,
     pub placeholder: Option<String>,

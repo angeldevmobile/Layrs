@@ -1416,8 +1416,8 @@ fn textareas_wrap_grow_and_scroll() {
     ui.insert_text(&"abcdefghij".repeat(9));
     ui.layout();
     let node = ui.node(id).unwrap();
-    let layout = node.text_layout.as_ref().unwrap();
-    assert!(layout.len() > 2 && layout.width() <= node.content.w, "words wider than the field break");
+    let field = &node.edit.as_ref().unwrap().field;
+    assert!(field.line_count() > 2 && field.width() <= node.content.w, "words wider than the field break");
 }
 
 #[test]

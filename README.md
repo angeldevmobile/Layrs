@@ -223,8 +223,6 @@ Python declares the interface once and then sends small changes. Rust keeps the 
 
 Layrs is in **alpha**: it works on all three systems, but the API may still change. Known gaps:
 
-- No widget yet for images, multi-line text or undo in text fields.
-- Error messages are in Spanish for now.
 - On Linux it has been tested on X11, not yet on Wayland.
 
 Ideas and problems are welcome in the [issues](https://github.com/angeldevmobile/Layrs/issues).

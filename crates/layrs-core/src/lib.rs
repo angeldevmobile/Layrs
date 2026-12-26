@@ -479,15 +479,15 @@ impl Ui {
             let mut props = node.style.text.clone();
             props.truncate = !edit.multiline();
             let width = (edit.multiline() && node.content.w > 0.0).then_some(node.content.w);
-            let mut layout = self.text.build_field(&edit::edit_text(text, edit), &props);
-            layrs_text::break_lines(&mut layout, width, if edit.multiline() { props.align } else { TextAlign::Start });
-            edit.selection = edit.selection.refresh(&layout);
+            let align = if edit.multiline() { props.align } else { TextAlign::Start };
+            let shown = edit::edit_text(text, edit);
+            edit.field.update(&mut self.text, shown, &props, width, align);
+            edit.selection = edit.field.refresh(edit.selection);
             edit.placeholder_layout = edit.placeholder.as_ref().map(|p| {
                 let mut l = self.text.build_field(p, &props);
-                layrs_text::break_lines(&mut l, width, if edit.multiline() { props.align } else { TextAlign::Start });
+                layrs_text::break_lines(&mut l, width, align);
                 l
             });
-            node.text_layout = Some(layout);
         } else {
             node.text_layout = Some(self.text.build(&shown_text(text), &node.style.text));
         }
@@ -543,15 +543,12 @@ impl Ui {
     fn collapse_at(&mut self, id: NodeId, value_index: usize) {
         let Some(node) = self.node_mut(id) else { return };
         let node_multiline = node.multiline();
-        let (Some(edit), Some(layout), Some(value)) = (node.edit.as_mut(), node.text_layout.as_ref(), node.text.as_ref())
-        else {
-            return;
-        };
+        let (Some(edit), Some(value)) = (node.edit.as_mut(), node.text.as_ref()) else { return };
         let at = match edit.mask {
             Some(mask) => value[..value_index].chars().count() * mask.len_utf8(),
             None => value_index,
         };
-        edit.selection = layrs_text::parley::Selection::from_byte_index(layout, at, layrs_text::parley::Affinity::Downstream);
+        edit.selection = edit.field.caret(at).into();
         if !node_multiline || self.focused() == Some(id) {
             self.want_caret(id);
         }
@@ -701,14 +698,12 @@ impl Ui {
         let is_list = node.list.is_some();
         let multiline = node.multiline();
         if multiline {
-            node.break_text(Some(content.w), align);
             let edit = node.edit.as_mut().unwrap();
+            edit.field.fit(Some(content.w), align);
             if let Some(placeholder) = edit.placeholder_layout.as_mut() {
                 layrs_text::break_lines(placeholder, Some(content.w), align);
             }
-            if let Some(layout) = node.text_layout.as_ref() {
-                edit.selection = edit.selection.refresh(layout);
-            }
+            edit.selection = edit.field.refresh(edit.selection);
         }
         if !input {
             node.break_text(if truncate { None } else { Some(content.w + 0.5) }, align);
@@ -752,11 +747,11 @@ fn shown_text(text: &str) -> String {
 fn measure_text(node: &mut Node, known: Size<Option<f32>>, avail: Size<AvailableSpace>, input_width: f32) -> Size<f32> {
     if node.kind == Kind::Input {
         let natural = if avail.width == AvailableSpace::MinContent { 0.0 } else { input_width };
-        if let Some(rows) = node.edit.as_ref().and_then(|e| e.rows) {
+        if let Some((edit, rows)) = node.edit.as_mut().and_then(|e| e.rows.map(|r| (e, r))) {
+            let row = node.style.text.size * node.style.text.line_height;
             let width = known.width.unwrap_or(natural);
-            let row = edit::row_height(node);
             let height = known.height.unwrap_or_else(|| {
-                let text = if rows.max > rows.min { node.text_size(Some(width)).1 } else { 0.0 };
+                let text = if rows.max > rows.min { edit.field.height_at(width) } else { 0.0 };
                 text.clamp(row * rows.min as f32, row * rows.max as f32).ceil()
             });
             return Size { width, height };

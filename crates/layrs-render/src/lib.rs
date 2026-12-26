@@ -2,6 +2,7 @@ use layrs_core::style::{Color, Edge, ScrollbarShow};
 use std::sync::OnceLock;
 use std::time::Instant;
 
+use layrs_core::text::parley::{Line, PositionedLayoutItem};
 use layrs_core::{Kind, Node, NodeId, ROOT, Rect, Ui, Visual};
 use vello::kurbo::{Affine, Arc, Cap, Circle, Join, Rect as KRect, RoundedRect, RoundedRectRadii, Shape, Stroke};
 
@@ -278,8 +279,7 @@ pub(crate) fn scrollbar_alpha(ui: &Ui, id: NodeId, node: &Node) -> Option<f32> {
 }
 
 fn paint_input(ui: &Ui, id: NodeId, node: &Node, scene: &mut impl Canvas, t: Affine, caret: bool, color: Color) {
-    use layrs_core::text::parley::{Affinity, Cursor, Selection};
-    let (Some(layout), Some(edit)) = (&node.text_layout, &node.edit) else { return };
+    let Some(edit) = &node.edit else { return };
     let focused = ui.focused() == Some(id);
     let s = &node.style;
     let clip = Rect { x: node.content.x - 1.0, w: node.content.w + 2.0, ..node.rect };
@@ -290,25 +290,28 @@ fn paint_input(ui: &Ui, id: NodeId, node: &Node, scene: &mut impl Canvas, t: Aff
     let empty = edit.preedit.is_none() && node.text.as_deref().is_none_or(str::is_empty);
     if focused && !edit.selection.is_collapsed() {
         let tint = s.selection;
-        for (b, _) in edit.selection.geometry(layout) {
+        edit.field.boxes(edit.selection.text_range(), shown, |b, _| {
             scene.fill(origin, peniko_color(tint), &KRect::new(b.x0, b.y0, b.x1, b.y1));
-        }
+        });
     }
     match (&edit.placeholder_layout, empty) {
         (Some(placeholder), true) => {
             paint_text(scene, placeholder, origin, s.placeholder, shown);
         }
-        _ => paint_text(scene, layout, origin, color, shown),
+        _ => {
+            let brush = peniko_color(color);
+            for l in edit.field.lines(shown) {
+                paint_line(scene, &l.line, origin * Affine::translate((0.0, l.top.round() as f64)), brush);
+            }
+        }
     }
     if let Some(preedit) = &edit.preedit {
         let below = (s.text.size as f64 * 0.15).max(2.0);
         let mut line = |range: std::ops::Range<usize>, h: f64| {
-            let at = |i, side| Cursor::from_byte_index(layout, i, side);
-            let marked = Selection::new(at(range.start, Affinity::Downstream), at(range.end, Affinity::Upstream));
-            for (b, i) in marked.geometry(layout) {
-                let y = (layout.get(i).map_or(0.0, |l| l.metrics().baseline) as f64 + below).round();
+            edit.field.boxes(range, shown, |b, baseline| {
+                let y = (baseline as f64 + below).round();
                 scene.fill(origin, peniko_color(color), &KRect::new(b.x0, y, b.x1, y + h));
-            }
+            });
         };
         line(preedit.range(), 1.0);
         if let Some(target) = preedit.target() {
@@ -316,7 +319,7 @@ fn paint_input(ui: &Ui, id: NodeId, node: &Node, scene: &mut impl Canvas, t: Aff
         }
     }
     if focused && caret && edit.shows_caret() {
-        let b = edit.selection.focus().geometry(layout, 1.5);
+        let b = edit.field.caret_box(edit.selection.focus(), 1.5);
         let (y0, y1) = if b.y1 - b.y0 >= 1.0 { (b.y0, b.y1) } else { (0.0, layrs_core::line_height(node) as f64) };
         let x = b.x0.round();
         scene.fill(origin, peniko_color(s.caret), &KRect::new(x, y0, x + 1.5, y1));
@@ -356,19 +359,22 @@ fn paint_borders(scene: &mut impl Canvas, t: Affine, rect: Rect, radius: [f32; 4
 
 fn paint_text(scene: &mut impl Canvas, layout: &layrs_core::text::TextLayout, origin: Affine, color: Color,
               shown: Option<(f32, f32)>) {
-    use layrs_core::text::parley::PositionedLayoutItem;
     let brush = peniko_color(color);
     for line in layout.lines() {
         let m = line.metrics();
         if shown.is_some_and(|(top, bottom)| m.block_max_coord < top || m.block_min_coord > bottom) {
             continue;
         }
-        for item in line.items() {
-            let PositionedLayoutItem::GlyphRun(run) = item else { continue };
-            let font_run = run.run();
-            let coords = bytemuck::cast_slice(font_run.normalized_coords());
-            let glyphs = run.positioned_glyphs().map(|g| (g.id, g.x, g.y));
-            scene.glyphs(origin, font_run.font(), font_run.font_size(), coords, glyphs, brush);
-        }
+        paint_line(scene, &line, origin, brush);
+    }
+}
+
+fn paint_line(scene: &mut impl Canvas, line: &Line<'_, ()>, origin: Affine, brush: vello::peniko::Color) {
+    for item in line.items() {
+        let PositionedLayoutItem::GlyphRun(run) = item else { continue };
+        let font_run = run.run();
+        let coords = bytemuck::cast_slice(font_run.normalized_coords());
+        let glyphs = run.positioned_glyphs().map(|g| (g.id, g.x, g.y));
+        scene.glyphs(origin, font_run.font(), font_run.font_size(), coords, glyphs, brush);
     }
 }

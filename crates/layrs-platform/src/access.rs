@@ -2,7 +2,6 @@ use accesskit::{
     Action, ActionData, ActionRequest, Live as AccessLive, Node as Access, NodeId as Id, Rect as Bounds, Role, TextPosition,
     TextDirection, TextSelection, TreeId, TreeInfo, TreeUpdate,
 };
-use layrs_core::text::parley::{Affinity, Cursor};
 use layrs_core::{Kind, Live, Node, NodeId, ROOT, Rect, Ui};
 
 const RUN: NodeId = 1 << 60;
@@ -244,17 +243,18 @@ impl Builder<'_> {
     }
 
     fn text_lines(&mut self, id: NodeId, node: &Node, input: &mut Access, children: &mut Vec<Id>) {
-        let (Some(layout), Some(edit)) = (node.text_layout.as_ref(), node.edit.as_deref()) else { return };
+        let Some(edit) = node.edit.as_deref() else { return };
         let text = layrs_core::layout_text(node);
         let s = self.scale;
         let (ox, oy) = layrs_core::text_offset(node);
         let starts = line_starts(node);
-        for (i, line) in layout.lines().enumerate() {
+        for (i, l) in edit.field.lines(None).enumerate() {
+            let (line, base) = (l.line, l.range.start - l.line.text_range().start);
             let range = starts[i]..starts.get(i + 1).copied().unwrap_or(text.len());
             let m = line.metrics();
             let (mut x, mut lengths, mut positions, mut widths) = (m.offset, Vec::new(), Vec::new(), Vec::new());
             for cluster in line.runs().flat_map(|r| r.visual_clusters().map(|c| (c.text_range(), c.advance())).collect::<Vec<_>>()) {
-                let (bytes, advance) = cluster;
+                let (bytes, advance) = (cluster.0.start + base..cluster.0.end + base, cluster.1);
                 let count = text[bytes.clone()].chars().count().max(1) as f32;
                 for c in text[bytes].chars() {
                     lengths.push(c.len_utf8() as u8);
@@ -278,7 +278,7 @@ impl Builder<'_> {
                 previous = c;
             }
             let mut run = Access::new(Role::TextRun);
-            let (x0, y0, y1) = (ox + m.offset, oy + m.block_min_coord, oy + m.block_max_coord);
+            let (x0, y0, y1) = (ox + m.offset, oy + l.top + m.block_min_coord, oy + l.top + m.block_max_coord);
             run.set_bounds(Bounds::new(x0 as f64 * s, y0 as f64 * s, (ox + x).max(x0 + 1.0) as f64 * s, y1 as f64 * s));
             run.set_value(part);
             run.set_text_direction(TextDirection::LeftToRight);
@@ -303,10 +303,10 @@ impl Builder<'_> {
     }
 
     fn text_run(&mut self, id: NodeId, node: &Node, input: &mut Access, children: &mut Vec<Id>) {
-        let (Some(layout), Some(edit)) = (node.text_layout.as_ref(), node.edit.as_deref()) else { return };
+        let Some(edit) = node.edit.as_deref() else { return };
         let text = layrs_core::layout_text(node);
         let s = self.scale;
-        let x_at = |byte: usize| Cursor::from_byte_index(layout, byte, Affinity::Downstream).geometry(layout, 0.0).x0 as f32;
+        let x_at = |byte: usize| edit.field.caret_box(edit.field.caret(byte), 0.0).x0 as f32;
         let mut lengths = Vec::new();
         let mut positions = Vec::new();
         let mut widths = Vec::new();
@@ -324,7 +324,7 @@ impl Builder<'_> {
         }
         let (ox, oy) = layrs_core::text_offset(node);
         let height = layrs_core::line_height(node);
-        let width = layout.width().max(1.0);
+        let width = edit.field.width().max(1.0);
         let mut run = Access::new(Role::TextRun);
         run.set_bounds(Bounds::new(ox as f64 * s, oy as f64 * s, (ox + width) as f64 * s, (oy + height) as f64 * s));
         run.set_value(text.clone());
@@ -344,7 +344,7 @@ impl Builder<'_> {
 }
 
 fn line_starts(node: &Node) -> Vec<usize> {
-    node.text_layout.as_ref().map_or_else(Vec::new, |l| l.lines().map(|l| l.text_range().start).collect())
+    node.edit.as_ref().map_or_else(Vec::new, |e| e.field.lines(None).map(|l| l.range.start).collect())
 }
 
 fn alt(node: &Node) -> Option<&str> {

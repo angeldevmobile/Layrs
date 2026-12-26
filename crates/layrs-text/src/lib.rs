@@ -1,9 +1,12 @@
+mod field;
+
 use layrs_style::{TextAlign, TextProps};
 use parley::{
     Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight, LayoutContext, LineHeight,
     OverflowWrap, StyleProperty, TextWrapMode,
 };
 
+pub use field::{Caret, Field, FieldLine, Selection};
 pub use parley;
 
 const LONG_WORD: usize = 20;
@@ -83,6 +86,100 @@ mod tests {
         assert!(layout.width() > 100.0);
         break_lines(&mut layout, Some(100.0), TextAlign::Start);
         assert!(layout.height() > one_line);
+    }
+
+    const PIECES: [&str; 12] =
+        ["a", "palabra ", "\n", "\n\n", "  ", "una frase larga que se parte en líneas", "😀", "ñ", ".", "foo-bar ", "\n x", "9"];
+
+    fn random(seed: &mut u32) -> usize {
+        *seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (*seed >> 16) as usize
+    }
+
+    fn sample(seed: &mut u32) -> String {
+        (0..random(seed) % 14).map(|_| PIECES[random(seed) % PIECES.len()]).collect()
+    }
+
+    #[test]
+    fn fields_behave_like_one_layout() {
+        use parley::{Affinity, Cursor, Selection as Whole};
+        let theme = Theme::default();
+        let style = Resolved::new(&Props::default(), Ctx { theme: &theme, dark: false, width: 800.0 });
+        let mut engine = TextEngine::new();
+        let mut field = Field::default();
+        let mut seed = 5;
+        for round in 0..300 {
+            let align = [TextAlign::Start, TextAlign::Center, TextAlign::End][round % 3];
+            let text = sample(&mut seed);
+            let width = 60.0 + (random(&mut seed) % 200) as f32;
+            let mut whole = engine.build_field(&text, &style.text);
+            break_lines(&mut whole, Some(width), align);
+            field.update(&mut engine, text.clone(), &style.text, Some(width), align);
+            let near = |a: f64, b: f64| (a - b).abs() < 0.3 * whole.len() as f64;
+            assert_eq!(field.line_count(), whole.len(), "{text:?}");
+            assert!(near(field.height() as f64, whole.height() as f64), "{text:?}");
+            assert!(near(field.height_at(width) as f64, whole.height() as f64), "{text:?}");
+            field.fit(Some(width), align);
+            let ranges: Vec<_> = field.lines(None).map(|l| l.range).collect();
+            assert_eq!(ranges, whole.lines().map(|l| l.text_range()).collect::<Vec<_>>(), "{text:?}");
+            for at in text.char_indices().map(|(i, _)| i).chain([text.len()]) {
+                let c = Cursor::from_byte_index(&whole, at, Affinity::Downstream);
+                let s: Selection = field.caret(at).into();
+                assert_eq!(s.focus().index(), c.index(), "{text:?} {at}");
+                let (a, b) = (field.caret_box(s.focus(), 1.0), c.geometry(&whole, 1.0));
+                assert!((a.x0 - b.x0).abs() < 0.1 && near(a.y0, b.y0) && near(a.y1, b.y1), "{text:?} {at} {a:?} {b:?}");
+                let w = Whole::from(c);
+                let check = |name: &str, s: Selection, w: Whole| {
+                    assert_eq!(s.text_range(), w.text_range(), "{name} {text:?} {at} {width}");
+                };
+                check("right", field.step(s, true, false, true), w.next_visual(&whole, true));
+                check("left", field.step(s, false, false, true), w.previous_visual(&whole, true));
+                check("word right", field.step(s, true, true, true), w.next_visual_word(&whole, true));
+                check("word left", field.step(s, false, true, true), w.previous_visual_word(&whole, true));
+                check("home", field.line_start(s, true), w.line_start(&whole, true));
+                check("end", field.line_end(s, true), w.line_end(&whole, true));
+                for n in [-3, -1, 1, 2, isize::MAX, isize::MIN] {
+                    check("lines", field.move_lines(s, n, true), w.move_lines(&whole, n, true));
+                }
+                if at < text.len() {
+                    assert_eq!(field.previous_word(s.focus()), c.previous_logical_word(&whole).index(), "{text:?} {at}");
+                }
+                assert_eq!(field.next_word(s.focus()), c.next_logical_word(&whole).index(), "{text:?} {at}");
+                let to = random(&mut seed) % (text.len() + 1);
+                if text.is_char_boundary(to) && to > at {
+                    let mut boxes = Vec::new();
+                    field.boxes(at..to, None, |b, _| boxes.push(b));
+                    let marked = Whole::new(c, Cursor::from_byte_index(&whole, to, Affinity::Upstream)).geometry(&whole);
+                    let area = |b: &parley::BoundingBox| (b.x1 - b.x0) * (b.y1 - b.y0);
+                    let (a, b) = (boxes.iter().map(area).sum::<f64>(), marked.iter().map(|(b, _)| area(b)).sum::<f64>());
+                    assert!(near(a / width as f64, b / width as f64), "{text:?} {at}..{to}: {boxes:?} {marked:?}");
+                }
+            }
+            let middles: Vec<f32> =
+                whole.lines().map(|l| (l.metrics().block_min_coord + l.metrics().block_max_coord) / 2.0).collect();
+            for _ in 0..20 {
+                let (x, y) = ((random(&mut seed) % 260) as f32 - 10.0, middles[random(&mut seed) % middles.len()]);
+                let at = |name: &str, s: Selection, w: Whole| assert_eq!(s.text_range(), w.text_range(), "{name} {text:?} {x},{y} {width}");
+                at("point", field.caret_at(x, y).into(), Whole::from_point(&whole, x, y));
+                at("word", field.word_at(x, y), Whole::word_from_point(&whole, x, y));
+                at("paragraph", field.paragraph_at(y), Whole::hard_line_from_point(&whole, x, y));
+                let (x2, y2) = (width - x, middles[random(&mut seed) % middles.len()]);
+                at("target", field.word_at(x2, y2), Whole::word_from_point(&whole, x2, y2));
+                at("drag", field.extend_to(field.word_at(x, y), x2, y2), Whole::word_from_point(&whole, x, y).extend_to_point(&whole, x2, y2));
+            }
+        }
+    }
+
+    #[test]
+    fn erasing_a_word_at_the_end_keeps_the_previous_one() {
+        let theme = Theme::default();
+        let style = Resolved::new(&Props::default(), Ctx { theme: &theme, dark: false, width: 800.0 });
+        let mut engine = TextEngine::new();
+        let mut field = Field::default();
+        for (text, start) in [("foo x", 4), ("foo xy", 4), ("foo x ", 4), ("foo\nx", 4), ("foo\n", 0), ("x", 0), ("", 0)] {
+            field.update(&mut engine, text.into(), &style.text, None, TextAlign::Start);
+            assert_eq!(field.previous_word(field.caret(usize::MAX)), start, "{text:?}");
+        }
     }
 
     #[test]

@@ -226,11 +226,11 @@ impl Walk<'_> {
     }
 
     fn caret(&mut self, id: NodeId, node: &Node, t: Affine) {
-        let (Some(edit), Some(layout)) = (&node.edit, &node.text_layout) else { return };
+        let Some(edit) = &node.edit else { return };
         if !self.caret || self.ui.focused() != Some(id) || !edit.shows_caret() {
             return;
         }
-        let b = edit.selection.focus().geometry(layout, 1.5);
+        let b = edit.field.caret_box(edit.selection.focus(), 1.5);
         let (y0, y1) = if b.y1 - b.y0 >= 1.0 { (b.y0, b.y1) } else { (0.0, layrs_core::line_height(node) as f64) };
         let (ox, oy) = layrs_core::text_offset(node);
         let x = b.x0.round() + ox as f64;
@@ -244,12 +244,16 @@ impl Walk<'_> {
     }
 
     fn content(&self, id: NodeId, node: &Node, h: &mut DefaultHasher) {
-        node.text.hash(h);
+        if node.edit.is_none() {
+            node.text.hash(h);
+        }
         node.truncated.as_ref().map(|(w, _)| w.to_bits()).hash(h);
         node.text_layout.as_ref().map(|l| (l.width().to_bits(), l.height().to_bits())).hash(h);
         if let Some(edit) = &node.edit {
             let focused = self.ui.focused() == Some(id);
             focused.hash(h);
+            (edit.field.version(), edit.field.width().to_bits(), edit.field.height().to_bits()).hash(h);
+            edit.placeholder.hash(h);
             edit.preedit.as_ref().map(|p| (&p.text, p.cursor, p.replaced.start)).hash(h);
             (edit.selection.anchor().index(), edit.selection.focus().index()).hash(h);
             let (x, y) = layrs_core::text_offset(node);

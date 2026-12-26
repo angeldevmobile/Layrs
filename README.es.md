@@ -211,7 +211,6 @@ Medido en un portátil con Intel Core i7-1165G7, Windows 11 y Python 3.13. Méto
 
 Layrs está en fase **alfa**: funciona en los tres sistemas, pero la API todavía puede cambiar. Lo que falta:
 
-- Widgets de imagen y de texto multilínea, y deshacer en los campos de texto.
 - En Linux está probado con X11, todavía no con Wayland.
 
 ## Desarrollo
