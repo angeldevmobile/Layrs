@@ -849,6 +849,7 @@ def test_image_errors_reach_the_app(tmp_path, capsys):
 
 def test_images_download_from_urls(monkeypatch, capsys):
     import http.server
+    import socketserver
     import threading
 
     from layrs import _download
@@ -871,9 +872,9 @@ def test_images_download_from_urls(monkeypatch, capsys):
         def log_message(self, *args):
             pass
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Site)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{server.server_port}"
+    base = f"http://127.0.0.1:{server.server_address[1]}"
     sent = []
     finished = threading.Semaphore(0)
     calls = []
