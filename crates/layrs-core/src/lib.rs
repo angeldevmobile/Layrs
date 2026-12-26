@@ -27,7 +27,7 @@ pub use anim::{Leaving, Visual};
 pub use scroll::scrollbar;
 pub use tree::{
     Access, Command, DragInfo, Drawing, Edit, Event, Extra, Fit, Kind, Live, Node, NodeId, Op, Phase, Picture, Place, Preedit, ROOT,
-    Range64, Rect, RichSpan, Role, Rows, Scroller, Shape, Timeline, next_id,
+    Range64, Rect, RichSpan, Role, Rows, Scroller, Shape, Spin, Timeline, next_id,
 };
 
 pub struct Ui {
@@ -334,6 +334,10 @@ impl Ui {
             Command::SetSource { id, group } => self.set_extra(id, |e| e.source = group),
             Command::SetTarget { id, group } => self.set_extra(id, |e| e.target = group),
             Command::AcceptFiles { id } => self.set_extra(id, |e| e.files = true),
+            Command::SetSpin { id, spin } => {
+                self.set_extra(id, |e| e.spin = spin);
+                self.paint_dirty = true;
+            }
             Command::ListWidth { id } => {
                 if let Some(list) = self.list_mut(id) {
                     list.forget_width();

@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use layrs_core::text::Ink;
 use layrs_core::text::parley::{Line, PositionedLayoutItem};
-use layrs_core::{Kind, Node, NodeId, ROOT, Rect, Ui, Visual};
+use layrs_core::{Spin, Kind, Node, NodeId, ROOT, Rect, Ui, Visual};
 use vello::kurbo::{Affine, Arc, Cap, Circle, Join, Rect as KRect, RoundedRect, RoundedRectRadii, Shape, Stroke};
 
 mod canvas;
@@ -142,6 +142,8 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut impl Canvas, parent: Affine, fram
         paint_picture(node, &v, scene, t, frame.now);
     } else if node.kind == Kind::Spinner {
         paint_spinner(node, &v, scene, t, frame.now);
+    } else if node.kind == Kind::Dial {
+        paint_dial(node, &v, scene, t);
     } else if node.kind == Kind::Canvas {
         drawing::paint(ui, node, scene, t);
     } else if node.kind == Kind::Sweep {
@@ -275,7 +277,7 @@ fn paint_icon(node: &Node, v: &Visual, scene: &mut impl Canvas, t: Affine) {
 }
 
 const SPIN_PERIOD: f64 = 0.8;
-const SWEEP_PERIOD: f64 = 1.4;
+const SWEEP_PERIOD: f64 = 1.6;
 
 fn turns(now: Instant, period: f64) -> f64 {
     static START: OnceLock<Instant> = OnceLock::new();
@@ -293,19 +295,78 @@ fn paint_sweep(node: &Node, v: &Visual, scene: &mut impl Canvas, t: Affine, now:
 }
 
 fn paint_spinner(node: &Node, v: &Visual, scene: &mut impl Canvas, t: Affine, now: Instant) {
+    use std::f64::consts::TAU;
     let c = node.content;
-    let width = (v.stroke as f64).max(1.0);
+    let side = c.w.min(c.h) as f64;
+    if side <= 0.0 || v.color.a <= 0.0 {
+        return;
+    }
+    let (x, y) = (c.x as f64 + c.w as f64 / 2.0, c.y as f64 + c.h as f64 / 2.0);
+    let turn = turns(now, SPIN_PERIOD);
+    let faded = |a: f64| peniko_color(v.color.with_alpha(v.color.a * a as f32));
+    let beat = |delay: f64| 0.5 + 0.5 * ((turn - delay) * TAU).sin();
+    match node.extra.as_ref().map(|e| e.spin).unwrap_or_default() {
+        Spin::Ring => paint_ring(c, v.stroke, v.color, (turn.fract(), 0.28), scene, t),
+        Spin::Dots => {
+            let radius = side * 0.13;
+            for i in 0..3 {
+                let rise = beat(i as f64 * 0.15);
+                let at = (x + (i as f64 - 1.0) * side * 0.36, y + side * 0.18 * (1.0 - 2.0 * rise));
+                scene.fill(t, faded(0.45 + 0.55 * rise), &Circle::new(at, radius));
+            }
+        }
+        Spin::Bars => {
+            let width = side * 0.14;
+            for i in 0..4 {
+                let half = side * (0.16 + 0.32 * beat(i as f64 * 0.14));
+                let left = x + (i as f64 - 1.5) * side * 0.25 - width / 2.0;
+                let bar = KRect::new(left, y - half, left + width, y + half).to_rounded_rect(width / 2.0);
+                scene.fill(t, faded(1.0), &bar);
+            }
+        }
+        Spin::Orbit => {
+            for i in 0..8 {
+                let angle = i as f64 / 8.0;
+                let age = (turn - angle).rem_euclid(1.0);
+                let (sin, cos) = (angle * TAU).sin_cos();
+                let at = (x + cos * side * 0.4, y + sin * side * 0.4);
+                scene.fill(t, faded(0.15 + 0.85 * (1.0 - age).powi(2)), &Circle::new(at, side * 0.09));
+            }
+        }
+        Spin::Pulse => {
+            for i in 0..2 {
+                let grown = (turn / 2.0 + i as f64 * 0.5).fract();
+                scene.fill(t, faded(0.7 * (1.0 - grown)), &Circle::new((x, y), side * 0.5 * grown));
+            }
+        }
+        Spin::Wave => {
+            let radius = side * 0.07;
+            for i in 0..5 {
+                let rise = beat(i as f64 * 0.16) - 0.5;
+                scene.fill(t, faded(1.0), &Circle::new((x + (i as f64 - 2.0) * side * 0.21, y - rise * side * 0.6), radius));
+            }
+        }
+    }
+}
+
+fn paint_ring(c: Rect, width: f32, color: layrs_style::Color, (from, part): (f64, f64), scene: &mut impl Canvas, t: Affine) {
+    use std::f64::consts::{FRAC_PI_2, TAU};
+    let width = (width as f64).max(1.0);
     let radius = (c.w.min(c.h) as f64 - width) / 2.0;
-    if radius <= 0.0 || v.color.a <= 0.0 {
+    if radius <= 0.0 || color.a <= 0.0 {
         return;
     }
     let center = (c.x as f64 + c.w as f64 / 2.0, c.y as f64 + c.h as f64 / 2.0);
     let stroke = Stroke::new(width).with_caps(Cap::Round);
-    let track = v.color.with_alpha(v.color.a * 0.2);
-    scene.stroke(t, &stroke, peniko_color(track), &Circle::new(center, radius));
-    let start = turns(now, SPIN_PERIOD).fract() * std::f64::consts::TAU;
-    let arc = Arc::new(center, (radius, radius), start, std::f64::consts::TAU * 0.28, 0.0);
-    scene.stroke(t, &stroke, peniko_color(v.color), &arc);
+    scene.stroke(t, &stroke, peniko_color(color.with_alpha(color.a * 0.2)), &Circle::new(center, radius));
+    if part > 0.0 {
+        let arc = Arc::new(center, (radius, radius), from * TAU - FRAC_PI_2, part.min(1.0) * TAU, 0.0);
+        scene.stroke(t, &stroke, peniko_color(color), &arc);
+    }
+}
+
+fn paint_dial(node: &Node, v: &Visual, scene: &mut impl Canvas, t: Affine) {
+    paint_ring(node.rect, v.radius[0], v.color, (0.0, v.stroke as f64 / 100.0), scene, t);
 }
 
 fn paint_scrollbars(ui: &Ui, id: NodeId, node: &Node, scene: &mut impl Canvas, t: Affine) {

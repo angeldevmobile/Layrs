@@ -61,6 +61,18 @@ El mismo dashboard se adapta a una ventana estrecha: la barra lateral se reduce 
 
 Hay más en [`examples/`](https://github.com/angeldevmobile/Layrs/tree/main/examples), incluido un [cliente de Git](https://github.com/angeldevmobile/Layrs/blob/main/examples/git/app.py) con historial, diffs, ramas y stash.
 
+### Animaciones de carga incluidas
+
+Seis spinners, barras y anillos, en cualquier tamaño y color. Los mueve el motor, así que no se congelan mientras Python trabaja. Si ninguno te sirve, dibuja el tuyo con `ly.canvas`.
+
+[![Seis spinners, dos anillos de progreso, dos barras y una onda dibujada en un lienzo, todo en movimiento](https://raw.githubusercontent.com/angeldevmobile/Layrs/main/docs/images/loading.gif)](https://github.com/angeldevmobile/Layrs/blob/main/examples/15_loading.py)
+
+```python
+ly.spinner("dots", size=32, color="success")     # ring, dots, bars, orbit, pulse, wave
+ly.progress(done, h=10, color="warning")
+ly.progress_ring(done, size=72, label=lambda v: f"{v:.0f} MB")
+```
+
 ## Estilos
 
 Todo estilo se declara como argumento.

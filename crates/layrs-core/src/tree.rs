@@ -36,6 +36,18 @@ pub enum Kind {
     Tip,
     Sweep,
     Canvas,
+    Dial,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Spin {
+    #[default]
+    Ring,
+    Dots,
+    Bars,
+    Orbit,
+    Pulse,
+    Wave,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -110,6 +122,7 @@ pub struct Extra {
     pub source: Option<String>,
     pub target: Option<String>,
     pub files: bool,
+    pub spin: Spin,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -454,6 +467,7 @@ pub enum Command {
     SetSource { id: NodeId, group: Option<String> },
     SetTarget { id: NodeId, group: Option<String> },
     AcceptFiles { id: NodeId },
+    SetSpin { id: NodeId, spin: Spin },
     SetPlaceholder { id: NodeId, text: Option<String> },
     SetMask { id: NodeId, mask: Option<char> },
     SetRows { id: NodeId, min: u16, max: u16 },

@@ -7,7 +7,8 @@
 - **`ly.checkbox`, `ly.toggle` and `ly.radio`**.
 - **`ly.select`**: a dropdown list, with a search field that ignores accents and capitals.
 - **`ly.date_picker`**: a calendar in a popover, with limits and its own keys.
-- **`ly.slider` and `ly.progress`**.
+- **`ly.slider`, `ly.progress` and `ly.progress_ring`**.
+- **`ly.spinner` has six kinds**: `ring`, `dots`, `bars`, `orbit`, `pulse` and `wave`.
 - **`ly.table`**: sorts by clicking a heading, and its columns change width by dragging. It only builds the visible rows.
 - **`ly.popover`**: a panel next to any widget.
 - **`tooltip=`** on every widget.

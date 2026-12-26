@@ -59,6 +59,8 @@ def main() -> None:
         ly.icon("bell", size=16, stroke=1.5)
         assert_type(ly.icon.names(), list[str])
         ly.spinner(size=16)
+        ly.spinner(lambda: "dots" if form.sent() else "ring", color="success")
+        ly.progress_ring(count, max=10, size=80, label=lambda v: f"{v + 1}", color="primary", on_click=lambda: None)
         ly.grid({"base": 1, "md": "200 1fr"}, gap=8)
         ly.nav([("a", "house", "Home"), ("b", "Other")], bind=chosen, direction="row")
         history = ly.list(commits, row=lambda commit: ly.text(commit[0]), key=lambda commit: commit[1], grow=True)
@@ -119,6 +121,8 @@ ly.checkbox(on_change=lambda: None)  # type: ignore
 ly.popover(True, placement="left")  # type: ignore
 ly.table_column("a", align="middle")  # type: ignore
 ly.shortcut("F5")  # type: ignore
+ly.spinner("square")  # type: ignore
+ly.progress_ring(label="x")  # type: ignore
 ly.span("a", colour="red")  # type: ignore
 ly.canvas(lambda: None)  # type: ignore
 ly.line_chart(["a"], ["x"])  # type: ignore

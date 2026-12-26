@@ -5,7 +5,7 @@ use std::time::Duration;
 mod headless;
 mod images;
 
-use layrs_core::{Command, CursorShape, Event, Fit, Kind, Live, Op, Phase, Place, Range64, Rect, RichSpan, Role, Shape, Shortcut, next_id};
+use layrs_core::{Command, CursorShape, Event, Fit, Kind, Live, Op, Phase, Place, Range64, Rect, RichSpan, Role, Shape, Shortcut, Spin, next_id};
 use layrs_platform::{FileDialog, FileRequest, Image, Inbox, MenuEntry, MenuUpdate, Outgoing, Render, Shell, WindowConfig};
 use layrs_style::{ColorRef, Decl, Theme, Value};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
@@ -72,6 +72,7 @@ fn kind(name: &str) -> PyResult<Kind> {
         "float" => Ok(Kind::Float),
         "sweep" => Ok(Kind::Sweep),
         "canvas" => Ok(Kind::Canvas),
+        "dial" => Ok(Kind::Dial),
         other => Err(PyValueError::new_err(format!("unknown node kind '{other}'"))),
     }
 }
@@ -395,6 +396,24 @@ fn set_target(id: u64, group: Option<String>) {
 }
 
 #[pyfunction]
+fn set_spin(id: u64, kind: &str) -> PyResult<()> {
+    let spin = match kind {
+        "ring" => Spin::Ring,
+        "dots" => Spin::Dots,
+        "bars" => Spin::Bars,
+        "orbit" => Spin::Orbit,
+        "pulse" => Spin::Pulse,
+        "wave" => Spin::Wave,
+        other => {
+            let known = "'ring', 'dots', 'bars', 'orbit', 'pulse' or 'wave'";
+            return Err(PyValueError::new_err(format!("kind must be {known}, not '{other}'")));
+        }
+    };
+    queue(Command::SetSpin { id, spin });
+    Ok(())
+}
+
+#[pyfunction]
 fn accept_files(id: u64) {
     queue(Command::AcceptFiles { id });
 }
@@ -700,6 +719,7 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_source, m)?)?;
     m.add_function(wrap_pyfunction!(set_target, m)?)?;
     m.add_function(wrap_pyfunction!(accept_files, m)?)?;
+    m.add_function(wrap_pyfunction!(set_spin, m)?)?;
     m.add_function(wrap_pyfunction!(reset_theme, m)?)?;
     m.add_function(wrap_pyfunction!(has_pending, m)?)?;
     m.add_function(wrap_pyfunction!(set_context, m)?)?;

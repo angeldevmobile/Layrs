@@ -27,6 +27,7 @@ pub struct Headless {
     others: Vec<(NodeId, Ui)>,
     windows: Vec<(NodeId, String, bool)>,
     size: (f32, f32),
+    born: Instant,
     board: Board,
 }
 
@@ -71,7 +72,7 @@ impl Headless {
     fn new(width: f32, height: f32) -> Headless {
         let mut ui = Ui::new();
         ui.resize(width, height);
-        Headless { ui, key: ROOT, others: Vec::new(), windows: Vec::new(), size: (width, height), board: Board::default() }
+        Headless { ui, key: ROOT, others: Vec::new(), windows: Vec::new(), size: (width, height), born: Instant::now(), board: Board::default() }
     }
 
     #[pyo3(signature = (id=0))]
@@ -195,14 +196,14 @@ impl Headless {
         found
     }
 
-    #[pyo3(signature = (scale=1.0))]
-    fn image<'py>(&mut self, py: Python<'py>, scale: f64) -> (u32, u32, Bound<'py, PyBytes>) {
+    #[pyo3(signature = (scale=1.0, at=None))]
+    fn image<'py>(&mut self, py: Python<'py>, scale: f64, at: Option<f64>) -> (u32, u32, Bound<'py, PyBytes>) {
         self.ui.layout();
         let (width, height) = self.rect(0).map_or((1.0, 1.0), |r| (r.2 as f64 * scale, r.3 as f64 * scale));
         let (width, height) = (width.round() as u32, height.round() as u32);
         let mut pixels = vec![0u32; (width * height) as usize];
         let base = self.ui.node(0).map(|n| n.style.bg).unwrap_or_default();
-        let later = Instant::now() + Duration::from_secs(5);
+        let later = at.map_or_else(|| Instant::now() + Duration::from_secs(5), |s| self.born + Duration::from_secs_f64(s));
         let mut renderer = layrs_render::CpuRenderer::new(width as u16, height as u16);
         renderer.render(&self.ui, scale, layrs_render::peniko_color(base), &mut pixels, true, later);
         let bytes: Vec<u8> = pixels.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]).collect();

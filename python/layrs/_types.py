@@ -28,6 +28,7 @@ FontSize: TypeAlias = float | Literal["xs", "sm", "base", "lg", "xl", "2xl", "3x
 FontWeight: TypeAlias = float | Literal["thin", "light", "normal", "medium", "semibold", "bold", "black"]
 ScrollbarShow: TypeAlias = Literal["hover", "always", "never"]
 Placement: TypeAlias = Literal["bottom", "bottom-center", "bottom-end", "top", "top-center", "top-end"]
+SpinnerKind: TypeAlias = Literal["ring", "dots", "bars", "orbit", "pulse", "wave"]
 Render: TypeAlias = Literal["auto", "cpu", "gpu"]
 
 Handler: TypeAlias = Callable[[], object]

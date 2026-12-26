@@ -70,6 +70,18 @@ python examples/showcase/chat.py
 
 There is more in [`examples/`](https://github.com/angeldevmobile/Layrs/tree/main/examples), including a [Git client](https://github.com/angeldevmobile/Layrs/blob/main/examples/git/app.py) with history, diffs, branches and stash (its interface is in Spanish).
 
+### Loading animations included
+
+Six spinners, bars and rings, in any size and colour. The engine moves them, so they never freeze while Python works. If none fits, draw your own with `ly.canvas`.
+
+[![Six spinners, two progress rings, two progress bars and a wave drawn on a canvas, all moving](https://raw.githubusercontent.com/angeldevmobile/Layrs/main/docs/images/loading.gif)](https://github.com/angeldevmobile/Layrs/blob/main/examples/15_loading.py)
+
+```python
+ly.spinner("dots", size=32, color="success")     # ring, dots, bars, orbit, pulse, wave
+ly.progress(done, h=10, color="warning")
+ly.progress_ring(done, size=72, label=lambda v: f"{v:.0f} MB")
+```
+
 ## What you can do
 
 - **Layouts that adapt.** Flexbox, grid, breakpoints and correct fractional scaling (125 %, 150 %).

@@ -34,6 +34,7 @@ impl Command {
             | Command::SetSource { id, .. }
             | Command::SetTarget { id, .. }
             | Command::AcceptFiles { id, .. }
+            | Command::SetSpin { id, .. }
             | Command::SetPlaceholder { id, .. }
             | Command::SetMask { id, .. }
             | Command::SetRows { id, .. }

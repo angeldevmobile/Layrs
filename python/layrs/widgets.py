@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from typing_extensions import Self, Unpack
 
     from ._types import (BoxProps, ButtonProps, Dynamic, GlyphProps, GridProps, Handler, InputProps, PanelProps, Reactive,
-                         StyleLike, TextareaProps, TextProps, Tracks)
+                         SpinnerKind, StyleLike, TextareaProps, TextProps, Tracks)
 
 _stack: list[int] = []
 _owners: list[Node] = []
@@ -231,12 +231,14 @@ def text(content: object = "", **props: Unpack[TextProps]) -> Node:
     return node
 
 
-def spinner(*, size: Dynamic[float] = 20, stroke: Dynamic[float] = 2, **props: Unpack[GlyphProps]) -> Node:
+def spinner(kind: Reactive[SpinnerKind] = "ring", *, size: Dynamic[float] = 20, stroke: Dynamic[float] = 2, **props: Unpack[GlyphProps]) -> Node:
     props.setdefault("w", size)
     props.setdefault("h", size)
     props.setdefault("color", "primary")
     props.setdefault("shrink", 0)
-    return _create("spinner", stroke=stroke, **props)
+    node = _create("spinner", stroke=stroke, **props)
+    _layrs.set_spin(node.id, _bind(kind, lambda v: _layrs.set_spin(node.id, v), node._effects))
+    return node
 
 
 def button(label: object = "", on_click: Handler | None = None, **props: Unpack[ButtonProps]) -> Node:

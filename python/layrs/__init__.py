@@ -1,7 +1,7 @@
 from .app import app, call_soon, on_start, run
 from .canvas import Painter, Point, canvas
 from .charts import bar_chart, line_chart, pie_chart
-from .controls import checkbox, progress, radio, slider, toggle
+from .controls import checkbox, progress, progress_ring, radio, slider, toggle
 from .dates import date_picker
 from .dialog import dialog
 from .files import open_file, open_files, open_folder, save_file
@@ -65,6 +65,7 @@ __all__ = [
     "pop",
     "popover",
     "progress",
+    "progress_ring",
     "quit",
     "radio",
     "rich_text",

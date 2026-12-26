@@ -106,6 +106,55 @@ def test_slider_steps_without_rounding_noise():
         ly.slider(step=0)
 
 
+def pixels_of(screen, at):
+    return screen.ui.image(1.0, at)[2]
+
+
+@pytest.mark.parametrize("kind", ["ring", "dots", "bars", "orbit", "pulse", "wave"])
+def test_every_spinner_moves_and_stays_in_its_box(kind):
+    chosen = ly.state(kind)
+
+    def main():
+        with ly.box(p=20, bg="#ffffff", w="100%", h="100%"):
+            ly.spinner(chosen, size=40, color="#ff0000")
+
+    screen = Screen(main, 80, 80)
+    first, second = pixels_of(screen, 10.0), pixels_of(screen, 10.25)
+    assert first != second
+    outside = [y * 80 + x for y in range(80) for x in range(80) if not (19 <= x <= 60 and 19 <= y <= 60)]
+    for frame in (first, second):
+        assert all(frame[i * 3:i * 3 + 3] == b"\xff\xff\xff" for i in outside)
+    chosen.set("ring" if kind != "ring" else "dots")
+    screen.settle()
+    assert pixels_of(screen, 10.0) != first
+
+
+def test_unknown_spinner_is_reported():
+    with pytest.raises(ValueError, match="'dots'"):
+        ly.spinner("square")
+
+
+def test_progress_ring_shows_its_value():
+    value = ly.state(25)
+
+    def main():
+        ly.progress_ring(value, max=50, size=80, color="#ff0000")
+        return ly.progress_ring(value, max=50, label=lambda v: f"{v:.0f} MB")
+
+    screen = Screen(main, 200, 200)
+    red = lambda: sum(1 for r, g, b in zip(*[iter(pixels_of(screen, 99.0))] * 3) if (r, g, b) == (255, 0, 0))
+    assert screen.texts() == ["50%", "25 MB"]
+    half = red()
+    value.set(100)
+    screen.settle()
+    assert screen.texts() == ["100%", "50 MB"] and red() > half * 1.7
+    value.set(None)
+    screen.settle()
+    assert screen.texts() == [] and pixels_of(screen, 10.0) != pixels_of(screen, 10.3)
+    with pytest.raises(ValueError, match="greater than 0"):
+        ly.progress_ring(1, max=0)
+
+
 def test_progress_fills_and_accepts_no_value():
     value = ly.state(25)
     screen = Screen(lambda: ly.progress(value, w=200, align_self="start"))

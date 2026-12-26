@@ -414,6 +414,17 @@ ly.progress()
 
 `on_change` is called while the thumb moves, and `on_commit` once when it is released. `step=None` allows any value. `ly.progress` without a value, or with `None`, moves without end. `color=` changes its colour.
 
+`ly.progress_ring` is the round version, with the value in the middle:
+
+```python
+done = ly.state(30)
+
+ly.progress_ring(done)
+ly.progress_ring(done, max=50, size=96, stroke=8, color="success", label=lambda v: f"{v:.0f} MB")
+```
+
+`label` is `True` for the percentage, `False` for nothing, or a function that receives the value. Without a value, the ring spins. For any other shape, draw it on a [canvas](#canvas).
+
 ### Icons
 
 `ly.icon(name, size=None, stroke=None)` draws one of the [Lucide](https://lucide.dev/icons) icons included in Layrs. `ly.icon.names()` lists them, and `ly.icon.license()` returns their licence.
@@ -445,7 +456,16 @@ ly.image("photo.jpg", w=48, h=48, fit="cover", radius="full", alt="Ada", on_erro
 
 ### Spinner
 
-`ly.spinner(size=20, stroke=2)` shows that something is in progress. While hidden it costs nothing.
+`ly.spinner(kind)` shows that something is in progress. `kind` is `"ring"` (the default), `"dots"`, `"bars"`, `"orbit"`, `"pulse"` or `"wave"`:
+
+```python
+loading = ly.state(True)
+
+ly.spinner()
+ly.spinner("dots", size=32, color="success", visible=loading)
+```
+
+`size` is 20 by default, and `stroke` is the line width of the ring. The animation runs in the engine, so it stays smooth while your code is busy. While hidden it costs nothing.
 
 ### Scroll
 

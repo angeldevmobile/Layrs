@@ -9,12 +9,12 @@ from . import _layrs
 from .icons import icon
 from .state import Effect, Signal, is_reactive, read, untracked
 from .style import Style
-from .widgets import Node, _create, _handler, text
+from .widgets import Node, _create, _handler, spinner, text
 
 if TYPE_CHECKING:
     from typing_extensions import Unpack
 
-    from ._types import ControlProps, Direction, Dynamic, RadioProps, Reactive
+    from ._types import ControlProps, Direction, Dynamic, GlyphProps, RadioProps, Reactive
 
 CONTROL = Style(direction="row", align="center", gap=8, radius=5, shrink=0, align_self="start", disabled={"opacity": 0.45})
 BOX = Style(w=18, h=18, radius=5, border="1.5 muted", center=True, shrink=0, transition="theme",
@@ -239,7 +239,8 @@ def progress(value: Reactive[float | None] = None, *, max: float = 100, **props:
     node = _create("box", **rest)
     _layrs.set_role(node.id, "progress")
     with node:
-        _create("box", h="100%", radius="full", bg=color, transition="theme", visible=lambda: part() is not None,
+        _create("box", h="100%", radius="full", bg=color, transition="theme", easing="ease-out",
+                visible=lambda: part() is not None,
                 w=lambda: f"{(part() or 0) * 100:.3f}%")
         _create("sweep", h="100%", w="100%", color=color, visible=lambda: part() is None)
 
@@ -249,3 +250,39 @@ def progress(value: Reactive[float | None] = None, *, max: float = 100, **props:
 
     node._effects.append(Effect(announce))
     return node
+
+
+def progress_ring(value: Reactive[float | None] = None, *, max: float = 100, size: float = 64, stroke: float = 6,
+                  label: bool | Callable[[float], object] = True, **props: Unpack[GlyphProps]) -> Node:
+    if max <= 0 or size <= 0 or stroke <= 0:
+        raise ValueError("max, size and stroke must be greater than 0")
+
+    def part():
+        found = read(value)
+        return None if found is None or math.isnan(found) else sorted((0.0, found / max, 1.0))[1]
+
+    def shown():
+        found = part()
+        if found is None:
+            return ""
+        return label(found * max) if callable(label) else f"{found * 100:.0f}%"
+
+    color: Any = props.pop("color", "primary")
+    rest: Any = {"transition": 200, "easing": "ease-out", "shrink": 0, **props, "w": size, "h": size, "center": True}
+    node = _create("dial", radius=stroke, stroke=lambda: (part() or 0) * 100,
+                   color=lambda: "transparent" if part() is None else read(color), **rest)
+    _layrs.set_role(node.id, "progress")
+    with node:
+        spinner(size=size, stroke=stroke, color=color, visible=lambda: part() is None)
+        if label:
+            text(shown, size=builtin_max(size * 0.22, 9), weight="semibold", visible=lambda: part() is not None)
+
+    def announce():
+        found = part()
+        _layrs.set_range(node.id, None if found is None else found * max, 0.0, float(max))
+
+    node._effects.append(Effect(announce))
+    return node
+
+
+builtin_max = max

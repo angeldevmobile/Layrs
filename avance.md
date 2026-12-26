@@ -405,6 +405,7 @@ Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `
 - Varias ventanas: `windows.py`; en `layrs-platform/src/lib.rs` cada ventana es un `Win` con su `Ui`, y `App::enter` cambia la actual. Probado en Windows, macOS, X11 y Sway (`tests/native/two_windows.py`, también en GitHub).
 - Recarga en vivo: `python -m layrs app.py` (`live.py`). Reconoce cada `ly.state` por archivo, función y texto de su línea.
 - Ejemplo de todo esto: `examples/14_dashboard.py`.
+- Animaciones de carga: `ly.spinner(kind)` (seis) y `ly.progress_ring`, pintadas en `layrs-render/src/lib.rs`; ejemplo `15_loading.py`. El GIF del README se genera con `python docs/images/loading.py`.
 
 `_layrs.Headless` mueve la interfaz sin ventana (ratón, teclado y capturas); `tests/python/screen.py` lo envuelve para los tests.
 
