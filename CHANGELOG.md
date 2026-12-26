@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **`icon=` in `ly.app`**: the path of a `.png` for the window and the taskbar.
+- On Windows, an app turned into an `.exe` shows the icon of that file in its windows.
+- The guide explains how to share an app with PyInstaller.
+
 ## 0.2.0 (26 December 2026)
 
 This release adds the everyday widgets, charts, a canvas, drag and drop, several windows and live reload. Code written for 0.1.2 keeps working.

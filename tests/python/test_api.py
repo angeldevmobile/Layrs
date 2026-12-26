@@ -932,3 +932,12 @@ def test_disabled_is_not_a_style(look):
     busy.set(True)
     with pytest.raises(TypeError, match="True or False"):
         busy.set(look)
+
+
+def test_the_icon_of_the_app_is_checked_early(tmp_path):
+    with pytest.raises(ValueError, match="png"):
+        ly.app(icon="logo.ico")
+    with pytest.raises(FileNotFoundError, match="missing"):
+        ly.app(icon=tmp_path / "missing.png")
+    (tmp_path / "logo.png").write_bytes(b"")
+    assert callable(ly.app(icon=tmp_path / "logo.png"))

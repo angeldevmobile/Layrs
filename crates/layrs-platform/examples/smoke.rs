@@ -23,6 +23,7 @@ fn main() {
         height: 200.0,
         reply_wait: std::time::Duration::from_millis(32),
         render: Default::default(),
+        icon: None,
     };
     run(config, &inbox, tx).unwrap();
 }

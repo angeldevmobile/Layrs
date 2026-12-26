@@ -50,6 +50,7 @@ ly.run()
 |---|---|---|
 | `title` | `"Layrs"` | Window title |
 | `size` | `(800, 600)` | Initial width and height |
+| `icon` | `None` | From 0.2.1. Path of a `.png` for the window and the taskbar. It should be square, 256×256 or more. On macOS and Wayland the icon comes from the installed app instead |
 | `render` | `"auto"` | `"cpu"`, `"gpu"` or `"auto"`, which uses the CPU on screens up to 2560×1440 and the GPU above that |
 | `reply_wait` | `32` | Longest time, in milliseconds, that the window waits for Python to build new list rows before drawing |
 
@@ -1018,7 +1019,7 @@ Each time you save one of its `.py` files, the interface is built again in the s
 - The signals keep their value, unless you change the line that creates them. Only plain values are kept, such as numbers, texts, dates, lists and dicts; objects of your own classes start again.
 - With an error, the window shows it. Save again once it is fixed.
 - `@ly.on_start` functions run again, and async tasks are cancelled first. Threads and other things that you started yourself go on, so your code may start them twice. The environment variable `LAYRS_LIVE` is `1` in this mode.
-- The initial size of the window and `render` need a restart.
+- The initial size of the window, `icon` and `render` need a restart.
 
 ## Sharing your app
 
@@ -1035,7 +1036,7 @@ The result is the folder `dist/My app`. Share the whole folder, not only the `.e
 |---|---|
 | `--windowed` | Opens without a console behind the window |
 | `--onefile` | Makes a single file instead of a folder. It unpacks itself each time it opens |
-| `--icon app.ico` | Icon of the `.exe` file. The title bar of the window still shows the default one |
+| `--icon app.ico` | Icon of the `.exe` file. On Windows its windows use it too, from Layrs 0.2.1, unless you set `icon=` in `ly.app` |
 | `--add-data "assets;assets"` | Includes a folder with your images and other files. On macOS and Linux, write `:` instead of `;` |
 
 As a reference, the [dashboard example](../examples/14_dashboard.py) takes 37 MB as a folder and 17 MB as a single file on Windows.

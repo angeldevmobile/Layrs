@@ -44,7 +44,7 @@ async def load() -> None:
     ly.call_soon(count.set, 3)
 
 
-@ly.app(title="Types", size=(640, 480), render="cpu")
+@ly.app(title="Types", size=(640, 480), render="cpu", icon="logo.png")
 def main() -> None:
     with ly.column(fill=True, gap=lambda: 8 if count() else 16, style=[card, ly.fade, None, {"p": 4}]) as root:
         assert_type(root, ly.Node)

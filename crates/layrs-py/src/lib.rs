@@ -600,14 +600,17 @@ fn flush() {
 }
 
 #[pyfunction]
-#[pyo3(signature = (title, width, height, reply_wait=0.032, render="auto"))]
-fn run(py: Python<'_>, title: String, width: f64, height: f64, reply_wait: f64, render: &str) -> PyResult<()> {
+#[pyo3(signature = (title, width, height, reply_wait=0.032, render="auto", icon=None))]
+fn run(
+    py: Python<'_>, title: String, width: f64, height: f64, reply_wait: f64, render: &str, icon: Option<std::path::PathBuf>,
+) -> PyResult<()> {
     let render = Render::parse(render)
         .ok_or_else(|| PyValueError::new_err(format!("render={render:?} is not valid: use \"auto\", \"cpu\" or \"gpu\"")))?;
+    let icon = icon.map(|path| Image::png(&path)).transpose().map_err(PyValueError::new_err)?;
     flush();
     let out = CHANNEL.0.lock().unwrap().clone();
     let reply_wait = Duration::from_secs_f64(reply_wait.max(0.0));
-    let config = WindowConfig { title, width, height, reply_wait, render };
+    let config = WindowConfig { title, width, height, reply_wait, render, icon };
     py.detach(move || layrs_platform::run(config, &INBOX, out)).map_err(PyRuntimeError::new_err)
 }
 

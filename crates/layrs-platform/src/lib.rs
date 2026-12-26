@@ -2,6 +2,7 @@ mod access;
 mod dialogs;
 #[cfg(not(any(target_os = "macos", all(windows, not(test)))))]
 mod drawn;
+mod icon;
 mod ime;
 mod menus;
 mod native;
@@ -44,6 +45,7 @@ pub struct WindowConfig {
     pub height: f64,
     pub reply_wait: std::time::Duration,
     pub render: Render,
+    pub icon: Option<Image>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -575,6 +577,7 @@ impl App<'_> {
             .with_inner_size(LogicalSize::new(width, height))
             .with_visible(false);
         let window = Arc::new(event_loop.create_window(attrs).map_err(|e| e.to_string())?);
+        icon::set(&window, self.win.config.icon.as_ref());
         let main = self.others.iter().find(|w| w.key == ROOT).and_then(|w| w.gfx.as_ref()).map(|g| g.window.clone());
         let over = main.and_then(|w| Some((w.outer_size(), w.outer_position().ok()?)));
         let center = over.or_else(|| window.current_monitor().map(|m| (m.size(), m.position())));

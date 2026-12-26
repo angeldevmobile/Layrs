@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import os
 import signal
 import threading
 import traceback
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
 
 F = TypeVar("F", bound=Callable[[], object])
 
-_app: dict[str, Any] = {"main": None, "title": "Layrs", "size": (800, 600), "reply_wait": 32, "render": "auto"}
+_app: dict[str, Any] = {"main": None, "title": "Layrs", "size": (800, 600), "reply_wait": 32, "render": "auto", "icon": None}
 _RENDERS = ("auto", "cpu", "gpu")
 _on_start: list[Callable[[], object]] = []
 _loop: list[asyncio.AbstractEventLoop | None] = [None]
@@ -32,12 +33,18 @@ _attach_lock = threading.Lock()
 
 
 def app(title: str = "Layrs", size: tuple[float, float] = (800, 600), reply_wait: float = 32,
-        render: Render = "auto") -> Callable[[F], F]:
+        render: Render = "auto", icon: str | os.PathLike[str] | None = None) -> Callable[[F], F]:
     if render not in _RENDERS:
         raise ValueError(f"render={render!r} is not valid: use 'auto', 'cpu' or 'gpu'")
+    if icon is not None:
+        icon = os.fspath(icon)
+        if not icon.lower().endswith(".png"):
+            raise ValueError(f"icon={icon!r}: use the path of a .png")
+        if not os.path.isfile(icon):
+            raise FileNotFoundError(f"icon={icon!r}: there is no such file")
 
     def register(main: F) -> F:
-        _app.update(main=main, title=title, size=size, reply_wait=reply_wait, render=render)
+        _app.update(main=main, title=title, size=size, reply_wait=reply_wait, render=render, icon=icon)
         return main
 
     return register
@@ -226,7 +233,7 @@ def _start(main, options):
     dispatcher.start()
     previous = signal.signal(signal.SIGINT, signal.SIG_DFL)
     try:
-        _layrs.run(title or _app["title"], float(width), float(height), _app["reply_wait"] / 1000, _app["render"])
+        _layrs.run(title or _app["title"], float(width), float(height), _app["reply_wait"] / 1000, _app["render"], _app["icon"])
     finally:
         signal.signal(signal.SIGINT, previous)
         dispatcher.join(timeout=2)
