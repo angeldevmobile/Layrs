@@ -352,7 +352,9 @@ Lo último: la 0.1.1, preparada y sin publicar. Antes, la 0.1.0 en PyPI.
 
 Además, `ly.textarea` (0.2.0) está hecho en la rama `textarea`, sin unir a `main`. Ejemplo: `examples/11_textarea.py`. Falta probarlo con un IME real y con un lector de pantalla real, y hacer más rápida la escritura con textos de más de 100 KB (se rehace el layout entero en cada tecla).
 
-Estado de los tests: 54 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 19 en `layrs-platform` (18 en Linux, 12 en macOS), 1 en `layrs-text`, 2 unitarios y 2 de integración en `layrs-render` y 53 en Python. Todos pasan.
+También en esa rama: `ly.text` parte las palabras de 20 caracteres o más que no caben.
+
+Estado de los tests: 55 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 19 en `layrs-platform` (18 en Linux, 12 en macOS), 2 en `layrs-text`, 2 unitarios y 2 de integración en `layrs-render` y 53 en Python. Todos pasan.
 
 ## Siguiente
 

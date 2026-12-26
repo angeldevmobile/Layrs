@@ -1357,6 +1357,23 @@ fn textareas_edit_several_lines() {
 }
 
 #[test]
+fn long_words_stay_inside_a_row() {
+    let mut ui = Ui::new();
+    ui.resize(300.0, 400.0);
+    let row = create(&mut ui, ROOT, Kind::Box, decl(&[("direction", "row".into()), ("gap", 8.0.into())]), None, false);
+    let avatar = create(&mut ui, row, Kind::Box, decl(&[("w", 40.0.into()), ("h", 40.0.into()), ("shrink", 0.0.into())]), None, false);
+    let column = create(&mut ui, row, Kind::Box, decl(&[]), None, false);
+    let url = create(&mut ui, column, Kind::Text, decl(&[]), Some(&"0123456789abcdef".repeat(8)), false);
+    let label = create(&mut ui, ROOT, Kind::Button, decl(&[("w", 20.0.into())]), Some("Guardar"), false);
+    ui.layout();
+    let lines = |id| ui.node(id).unwrap().text_layout.as_ref().unwrap().len();
+    let r = ui.node(url).unwrap().rect;
+    assert!(r.x + r.w <= 300.0 && r.w > 200.0 && lines(url) > 2, "{r:?}");
+    assert_eq!(ui.node(avatar).unwrap().rect.w, 40.0);
+    assert_eq!(lines(label), 1);
+}
+
+#[test]
 fn textareas_wrap_grow_and_scroll() {
     let mut ui = Ui::new();
     ui.resize(400.0, 600.0);

@@ -38,7 +38,7 @@ Si el estilo resuelto no cambia, no se toca nada. Si solo cambian propiedades vi
 
 ## Layout y texto
 
-Cada nodo tiene un nodo espejo en taffy. Los nodos con texto son hojas con contexto: taffy llama al medidor, que corta el texto con parley al ancho disponible (`MinContent` = ancho 0, `MaxContent` = sin límite). Con `truncate=True` el texto no se corta en líneas y su ancho mínimo es 0, para que pueda encogerse en una fila.
+Cada nodo tiene un nodo espejo en taffy. Los nodos con texto son hojas con contexto: taffy llama al medidor, que corta el texto con parley al ancho disponible (`MinContent` = ancho 0, `MaxContent` = sin límite). Con `truncate=True` el texto no se corta en líneas y su ancho mínimo es 0, para que pueda encogerse en una fila. Las palabras de 20 caracteres o más (URLs, rutas, hashes) se parten si no caben en la línea y no fijan el ancho mínimo; las más cortas nunca se parten, para que una etiqueta en un botón estrecho no se rompa letra a letra. En los campos de texto se parte cualquier palabra que no quepa.
 
 Tras calcular el layout, `place` recorre el árbol, guarda rectángulos absolutos (`rect` y `content`) y vuelve a cortar cada texto al ancho final para aplicar la alineación. parley aplica la alineación al cortar las líneas, así que `set_alignment` va antes de `break_all_lines`.
 
