@@ -1,6 +1,6 @@
 # Layrs guide
 
-This guide covers the whole public API of Layrs 0.1.1. The first half explains how to build an app; the second half is a reference for [widgets](#widgets), [styles](#styles) and [desktop features](#desktop-integration).
+This guide covers the whole public API of Layrs 0.1.2. The first half explains how to build an app; the second half is a reference for [widgets](#widgets), [styles](#styles) and [desktop features](#desktop-integration).
 
 Every example assumes `import layrs as ly`.
 
@@ -554,7 +554,7 @@ ly.box(h=40, bg="surface", border="1 subtle", transition=120, on_click=lambda: N
 
 If several apply at once, the lower in the table wins.
 
-In a widget, `disabled=` says whether it is disabled. To change how that looks, use `style=`:
+In a widget, `disabled=` says whether it is disabled, so it takes `True` or `False`. To change how that looks, use `style=`:
 
 ```python
 ly.button("Save", disabled=True, style=ly.style(disabled={"opacity": 0.3}))

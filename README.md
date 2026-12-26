@@ -223,7 +223,7 @@ Python declares the interface once and then sends small changes. Rust keeps the 
 
 Layrs is in **alpha**: it works on all three systems, but the API may still change. Known gaps:
 
-- On Wayland, tested on GNOME and Sway, version 0.1.1 cannot hide its window, and copy and paste fail without XWayland. Both are fixed for the next version. KDE has not been tested yet.
+- On Linux it has been tested on X11, and on Wayland with GNOME and Sway, but not yet with KDE.
 
 Ideas and problems are welcome in the [issues](https://github.com/angeldevmobile/Layrs/issues).
 

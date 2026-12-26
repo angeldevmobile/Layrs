@@ -211,7 +211,7 @@ Medido en un portátil con Intel Core i7-1165G7, Windows 11 y Python 3.13. Méto
 
 Layrs está en fase **alfa**: funciona en los tres sistemas, pero la API todavía puede cambiar. Lo que falta:
 
-- En Wayland, probado con GNOME y Sway, la versión 0.1.1 no puede ocultar su ventana, y copiar y pegar fallan sin XWayland. Las dos cosas están arregladas para la próxima versión. Falta probar KDE.
+- En Linux está probado con X11, y en Wayland con GNOME y Sway. Falta probar KDE.
 
 ## Desarrollo
 

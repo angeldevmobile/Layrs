@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "layrs"
-version = "0.1.1"
+version = "0.1.2"
 description = "Native desktop interfaces for Python: responsive, animated and fast, with a Rust engine"
 readme = "README.md"
 license = "MIT OR Apache-2.0"

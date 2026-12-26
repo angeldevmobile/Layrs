@@ -368,7 +368,7 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 
 - `docs/guide.md`: guía en inglés de toda la API pública, enlazada desde `README.md`. `CHANGELOG.md`: notas de cada versión.
 - `tests/python/test_guide.py` ejecuta cada ejemplo de la guía y comprueba que aparezcan todos los nombres públicos, estilos y opciones del tema: al añadir uno hay que documentarlo.
-- Corregido en los README: `disabled={...}` en `ly.button` dejaba el botón desactivado siempre. El aspecto se cambia con `style=ly.style(disabled={...})`. La página de PyPI lo muestra mal hasta la próxima versión.
+- Corregido en los README: `disabled={...}` en `ly.button` dejaba el botón desactivado siempre. El aspecto se cambia con `style=ly.style(disabled={...})`. Desde la 0.1.2, un dict en `disabled=` da un `TypeError` que lo explica.
 
 ## Linux con Wayland (26-12-2026)
 
@@ -389,7 +389,7 @@ Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `
 
 ## Siguiente
 
-**Después:** publicar la 0.1.2 con los arreglos de Wayland.
+**Después:** probar Wayland con KDE y con una GPU real.
 
 **Más adelante:** probar el IME con un teclado real (añadir coreano o japonés en Windows). Después, seguir el camino «nativa»: GPU compartida entre ventanas, y opcionalmente `ly.alert`/`ly.confirm` nativos. Pendientes pequeños: el hash que se sale en la app git con la ventana estrecha, una prueba de sesión larga para detectar fugas de memoria y el anclaje de la lista al vaciar el filtro. Falta probar el diálogo eligiendo una carpeta de verdad (solo se probó cancelando).
 

@@ -918,3 +918,16 @@ def test_images_download_from_urls(monkeypatch, capsys):
         server.shutdown()
         server.server_close()
         _download._cache.clear()
+
+
+@pytest.mark.parametrize("look", [{"opacity": 0.4}, ly.style(opacity=0.4)])
+def test_disabled_is_not_a_style(look):
+    with pytest.raises(TypeError, match=r"style=ly.style\(disabled="):
+        ly.button("Save", disabled=look)
+    with pytest.raises(TypeError, match=r"style=ly.style\(disabled="):
+        ly.input(disabled=lambda: look)
+    busy = ly.state(False)
+    ly.button("Save", disabled=busy, style=ly.style(disabled={"opacity": 0.4}))
+    busy.set(True)
+    with pytest.raises(TypeError, match="True or False"):
+        busy.set(look)

@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from . import _layrs
 from .state import Effect, Signal, is_reactive, read
-from .style import as_dicts
+from .style import Style, as_dicts
 
 if TYPE_CHECKING:
     from typing_extensions import Self, Unpack
@@ -100,6 +100,13 @@ def _handler(name, fn):
     return fn
 
 
+def _disabled(value):
+    if isinstance(value, (dict, Style)):
+        raise TypeError("disabled= expects True or False. To change how a disabled widget looks, use "
+                        "style=ly.style(disabled={...})")
+    return bool(value)
+
+
 SELECTED = {"active": {"bg": "primary/15"}}
 
 
@@ -123,12 +130,12 @@ def _create(kind: Any, *, node_id=None, text=None, effects=None, events=None, co
     if content is not None:
         text = _as_text(_bind(content, lambda v: _layrs.set_text(node_id, _as_text(v)), effects))
 
+    off = _disabled(_bind(disabled, lambda v: _layrs.set_disabled(node_id, _disabled(v)), effects))
     parent = _stack[-1] if _stack else None
     _layrs.create(node_id, kind, parent, base + [current], text, on_click is not None or kind == "button", index)
 
-    if disabled is not None:
-        if _bind(disabled, lambda v: _layrs.set_disabled(node_id, bool(v)), effects):
-            _layrs.set_disabled(node_id, True)
+    if off:
+        _layrs.set_disabled(node_id, True)
     if selected is not None:
         if _bind(selected, lambda v: _layrs.set_active(node_id, bool(v)), effects):
             _layrs.set_active(node_id, True)

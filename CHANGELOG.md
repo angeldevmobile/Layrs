@@ -1,12 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 (26 December 2026)
+
+This release makes Layrs work well on Linux with Wayland. It has been tested on GNOME and Sway, but not yet on KDE.
 
 ### Fixed
 
 - **Wayland:** copy and paste work without XWayland.
 - **Wayland:** `ly.hide_window()` and `close_to_tray=True` hide the window. They did nothing before.
 - **Wayland:** windows open at the size you ask for with fractional scaling (125 %, 150 %) and on GNOME, where the title bar used to take space from the content.
+
+### Changed
+
+- A dict in `disabled=`, such as `ly.button("Save", disabled={"opacity": 0.4})`, now raises an error that explains what to write. It used to disable the widget for good without a warning. An example in the 0.1.1 README made this mistake. To change how a disabled widget looks, use `style=ly.style(disabled={...})`.
+
+To upgrade: `pip install --upgrade layrs`
 
 ## 0.1.1 (26 December 2026)
 
