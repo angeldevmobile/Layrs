@@ -815,9 +815,7 @@ def test_image_sources_and_validation(tmp_path):
     for value in (path, str(path), path.read_bytes(), bytearray(b"x"), None, ""):
         src.set(value)
     _layrs.flush()
-    with pytest.raises(ValueError, match="does not download"):
-        ly.image("https://example.com/a.png")
-    with pytest.raises(TypeError, match="path, bytes or None"):
+    with pytest.raises(TypeError, match="path, a URL, bytes or None"):
         ly.image(3)
     with pytest.raises(ValueError, match="fit"):
         ly.image(path, fit="stretch")
@@ -847,3 +845,75 @@ def test_image_errors_reach_the_app(tmp_path, capsys):
     assert seen == nodes and fine not in seen
     assert len(errors) == 1 and errors[0]
     assert "rota.png" in capsys.readouterr().err
+
+
+def test_images_download_from_urls(monkeypatch, capsys):
+    import http.server
+    import threading
+
+    from layrs import _download
+
+    png = _png(12, 8)
+    asked = []
+
+    class Site(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append((self.path, self.headers["User-Agent"]))
+            if self.path == "/file":
+                self.send_response(302)
+                self.send_header("Location", "file:///etc/passwd")
+                self.end_headers()
+                return
+            self.send_response(200 if self.path in ("/a.png", "/big") else 404)
+            self.end_headers()
+            self.wfile.write(png if self.path == "/a.png" else b"x" * 5000)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    sent = []
+    finished = threading.Semaphore(0)
+    calls = []
+    monkeypatch.setattr(_download, "call_soon", lambda *call: (calls.append(call), finished.release()))
+    monkeypatch.setattr(_download, "MAX_BYTES", 4000)
+    monkeypatch.setattr(_layrs, "set_image", lambda *args: sent.append(args))
+
+    def settle(count):
+        for _ in range(count):
+            assert finished.acquire(timeout=20)
+        while calls:
+            fn, *args = calls.pop()
+            fn(*args)
+
+    try:
+        errors = []
+        src = ly.state(base + "/a.png")
+        first, second = ly.image(src), ly.image(base + "/a.png")
+        assert sent == [], "nothing blocks while it downloads"
+        settle(1)
+        assert sorted(sent) == sorted([(first.id, png, base + "/a.png"), (second.id, png, base + "/a.png")])
+        assert asked == [("/a.png", "layrs")], "the same URL is asked for once"
+        sent.clear()
+        third = ly.image(base + "/a.png")
+        assert sent == [(third.id, png, base + "/a.png")], "and then comes from memory"
+
+        for path in ("/no", "/file", "/big"):
+            ly.image(base + path, on_error=errors.append)
+        settle(3)
+        assert len(errors) == 3
+        assert any("404" in e for e in errors) and any("larger" in e for e in errors)
+
+        sent.clear()
+        src.set(base + "/late")
+        src.set(None)
+        gone = ly.image(base + "/late2", on_error=errors.append)
+        gone.remove()
+        settle(2)
+        assert sent == [(first.id, None)] and len(errors) == 3, "late answers are ignored"
+    finally:
+        server.shutdown()
+        server.server_close()
+        _download._cache.clear()

@@ -2,6 +2,7 @@ use std::any::Any;
 use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use layrs_style::{Decl, Interaction, Resolved, TextAlign, Value};
 use layrs_text::TextLayout;
@@ -84,6 +85,8 @@ pub struct Node {
     pub(crate) layout_node: taffy::NodeId,
     pub access: Option<Box<Access>>,
     pub picture: Option<Picture>,
+    pub(crate) picture_since: Option<Instant>,
+    pub(crate) picture_size: Option<[f32; 2]>,
     pub fit: Fit,
 }
 
@@ -122,17 +125,50 @@ pub struct Picture {
     pub size: [f32; 2],
     pub bytes: usize,
     pub pixels: Arc<dyn Any + Send + Sync>,
+    pub timeline: Option<Arc<Timeline>>,
 }
 
 impl Picture {
-    pub fn new(size: [f32; 2], bytes: usize, pixels: Arc<dyn Any + Send + Sync>) -> Picture {
-        Picture { id: next_id(), size, bytes, pixels }
+    pub fn new(size: [f32; 2], bytes: usize, pixels: Arc<dyn Any + Send + Sync>, timeline: Option<Timeline>) -> Picture {
+        Picture { id: next_id(), size, bytes, pixels, timeline: timeline.map(Arc::new) }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Timeline {
+    pub ends: Vec<u32>,
+    pub plays: Option<u32>,
+}
+
+impl Timeline {
+    pub(crate) fn at(&self, elapsed: Duration) -> (usize, Option<Duration>) {
+        let last = self.ends.len() - 1;
+        let total = self.ends[last].max(1) as u128;
+        let ms = elapsed.as_millis();
+        if self.plays.is_some_and(|n| ms >= total * n as u128) {
+            return (last, None);
+        }
+        let (round, inside) = (ms / total, ms % total);
+        let frame = self.ends.partition_point(|end| *end as u128 <= inside).min(last);
+        let end = round * total + self.ends[frame] as u128;
+        let stops = frame == last && self.plays.is_some_and(|n| round + 1 >= n as u128);
+        (frame, (!stops).then(|| Duration::from_millis(end as u64)))
     }
 }
 
 impl Node {
     pub(crate) fn natural(&self) -> Option<[f32; 2]> {
-        self.picture.as_ref().map(|p| p.size)
+        self.picture.as_ref().map(|p| p.size).or(self.picture_size)
+    }
+
+    pub fn picture_frame(&self, now: Instant) -> usize {
+        self.playing(now).map_or(0, |(frame, _)| frame)
+    }
+
+    pub(crate) fn playing(&self, now: Instant) -> Option<(usize, Option<Instant>)> {
+        let since = self.picture_since?;
+        let (frame, next) = self.picture.as_ref()?.timeline.as_ref()?.at(now.saturating_duration_since(since));
+        Some((frame, next.map(|d| since + d)))
     }
 
     pub fn picture_rect(&self) -> Option<Rect> {
@@ -275,6 +311,7 @@ pub enum Command {
     SetMask { id: NodeId, mask: Option<char> },
     SetRows { id: NodeId, min: u16, max: u16 },
     SetImage { id: NodeId, picture: Option<Picture> },
+    SetImageSize { id: NodeId, size: [f32; 2] },
     SetFit { id: NodeId, fit: Fit },
     SetSystemTimings { caret_blink: Option<f32>, double_click: Option<f32> },
     Focus { id: Option<NodeId> },

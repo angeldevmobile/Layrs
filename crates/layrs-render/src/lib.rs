@@ -9,7 +9,7 @@ mod canvas;
 mod damage;
 mod picture;
 pub use canvas::{Canvas, CpuRenderer};
-pub use picture::{Level, decode};
+pub use picture::{Level, decode, probe};
 pub use vello;
 pub use vello_cpu;
 
@@ -119,7 +119,7 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut impl Canvas, parent: Affine, fram
     if node.kind == Kind::Icon {
         paint_icon(node, &v, scene, t);
     } else if node.kind == Kind::Image {
-        paint_picture(node, &v, scene, t);
+        paint_picture(node, &v, scene, t, frame.now);
     } else if node.kind == Kind::Spinner {
         paint_spinner(node, &v, scene, t, frame.now);
     } else if node.kind == Kind::Input {
@@ -188,14 +188,14 @@ pub(crate) fn clips(node: &Node) -> bool {
     node.style.clip || node.scroller.is_some() || node.resizing()
 }
 
-fn paint_picture(node: &Node, v: &Visual, scene: &mut impl Canvas, t: Affine) {
+fn paint_picture(node: &Node, v: &Visual, scene: &mut impl Canvas, t: Affine, now: Instant) {
     let (Some(picture), Some(at)) = (&node.picture, node.picture_rect()) else { return };
     let (c, r) = (node.content, node.rect);
     if c.w <= 0.0 || c.h <= 0.0 {
         return;
     }
     let k = t.determinant().abs().sqrt();
-    let Some(level) = picture::level(picture, at.w as f64 * k, at.h as f64 * k) else { return };
+    let Some(level) = picture::level(picture, node.picture_frame(now), at.w as f64 * k, at.h as f64 * k) else { return };
     let inset = (c.x - r.x).min(c.y - r.y).min(r.x + r.w - c.x - c.w).min(r.y + r.h - c.y - c.h).max(0.0);
     let frame = rounded(c, v.radius.map(|x| (x - inset).max(0.0)), 0.0);
     let round = v.radius.iter().any(|x| *x > inset);

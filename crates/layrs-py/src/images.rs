@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io::Read;
 use std::panic::catch_unwind;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -10,11 +11,13 @@ use layrs_platform::Outgoing;
 
 const CACHE_BYTES: usize = 64 << 20;
 
+const HEAD: u64 = 256 << 10;
+
 type Key = (PathBuf, u64, Option<SystemTime>);
 
 pub enum Source {
     File(PathBuf),
-    Bytes(Vec<u8>),
+    Bytes(Vec<u8>, Option<String>),
 }
 
 struct Job {
@@ -43,9 +46,25 @@ static JOBS: LazyLock<Mutex<Sender<Job>>> = LazyLock::new(|| {
     Mutex::new(tx)
 });
 
-fn key(path: &PathBuf) -> Option<Key> {
-    let meta = std::fs::metadata(path).ok()?;
-    Some((path.clone(), meta.len(), meta.modified().ok()))
+fn key(source: &Source) -> Option<Key> {
+    match source {
+        Source::File(path) => {
+            let meta = std::fs::metadata(path).ok()?;
+            Some((path.clone(), meta.len(), meta.modified().ok()))
+        }
+        Source::Bytes(bytes, name) => Some((PathBuf::from(name.as_ref()?), bytes.len() as u64, None)),
+    }
+}
+
+fn size(source: &Source) -> Option<[f32; 2]> {
+    match source {
+        Source::Bytes(bytes, _) => layrs_platform::probe_image(&bytes[..bytes.len().min(HEAD as usize)]),
+        Source::File(path) => {
+            let mut head = Vec::new();
+            std::fs::File::open(path).ok()?.take(HEAD).read_to_end(&mut head).ok()?;
+            layrs_platform::probe_image(&head)
+        }
+    }
 }
 
 impl State {
@@ -68,10 +87,7 @@ impl State {
 }
 
 pub fn request(id: NodeId, source: Option<Source>) -> Option<Command> {
-    let known = match &source {
-        Some(Source::File(path)) => key(path),
-        _ => None,
-    };
+    let known = source.as_ref().and_then(key);
     let mut state = STATE.lock().unwrap();
     state.waiting.retain(|j| j.id != id);
     let Some(source) = source else {
@@ -82,11 +98,12 @@ pub fn request(id: NodeId, source: Option<Source>) -> Option<Command> {
         state.latest.remove(&id);
         return Some(Command::SetImage { id, picture: Some(picture) });
     }
+    let size = size(&source);
     state.tickets += 1;
     let ticket = state.tickets;
     state.latest.insert(id, ticket);
     state.waiting.push(Job { id, ticket, source });
-    None
+    size.map(|size| Command::SetImageSize { id, size })
 }
 
 pub fn dispatch() {
@@ -101,21 +118,18 @@ pub fn dispatch() {
 }
 
 fn load(source: &Source) -> Result<Picture, String> {
-    match source {
-        Source::Bytes(bytes) => layrs_platform::decode_image(bytes),
-        Source::File(path) => {
-            let found = key(path);
-            if let Some(picture) = found.as_ref().and_then(|k| STATE.lock().unwrap().cached(k)) {
-                return Ok(picture);
-            }
-            let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-            let picture = layrs_platform::decode_image(&bytes)?;
-            if let Some(key) = found {
-                STATE.lock().unwrap().keep(key, &picture);
-            }
-            Ok(picture)
-        }
+    let found = key(source);
+    if let Some(picture) = found.as_ref().and_then(|k| STATE.lock().unwrap().cached(k)) {
+        return Ok(picture);
     }
+    let picture = match source {
+        Source::Bytes(bytes, _) => layrs_platform::decode_image(bytes),
+        Source::File(path) => layrs_platform::decode_image(&std::fs::read(path).map_err(|e| e.to_string())?),
+    }?;
+    if let Some(key) = found {
+        STATE.lock().unwrap().keep(key, &picture);
+    }
+    Ok(picture)
 }
 
 fn work(rx: &Mutex<Receiver<Job>>) {

@@ -5,9 +5,9 @@ import sys
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal
 
-from . import _layrs
+from . import _download, _layrs
 from .state import Effect
-from .widgets import Node, _bind, _create, _handler
+from .widgets import Node, _bind, _create, _handler, handlers
 
 if TYPE_CHECKING:
     from typing_extensions import Unpack
@@ -24,10 +24,8 @@ def _source(value: object) -> str | bytes | None:
         return bytes(value)
     if isinstance(value, (str, os.PathLike)):
         path = os.fsdecode(value)
-        if path.lower().startswith(("http://", "https://")):
-            raise ValueError("ly.image does not download files: fetch the URL yourself and pass the bytes")
-        return os.path.abspath(path)
-    raise TypeError(f"ly.image expects a path, bytes or None, not {type(value).__name__}")
+        return path if _download.is_url(path) else os.path.abspath(path)
+    raise TypeError(f"ly.image expects a path, a URL, bytes or None, not {type(value).__name__}")
 
 
 def _fit(value: Any) -> str:
@@ -45,7 +43,25 @@ def image(src: Reactive[ImageSource], *, fit: Reactive[Literal["contain", "cover
     def load(value: object) -> None:
         source = _source(value)
         shown[0] = "image" if isinstance(source, bytes) else source
-        _layrs.set_image(node_id, source)
+        if not isinstance(source, str) or not _download.is_url(source):
+            _layrs.set_image(node_id, source)
+            return
+        url = source
+        data = _download.cached(url)
+        if data is not None:
+            _layrs.set_image(node_id, data, url)
+            return
+
+        def done(data: bytes | None, error: str) -> None:
+            if shown[0] != url or node_id not in handlers:
+                return
+            if data is None:
+                _layrs.set_image(node_id, None)
+                failed(error)
+            else:
+                _layrs.set_image(node_id, data, url)
+
+        _download.fetch(url, done)
 
     def failed(message: str) -> None:
         if on_error is not None:

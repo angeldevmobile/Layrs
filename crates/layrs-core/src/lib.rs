@@ -21,7 +21,7 @@ pub use layrs_text as text;
 pub use edit::{Clipboard, CursorShape, Key, Mods, layout_text, line_height, text_offset};
 pub use anim::{Leaving, Visual};
 pub use scroll::scrollbar;
-pub use tree::{Access, Command, Edit, Event, Fit, Kind, Live, Node, NodeId, Picture, Preedit, ROOT, Rect, Rows, Scroller, next_id};
+pub use tree::{Access, Command, Edit, Event, Fit, Kind, Live, Node, NodeId, Picture, Preedit, ROOT, Rect, Rows, Scroller, Timeline, next_id};
 
 pub struct Ui {
     nodes: Vec<Option<Box<Node>>>,
@@ -196,19 +196,12 @@ impl Ui {
                 }
                 self.rebuild_text(id);
             }
-            Command::SetImage { id, picture } => {
-                let Some(node) = self.node_mut(id).filter(|n| n.kind == Kind::Image) else { return };
-                let before = node.natural();
+            Command::SetImage { id, picture } => self.set_picture(id, |node| {
+                node.picture_since = picture.is_some().then(Instant::now);
                 node.picture = picture;
-                let natural = node.natural();
-                if before != natural {
-                    let style = layout::taffy_style(node.kind, &node.style, natural);
-                    let layout_node = node.layout_node;
-                    self.taffy.set_style(layout_node, style).expect("taffy style");
-                    self.layout_dirty = true;
-                }
-                self.paint_dirty = true;
-            }
+                node.picture_size = None;
+            }),
+            Command::SetImageSize { id, size } => self.set_picture(id, |node| node.picture_size = Some(size)),
             Command::SetFit { id, fit } => {
                 if let Some(node) = self.node_mut(id) {
                     node.fit = fit;
@@ -352,6 +345,8 @@ impl Ui {
             layout_node,
             access: None,
             picture: None,
+            picture_since: None,
+            picture_size: None,
             fit: Fit::default(),
         }));
         self.rebuild_text(id);
@@ -528,6 +523,21 @@ impl Ui {
             cut -= 1;
         };
         self.node_mut(id).unwrap().truncated = Some((width, layout));
+    }
+
+    fn set_picture(&mut self, id: NodeId, change: impl FnOnce(&mut Node)) {
+        let Some(node) = self.node_mut(id).filter(|n| n.kind == Kind::Image) else { return };
+        let before = node.natural();
+        change(node);
+        let natural = node.natural();
+        if before != natural {
+            let style = layout::taffy_style(node.kind, &node.style, natural);
+            let layout_node = node.layout_node;
+            self.taffy.set_style(layout_node, style).expect("taffy style");
+            let _ = self.taffy.mark_dirty(layout_node);
+            self.layout_dirty = true;
+        }
+        self.paint_dirty = true;
     }
 
     fn collapse_at(&mut self, id: NodeId, value_index: usize) {

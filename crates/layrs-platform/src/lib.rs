@@ -20,7 +20,7 @@ use layrs_core::{Clipboard, Command, CursorShape, Event, Key, Mods, NodeId, ROOT
 use layrs_render::vello::util::{RenderContext, RenderSurface};
 use layrs_render::vello::wgpu::{self, CurrentSurfaceTexture};
 use layrs_render::CpuRenderer;
-pub use layrs_render::decode as decode_image;
+pub use layrs_render::{decode as decode_image, probe as probe_image};
 use layrs_render::vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene};
 use native::Flow;
 use winit::application::ApplicationHandler;
@@ -665,7 +665,7 @@ impl ApplicationHandler<Wake> for App<'_> {
                 _ => gfx.window.request_redraw(),
             }
         }
-        let wake = [self.ui.next_blink(now), self.defer_until, frame].into_iter().flatten().min();
+        let wake = [self.ui.next_blink(now), self.ui.next_picture_frame(now), self.defer_until, frame].into_iter().flatten().min();
         event_loop.set_control_flow(wake.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 

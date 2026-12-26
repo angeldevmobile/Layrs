@@ -188,7 +188,7 @@ La etiqueta, `disabled=` y `checked=` aceptan estados y funciones. `&` marca la 
 
 `ly.textarea(bind=nota, rows=3, max_rows=8, on_submit=enviar)` es un campo de varias líneas: crece hasta `max_rows` y después se desplaza; `Ctrl+Enter` llama a `on_submit`.
 
-`ly.image("foto.jpg", w=48, h=48, fit="cover", radius="full", alt="Ada")` muestra PNG, JPEG, WebP y GIF (primer fotograma) desde una ruta o `bytes`. Se cargan en segundo plano y las miniaturas se ven nítidas. `on_error=` avisa si alguna no se puede mostrar.
+`ly.image("foto.jpg", w=48, h=48, fit="cover", radius="full", alt="Ada")` muestra PNG, JPEG, WebP, GIF y SVG, también animados, desde una ruta, una URL o `bytes`. Se cargan en segundo plano, reservan su hueco mientras tanto y las miniaturas se ven nítidas. `on_error=` avisa si alguna no se puede mostrar.
 
 `Ctrl+Z` y `Ctrl+Y` (o `Ctrl+Shift+Z`) deshacen y rehacen en todos los campos de texto, salvo en contraseñas.
 

@@ -1532,7 +1532,7 @@ fn undo_and_redo_always_return_to_the_same_texts() {
 fn images_keep_their_shape_and_never_grow_past_their_size() {
     let mut ui = Ui::new();
     ui.resize(400.0, 1000.0);
-    let picture = |w: f32, h: f32| Some(layrs_core::Picture::new([w, h], 0, std::sync::Arc::new(())));
+    let picture = |w: f32, h: f32| Some(layrs_core::Picture::new([w, h], 0, std::sync::Arc::new(()), None));
     let mut add = |parent, d: &[(&str, Value)], size: (f32, f32)| {
         let id = create(&mut ui, parent, Kind::Image, decl(d), None, false);
         ui.apply(Command::SetImage { id, picture: picture(size.0, size.1) });
@@ -1570,4 +1570,44 @@ fn images_keep_their_shape_and_never_grow_past_their_size() {
     ui.apply(Command::SetImage { id: logo, picture: None });
     ui.layout();
     assert_eq!(ui.node(logo).unwrap().rect.h, 0.0);
+}
+
+#[test]
+fn animated_images_ask_for_frames_only_while_visible() {
+    use std::time::{Duration, Instant};
+    let mut ui = Ui::new();
+    ui.resize(200.0, 100.0);
+    let scroll = create(&mut ui, ROOT, Kind::Scroll, decl(&[("h", 100.0.into())]), None, false);
+    let id = create(&mut ui, scroll, Kind::Image, decl(&[]), None, false);
+    create(&mut ui, scroll, Kind::Box, decl(&[("h", 400.0.into()), ("shrink", 0.0.into())]), None, false);
+    ui.apply(Command::SetImageSize { id, size: [50.0, 40.0] });
+    ui.layout();
+    assert_eq!(ui.node(id).unwrap().rect.h, 40.0, "the space is kept before the pixels arrive");
+    let start = Instant::now();
+    assert!(ui.next_picture_frame(start).is_none());
+    let timeline = |plays| Some(layrs_core::Timeline { ends: vec![100, 300], plays });
+    let play = |ui: &mut Ui, plays| {
+        let picture = layrs_core::Picture::new([50.0, 40.0], 0, std::sync::Arc::new(()), timeline(plays));
+        ui.apply(Command::SetImage { id, picture: Some(picture) });
+        ui.layout();
+        ui.next_picture_frame(start).unwrap() - Duration::from_millis(100)
+    };
+    let ms = Duration::from_millis;
+    let since = play(&mut ui, None);
+    let frame = |ui: &Ui, at: u64| ui.node(id).unwrap().picture_frame(since + ms(at));
+    assert_eq!([0, 99, 100, 299, 300, 399, 400].map(|t| frame(&ui, t)), [0, 0, 1, 1, 0, 0, 1]);
+    assert_eq!(ui.next_picture_frame(since + ms(650)), Some(since + ms(700)));
+    ui.pointer_moved(20.0, 20.0);
+    assert!(ui.scroll_by(0.0, 60.0));
+    ui.layout();
+    assert!(ui.next_picture_frame(since + ms(650)).is_none(), "scrolled away");
+    ui.scroll_by(0.0, -60.0);
+    ui.layout();
+    let since = play(&mut ui, Some(2));
+    assert_eq!(ui.next_picture_frame(since + ms(350)), Some(since + ms(400)));
+    assert!(ui.next_picture_frame(since + ms(450)).is_none(), "the last frame stays");
+    assert_eq!(ui.node(id).unwrap().picture_frame(since + ms(5000)), 1);
+    ui.apply(Command::SetImage { id, picture: None });
+    ui.layout();
+    assert_eq!(ui.node(id).unwrap().rect.h, 0.0);
 }

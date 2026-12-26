@@ -9,6 +9,36 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/angeldevmobile/Layrs"
 
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = true
+
+[profile.dist.package.fontdb]
+opt-level = "s"
+
+[profile.dist.package.moxcms]
+opt-level = "s"
+
+[profile.dist.package.pxfm]
+opt-level = "s"
+
+[profile.dist.package.resvg]
+opt-level = "s"
+
+[profile.dist.package.roxmltree]
+opt-level = "s"
+
+[profile.dist.package.simplecss]
+opt-level = "s"
+
+[profile.dist.package.svgtypes]
+opt-level = "s"
+
+[profile.dist.package.usvg]
+opt-level = "s"
+
 [profile.dev.package."*"]
 opt-level = 2
 

@@ -256,7 +256,7 @@ impl Walk<'_> {
             ((x - node.content.x).to_bits(), (y - node.content.y).to_bits()).hash(h);
         }
         if let Some(picture) = &node.picture {
-            (picture.id, node.fit).hash(h);
+            (picture.id, node.fit, node.picture_frame(self.now)).hash(h);
         }
         if node.kind == Kind::Spinner {
             self.now.hash(h);

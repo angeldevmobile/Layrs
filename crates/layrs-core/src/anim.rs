@@ -261,6 +261,25 @@ impl Ui {
         self.nodes.iter().flatten().any(|n| n.kind == Kind::Spinner && n.rect.w > 0.0 && self.shown(n))
     }
 
+    pub fn next_picture_frame(&self, now: Instant) -> Option<Instant> {
+        let moving = self.nodes.iter().flatten().filter(|n| n.picture.as_ref().is_some_and(|p| p.timeline.is_some()));
+        moving.filter(|n| self.in_view(n)).filter_map(|n| n.playing(now)?.1).min()
+    }
+
+    fn in_view(&self, node: &Node) -> bool {
+        let r = node.rect;
+        let mut at = node.parent;
+        while let Some(n) = at.and_then(|p| self.node(p)) {
+            let clips = n.scroller.is_some() || n.parent.is_none();
+            let v = n.rect;
+            if clips && (r.x >= v.x + v.w || r.y >= v.y + v.h || r.x + r.w <= v.x || r.y + r.h <= v.y) {
+                return false;
+            }
+            at = n.parent;
+        }
+        self.shown(node)
+    }
+
     fn shown(&self, node: &Node) -> bool {
         let mut at = Some(node);
         while let Some(n) = at {

@@ -127,11 +127,11 @@ fn set_rows(id: u64, min: u16, max: u16) {
 }
 
 #[pyfunction]
-#[pyo3(signature = (id, source=None))]
-fn set_image(id: u64, source: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
+#[pyo3(signature = (id, source=None, name=None))]
+fn set_image(id: u64, source: Option<&Bound<'_, PyAny>>, name: Option<String>) -> PyResult<()> {
     let source = match source {
         None => None,
-        Some(s) if s.is_instance_of::<PyBytes>() => Some(images::Source::Bytes(s.extract()?)),
+        Some(s) if s.is_instance_of::<PyBytes>() => Some(images::Source::Bytes(s.extract()?, name)),
         Some(s) => Some(images::Source::File(s.extract()?)),
     };
     if let Some(command) = images::request(id, source) {
