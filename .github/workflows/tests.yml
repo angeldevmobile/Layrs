@@ -66,11 +66,13 @@ jobs:
       - name: Open a window
         if: ${{ !cancelled() }}
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -s "-screen 0 1000x720x24" python -u tests/native/smoke.py
-          else
-            python -u tests/native/smoke.py
-          fi
+          for test in smoke two_windows; do
+            if [ "$RUNNER_OS" = Linux ]; then
+              xvfb-run -a -s "-screen 0 1000x720x24" python -u tests/native/$test.py
+            else
+              python -u tests/native/$test.py
+            fi
+          done
         timeout-minutes: 3
 
   types:

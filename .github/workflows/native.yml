@@ -83,7 +83,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends sway grim wl-clipboard python3-dbus xwayland \
             gnome-shell gnome-shell-extension-appindicator adwaita-icon-theme
           /usr/bin/python3 -m venv --system-site-packages wayland-venv
-          wayland-venv/bin/pip install -q pywayland
+          wayland-venv/bin/pip install -q pywayland pillow
           echo "$PWD/python" > "$(wayland-venv/bin/python -c 'import site; print(site.getsitepackages()[0])')/layrs.pth"
       - name: Sway, without X11, at three scales
         if: ${{ !cancelled() }}
@@ -91,7 +91,8 @@ jobs:
           for scale in 1 1.25 2; do
             SCALE=$scale OUT=native-out/sway-$scale PYTHON=$PWD/wayland-venv/bin/python bash tests/native/wayland.sh
           done
-        timeout-minutes: 5
+          SCRIPT=two_windows.py OUT=native-out/sway-windows PYTHON=$PWD/wayland-venv/bin/python bash tests/native/wayland.sh
+        timeout-minutes: 6
       - name: GNOME on Wayland
         if: ${{ !cancelled() }}
         run: OUT=native-out/gnome PYTHON=$PWD/wayland-venv/bin/python bash tests/native/gnome.sh
