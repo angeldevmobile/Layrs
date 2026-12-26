@@ -429,6 +429,8 @@ Nota para probar en ventana real: la pantalla está al 125 %; el script de captu
 - `_layrs.pdb` (5,5 MB) quedó en el historial de git por error. Ya está ignorado, pero solo desaparece del todo si se reescribe el historial.
 - Los cambios se suben directo a `main`. Hay que decidir si se trabaja con ramas.
 
+**Para la 0.2.1 (en `main`, sin publicar):** `icon=` en `ly.app` y, en Windows, la ventana usa el icono del `.exe`; la guía explica cómo empaquetar con PyInstaller. Probado en Windows, también a mano con el panel de ejemplo. Falta ver el icono en Linux con X11, empaquetar en macOS y abrir el `.exe` en un Windows sin Python.
+
 ## Cómo retomar
 
 ```
