@@ -1,9 +1,19 @@
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable
+from typing import TYPE_CHECKING, Any
+
 from . import _layrs
 from .state import Effect, Signal, is_reactive, read, untracked
 from .style import style as make_style
 from .icons import icon as make_icon
 from .icons import is_icon
-from .widgets import _create, _handler
+from .widgets import Node, _create, _handler
+
+if TYPE_CHECKING:
+    from typing_extensions import Unpack
+
+    from ._types import Direction, Dynamic, NavProps, Reactive, StyleLike
 
 ITEM = make_style(direction="row", align="center", gap=8, px=12, h=36, radius="theme", shrink=0, transition="theme",
                   hover={"bg": "subtle"}, active={"bg": "primary/12"})
@@ -28,14 +38,14 @@ def _entry(item):
 
 
 class _Nav:
-    def __init__(self, container, current, styles, labels_from, on_change):
+    def __init__(self, container: Node, current: Signal[Any], styles: Any, labels_from: str | None, on_change: Any) -> None:
         self.container = container
         self.current = current
         self.item_style, self.label_style, self.icon_style = styles
         self.labels_from = labels_from
         self.on_change = on_change
-        self.items = []
-        self.lit = None
+        self.items: list[Any] = []
+        self.lit: Any = None
 
     def select(self, value):
         self.current.set(value)
@@ -73,8 +83,10 @@ class _Nav:
         self.lit = value
 
 
-def nav(items, *, bind=None, direction="column", item_style=None, label_style=None, icon_style=None,
-        labels_from=None, on_change=None, arrows=True, style=None, **props):
+def nav(items: Reactive[Iterable[Any] | None], *, bind: Signal[Any] | None = None,
+        direction: Dynamic[Direction] = "column", item_style: StyleLike = None, label_style: StyleLike = None,
+        icon_style: StyleLike = None, labels_from: str | None = None, on_change: Callable[[Any], object] | None = None,
+        arrows: bool = True, style: StyleLike = None, **props: Unpack[NavProps]) -> Node:
     if bind is not None and not isinstance(bind, Signal):
         raise TypeError("bind= expects a ly.state(...)")
     on_change = _handler("on_change", on_change)

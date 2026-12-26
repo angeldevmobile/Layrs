@@ -1,41 +1,55 @@
+from __future__ import annotations
+
 import asyncio
 import inspect
 import signal
 import threading
 import traceback
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from . import _layrs
-from . import state as _state
+from .state import _ui_thread
 from .widgets import handlers
 
-_app = {"main": None, "title": "Layrs", "size": (800, 600), "reply_wait": 32, "render": "auto"}
+if TYPE_CHECKING:
+    from typing_extensions import TypeVarTuple, Unpack
+
+    from ._types import Render
+
+    Ts = TypeVarTuple("Ts")
+
+F = TypeVar("F", bound=Callable[[], object])
+
+_app: dict[str, Any] = {"main": None, "title": "Layrs", "size": (800, 600), "reply_wait": 32, "render": "auto"}
 _RENDERS = ("auto", "cpu", "gpu")
-_on_start = []
-_loop = [None]
-_early = []
+_on_start: list[Callable[[], object]] = []
+_loop: list[asyncio.AbstractEventLoop | None] = [None]
+_early: list[tuple[Any, tuple[Any, ...]]] = []
 _finished = [False]
 _attach_lock = threading.Lock()
 
 
-def app(title="Layrs", size=(800, 600), reply_wait=32, render="auto"):
+def app(title: str = "Layrs", size: tuple[float, float] = (800, 600), reply_wait: float = 32,
+        render: Render = "auto") -> Callable[[F], F]:
     if render not in _RENDERS:
         raise ValueError(f"render={render!r} is not valid: use 'auto', 'cpu' or 'gpu'")
 
-    def register(main):
+    def register(main: F) -> F:
         _app.update(main=main, title=title, size=size, reply_wait=reply_wait, render=render)
         return main
 
     return register
 
 
-def on_start(fn):
+def on_start(fn: F) -> F:
     if not callable(fn):
         raise TypeError("@ly.on_start decorates a function")
     _on_start.append(fn)
     return fn
 
 
-def call_soon(fn, *args):
+def call_soon(fn: Callable[[Unpack[Ts]], object], *args: Unpack[Ts]) -> None:
     if not callable(fn):
         raise TypeError("ly.call_soon expects a function and its arguments")
     with _attach_lock:
@@ -58,7 +72,7 @@ def _call_and_flush(fn, args):
 def _attach(loop):
     with _attach_lock:
         _loop[0] = loop
-        _state._ui_thread[0] = threading.get_ident()
+        _ui_thread[0] = threading.get_ident()
         early = _early[:]
         _early.clear()
     for fn, args in early:
@@ -68,7 +82,7 @@ def _attach(loop):
 def _detach():
     with _attach_lock:
         _loop[0] = None
-        _state._ui_thread[0] = None
+        _ui_thread[0] = None
 
 
 WITH_PAYLOAD = {"change", "scroll", "range"}
@@ -188,7 +202,8 @@ def _dispatch():
         _finished[0] = True
 
 
-def run(main=None, *, title=None, size=None):
+def run(main: Callable[[], object] | None = None, *, title: str | None = None,
+        size: tuple[float, float] | None = None) -> None:
     main = main or _app["main"]
     if main is None:
         raise RuntimeError("define the interface with @ly.app(...) or pass it to ly.run(main)")

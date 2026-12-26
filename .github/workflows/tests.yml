@@ -72,3 +72,20 @@ jobs:
             python -u tests/native/smoke.py
           fi
         timeout-minutes: 3
+
+  types:
+    name: Types
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -q mypy pyright typing_extensions
+      - run: echo "PYTHONPATH=$PWD/python" >> "$GITHUB_ENV"
+      - run: mypy
+      - run: mypy --strict --follow-imports=silent tests/typing/api.py
+        if: ${{ !cancelled() }}
+      - run: pyright
+        if: ${{ !cancelled() }}

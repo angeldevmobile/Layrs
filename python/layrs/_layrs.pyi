@@ -3,7 +3,7 @@ from typing import Any, Literal
 def new_id() -> int: ...
 def create(
     id: int,
-    kind_name: Literal["box", "text", "button", "input", "scroll", "list"],
+    kind_name: Literal["box", "text", "button", "input", "scroll", "list", "icon", "spinner", "layer"],
     parent: int | None,
     styles: list[dict[str, Any]],
     text: str | None = None,

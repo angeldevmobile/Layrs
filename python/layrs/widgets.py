@@ -1,12 +1,21 @@
-from typing import NamedTuple
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from . import _layrs
 from .state import Effect, Signal, is_reactive, read
 from .style import as_dicts
 
-_stack = []
-_owners = []
-handlers = {}
+if TYPE_CHECKING:
+    from typing_extensions import Self, Unpack
+
+    from ._types import (BoxProps, ButtonProps, Dynamic, GlyphProps, GridProps, Handler, InputProps, PanelProps, Reactive,
+                         StyleLike, Tracks)
+
+_stack: list[int] = []
+_owners: list[Node] = []
+handlers: dict[int | None, dict[str, Any]] = {}
 
 
 class ScrollInfo(NamedTuple):
@@ -19,27 +28,27 @@ class ScrollInfo(NamedTuple):
 class Node:
     __slots__ = ("id", "_effects", "_owned", "_owner")
 
-    def __init__(self, node_id, effects):
+    def __init__(self, node_id: int, effects: list[Effect]) -> None:
         self.id = node_id
         self._effects = effects
-        self._owned = {}
+        self._owned: dict[int, Node] = {}
         self._owner = _owners[-1] if _owners else None
         if self._owner is not None:
             self._owner._owned[node_id] = self
 
-    def _host(self):
+    def _host(self) -> int:
         return self.id
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
         _stack.append(self._host())
         _owners.append(self)
         return self
 
-    def __exit__(self, *exc):
+    def __exit__(self, *exc: object) -> None:
         _stack.pop()
         _owners.pop()
 
-    def _dispose(self):
+    def _dispose(self) -> None:
         for effect in self._effects:
             effect.dispose()
         handlers.pop(self.id, None)
@@ -47,21 +56,21 @@ class Node:
             child._dispose()
         self._owned.clear()
 
-    def focus(self):
+    def focus(self) -> None:
         _layrs.focus(self.id)
         _layrs.flush()
 
-    def blur(self):
+    def blur(self) -> None:
         _layrs.focus(None)
         _layrs.flush()
 
-    def remove(self):
+    def remove(self) -> None:
         self._dispose()
         if self._owner is not None:
             self._owner._owned.pop(self.id, None)
         _layrs.remove(self.id)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<layrs node {self.id}>"
 
 
@@ -94,9 +103,9 @@ def _handler(name, fn):
 SELECTED = {"active": {"bg": "primary/15"}}
 
 
-def _create(kind, *, node_id=None, text=None, effects=None, events=None, content=None, style=None,
+def _create(kind: Any, *, node_id=None, text=None, effects=None, events=None, content=None, style=None,
             on_click=None, on_focus=None, on_blur=None, disabled=None, focusable=None, selected=None, alt=None, live=None,
-            context_menu=None, index=None, cls=None, **props):
+            context_menu=None, index=None, cls: Any = None, **props: Any) -> Any:
     node_id = node_id or _layrs.new_id()
     effects = effects if effects is not None else []
     base = as_dicts(style)
@@ -164,29 +173,29 @@ def _live(value):
     raise ValueError(f"live must be True, False, 'polite' or 'assertive', not {value!r}")
 
 
-def box(**props):
+def box(**props: Unpack[BoxProps]) -> Node:
     return _create("box", **props)
 
 
-def row(**props):
+def row(**props: Unpack[BoxProps]) -> Node:
     props.setdefault("direction", "row")
     return _create("box", **props)
 
 
-def column(**props):
+def column(**props: Unpack[BoxProps]) -> Node:
     props.setdefault("direction", "column")
     return _create("box", **props)
 
 
-def grid(cols=1, **props):
+def grid(cols: Dynamic[Tracks] = 1, **props: Unpack[GridProps]) -> Node:
     return _create("box", display="grid", cols=cols, **props)
 
 
-def text(content="", **props):
+def text(content: object = "", **props: Unpack[BoxProps]) -> Node:
     return _create("text", content=content, **props)
 
 
-def spinner(*, size=20, stroke=2, **props):
+def spinner(*, size: Dynamic[float] = 20, stroke: Dynamic[float] = 2, **props: Unpack[GlyphProps]) -> Node:
     props.setdefault("w", size)
     props.setdefault("h", size)
     props.setdefault("color", "primary")
@@ -194,18 +203,20 @@ def spinner(*, size=20, stroke=2, **props):
     return _create("spinner", stroke=stroke, **props)
 
 
-def button(label="", on_click=None, **props):
+def button(label: object = "", on_click: Handler | None = None, **props: Unpack[ButtonProps]) -> Node:
     return _create("button", content=label, on_click=on_click, **props)
 
 
-def input(value="", *, bind=None, placeholder=None, password=False, on_change=None, on_submit=None,
-          on_focus=None, on_blur=None, **props):
+def input(value: object = "", *, bind: Signal[Any] | None = None, placeholder: Reactive[str | None] = None,
+          password: Reactive[bool | str] = False, on_change: Callable[[str], object] | None = None,
+          on_submit: Handler | None = None, on_focus: Handler | None = None, on_blur: Handler | None = None,
+          **props: Unpack[InputProps]) -> Node:
     if bind is not None and not isinstance(bind, Signal):
         raise TypeError("bind= expects a ly.state(...)")
     on_change = _handler("on_change", on_change)
     node_id = _layrs.new_id()
-    effects = []
-    synced = [None]
+    effects: list[Effect] = []
+    synced: list[str | None] = [None]
 
     def show(v):
         text = _as_text(v)
@@ -269,24 +280,26 @@ def _offset(value):
 class ScrollNode(Node):
     __slots__ = ("content",)
 
-    def __init__(self, outer, inner):
+    def __init__(self, outer: Node, inner: Node) -> None:
         if inner._owner is not None:
             inner._owner._owned.pop(inner.id, None)
         super().__init__(outer.id, outer._effects + inner._effects)
         self.content = inner.id
 
-    def _host(self):
+    def _host(self) -> int:
         return self.content
 
-    def scroll_to(self, x=None, y=None):
+    def scroll_to(self, x: float | Literal["start", "end"] | None = None,
+                  y: float | Literal["start", "end"] | None = None) -> None:
         _layrs.scroll_to(self.id, _offset(x), _offset(y))
         _layrs.flush()
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<layrs scroll {self.id}>"
 
 
-def scroll(axis="y", *, style=None, on_scroll=None, **props):
+def scroll(axis: Literal["y", "x", "both"] = "y", *, style: StyleLike = None,
+           on_scroll: Callable[[ScrollInfo], object] | None = None, **props: Unpack[PanelProps]) -> ScrollNode:
     return _scroll(ScrollNode, axis, style, on_scroll, props)
 
 

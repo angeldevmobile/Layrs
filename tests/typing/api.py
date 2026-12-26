@@ -1,0 +1,88 @@
+from typing import Any
+
+from typing_extensions import assert_type
+
+import layrs as ly
+
+count = ly.state(0)
+name = ly.state("Ada")
+chosen = ly.state(None)
+form = ly.state(email="", sent=False)
+Commit = tuple[str, int]
+commits: ly.Signal[list[Commit]] = ly.state([("a1b2c3", 1)])
+
+assert_type(count, ly.Signal[int])
+assert_type(count(), int)
+assert_type(name.peek(), str)
+assert_type(chosen, ly.Signal[Any])
+assert_type(form.email, ly.Signal[Any])
+assert_type(ly.untracked(max, 1, 2), int)
+count.update(lambda n: n + 1)
+chosen.set("anything")
+form.sent = True
+
+card = ly.style(bg="surface", p={"base": 8, "md": 16}, hover={"bg": "subtle"}, disabled={"opacity": 0.5})
+assert_type(card | ly.pop, ly.Style)
+
+
+async def save() -> None:
+    assert_type(await ly.open_file(filters={"Images": ["png"], "Text": "txt"}), str | None)
+    assert_type(await ly.open_files(), list[str])
+
+
+def short_row(commit: Commit) -> None:
+    ly.text(commit[0])
+
+
+def numbered_row(commit: Commit, index: int) -> None:
+    ly.text(f"{index} {commit[0]}")
+
+
+@ly.on_start
+async def load() -> None:
+    ly.call_soon(count.set, 3)
+
+
+@ly.app(title="Types", size=(640, 480), render="cpu")
+def main() -> None:
+    with ly.column(fill=True, gap=lambda: 8 if count() else 16, style=[card, ly.fade, None, {"p": 4}]) as root:
+        assert_type(root, ly.Node)
+        ly.text(count, size="2xl", weight="bold", color=lambda: "danger" if count() > 9 else "text")
+        ly.text(size={"base": "sm", "md": 18}, visible=form.sent, radius=(8, 8, 0, 0))
+        ly.button("Save", save, disabled=lambda: not name(), hover={"scale": 1.02}, transition="120ms")
+        ly.input(bind=name, password="*", on_change=lambda text: name.set(text.upper()))
+        ly.icon("bell", size=16, stroke=1.5)
+        assert_type(ly.icon.names(), list[str])
+        ly.spinner(size=16)
+        ly.grid({"base": 1, "md": "200 1fr"}, gap=8)
+        ly.nav([("a", "house", "Home"), ("b", "Other")], bind=chosen, direction="row")
+        history = ly.list(commits, row=lambda commit: ly.text(commit[0]), key=lambda commit: commit[1], grow=True)
+        history.scroll_to_index(3)
+        ly.list(commits, row=short_row)
+        ly.list(commits, row=numbered_row)
+        ly.list(range(10), row=lambda i: ly.text(i))
+        with ly.scroll("both", on_scroll=lambda info: count.set(int(info.y))) as area:
+            area.scroll_to(y="end")
+        with ly.switch(chosen, keep_alive=True, grow=True) as views:
+            ly.case("a", lambda: ly.text("a"))
+        assert_type(views.current, Any)
+        ly.dynamic(lambda: ly.text(name()), gap=4)
+    with ly.dialog(form.sent, w=440):
+        ly.text("Hi", context_menu=[ly.menu_item("Copy", save), "-"])
+
+
+ly.menu_bar([ly.menu("&File", [ly.menu_item("&Quit", ly.quit, key="Ctrl+Q", checked=form.sent), "-"])])
+ly.tray("bell", tooltip=lambda: name(), menu=lambda: [ly.menu_item("Quit", ly.quit)])
+ly.theme(colors={"brand": "#ff6600"}, mode="dark", scrollbar={"show": "always"}, transition=120)
+
+ly.box(colour="red")  # type: ignore
+ly.box(direction="diagonal")  # type: ignore
+ly.box(hover={"backgroud": "red"})  # type: ignore
+ly.text("x", size="huge")  # type: ignore
+ly.button("x", on_click=3)  # type: ignore
+ly.input(on_change=lambda: None)  # type: ignore
+ly.grid(display="flex")  # type: ignore
+ly.dialog(True, visible=True)  # type: ignore
+ly.theme(mode="sepia")  # type: ignore
+ly.call_soon(count.set, "3")  # type: ignore
+count.set("3")  # type: ignore

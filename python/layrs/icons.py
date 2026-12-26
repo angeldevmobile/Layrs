@@ -1,24 +1,32 @@
+from __future__ import annotations
+
 import difflib
+from typing import TYPE_CHECKING, Any
 
 from . import _layrs
 from .state import is_reactive, read
-from .widgets import _create
+from .widgets import Node, _create
 
-_names = None
+if TYPE_CHECKING:
+    from typing_extensions import Unpack
+
+    from ._types import Dynamic, GlyphProps, Reactive
+
+_names: frozenset[str] | None = None
 
 
-def names():
+def names() -> frozenset[str]:
     global _names
     if _names is None:
         _names = frozenset(_layrs.icon_names())
     return _names
 
 
-def is_icon(name):
+def is_icon(name: object) -> bool:
     return isinstance(name, str) and name in names()
 
 
-def _check(name):
+def _check(name: object) -> str:
     name = str(name)
     if name not in names():
         close = difflib.get_close_matches(name, names(), n=3)
@@ -27,16 +35,24 @@ def _check(name):
     return name
 
 
-def icon(name, *, size=None, stroke=None, **props):
-    if size is not None:
-        props.setdefault("w", size)
-        props.setdefault("h", size)
-    if stroke is not None:
-        props["stroke"] = stroke
-    props.setdefault("shrink", 0)
-    content = (lambda: _check(read(name))) if is_reactive(name) else _check(name)
-    return _create("icon", content=content, **props)
+class _Icon:
+    def __call__(self, name: Reactive[str], *, size: Dynamic[float] | None = None, stroke: Dynamic[float] | None = None,
+                 **props: Unpack[GlyphProps]) -> Node:
+        styles: dict[str, Any] = dict(props)
+        if size is not None:
+            styles.setdefault("w", size)
+            styles.setdefault("h", size)
+        if stroke is not None:
+            styles["stroke"] = stroke
+        styles.setdefault("shrink", 0)
+        content = (lambda: _check(read(name))) if is_reactive(name) else _check(name)
+        return _create("icon", content=content, **styles)
+
+    def names(self) -> list[str]:
+        return sorted(names())
+
+    def license(self) -> str:
+        return _layrs.icon_license()
 
 
-icon.names = lambda: sorted(names())
-icon.license = _layrs.icon_license
+icon = _Icon()

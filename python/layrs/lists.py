@@ -1,9 +1,20 @@
+from __future__ import annotations
+
 import inspect
 import math
+from collections.abc import Callable, Hashable, Iterable
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, overload
 
 from . import _layrs
 from .state import Effect, is_reactive, read, untracked
 from .widgets import Node, ScrollInfo, _create, _handler, _offset
+
+if TYPE_CHECKING:
+    from typing_extensions import Unpack
+
+    from ._types import ListProps, Reactive, StyleLike
+
+T = TypeVar("T")
 
 NO_KEY = object()
 FIRST_GUESS = 40.0
@@ -39,27 +50,29 @@ def _default_key(item, index):
 class ListNode(Node):
     __slots__ = ("_rows",)
 
-    def scroll_to(self, y):
+    _rows: _Rows
+
+    def scroll_to(self, y: float | Literal["start", "end"]) -> None:
         _layrs.scroll_to(self.id, None, _offset(y))
         _layrs.flush()
 
-    def scroll_to_index(self, index):
+    def scroll_to_index(self, index: int) -> None:
         _layrs.list_scroll_to_index(self.id, max(0, int(index)))
         _layrs.flush()
 
     @property
-    def visible(self):
+    def visible(self) -> list[int]:
         return sorted(self._rows.built)
 
 
 class _Rows:
-    def __init__(self, area, row, key, with_index):
+    def __init__(self, area: ListNode, row: Any, key: Any, with_index: bool) -> None:
         self.area = area
         self.row = row
         self.key = key
         self.with_index = with_index
-        self.items = []
-        self.built = {}
+        self.items: list[Any] = []
+        self.built: dict[int, tuple[Node, Any, Any]] = {}
 
     def key_of(self, item, index):
         return self.key(item, index)
@@ -113,8 +126,20 @@ def _key_function(key):
     return lambda item, index: key(item)
 
 
-def list_view(items, row, *, key=None, gap=0, estimate=None, overscan=200, axis="y", on_scroll=None, style=None,
-              **props):
+@overload
+def list_view(items: Reactive[Iterable[T] | None], row: Callable[[T], object], *, key: Callable[[T], Hashable] | None = None,
+              gap: float = 0, estimate: float | None = None, overscan: float = 200, axis: Literal["y", "both"] = "y",
+              on_scroll: Callable[[ScrollInfo], object] | None = None, style: StyleLike = None,
+              **props: Unpack[ListProps]) -> ListNode: ...
+@overload
+def list_view(items: Reactive[Iterable[T] | None], row: Callable[[T, int], object], *, key: Callable[[T], Hashable] | None = None,
+              gap: float = 0, estimate: float | None = None, overscan: float = 200, axis: Literal["y", "both"] = "y",
+              on_scroll: Callable[[ScrollInfo], object] | None = None, style: StyleLike = None,
+              **props: Unpack[ListProps]) -> ListNode: ...
+def list_view(items: Any, row: Any, *, key: Callable[[Any], Hashable] | None = None,
+              gap: float = 0, estimate: float | None = None, overscan: float = 200, axis: Literal["y", "both"] = "y",
+              on_scroll: Callable[[ScrollInfo], object] | None = None, style: StyleLike = None,
+              **props: Unpack[ListProps]) -> ListNode:
     if not callable(row):
         raise TypeError("row= must be a function that builds a row")
     if estimate is not None and estimate <= 0:
@@ -124,7 +149,7 @@ def list_view(items, row, *, key=None, gap=0, estimate=None, overscan=200, axis=
     if axis not in ("y", "both"):
         raise ValueError(f"axis of ly.list must be 'y' or 'both', not {axis!r}")
     on_scroll = _handler("on_scroll", on_scroll)
-    rows = None
+    rows: Any = None
 
     def on_range(span):
         rows.show(*span)

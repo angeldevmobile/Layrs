@@ -760,3 +760,19 @@ def test_an_empty_context_menu_turns_off_the_edit_menu(monkeypatch):
     ly.input(context_menu=[])
     ly.input(context_menu=lambda: [ly.menu_item("Limpiar")])
     assert sent == [False, True]
+
+
+def test_typed_styles_match_the_engine():
+    import re
+    from pathlib import Path
+
+    from layrs import _types
+
+    rust = (Path(__file__).parents[2] / "crates/layrs-style/src/decl.rs").read_text(encoding="utf-8")
+    known = set(re.findall(r'^            "(\w+)" => (?:self\.\w+ = |\{)', rust, re.M))
+    assert len(known) > 70
+    assert set(_types.Layer.__annotations__) == known
+    states = {"hover", "pressed", "focus", "focus_visible", "active", "enter", "exit", "disabled"}
+    assert set(_types.StyleProps.__annotations__) == known | states
+    own = {"focusable", "selected", "alt", "live", "context_menu", "style", "on_click", "on_focus", "on_blur"}
+    assert set(_types.BoxProps.__annotations__) == known | states | own

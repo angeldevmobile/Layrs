@@ -42,3 +42,12 @@ python-source = "python"
 module-name = "layrs._layrs"
 features = []
 include = [{ path = "vendor/**/*", format = "sdist" }]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["python/layrs"]
+
+[tool.pyright]
+pythonVersion = "3.10"
+include = ["python/layrs", "tests/typing", "examples/0*.py", "examples/1*.py"]
+reportUnnecessaryTypeIgnoreComment = "error"

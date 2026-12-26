@@ -1,14 +1,25 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
 from . import _layrs
 from .app import _app
 from .icons import is_icon
 from .state import Effect, is_reactive, read
 from .widgets import _as_text, _bind, _handler, handlers
 
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+    from ._types import Handler, MenuEntries, MenuEntry, Reactive
+
 
 class MenuItem:
     __slots__ = ("label", "on_click", "key", "disabled", "checked", "items")
 
-    def __init__(self, label, on_click=None, key=None, disabled=False, checked=None, items=None):
+    def __init__(self, label: Reactive[str], on_click: Handler | None = None, key: str | None = None,
+                 disabled: Reactive[bool] = False, checked: Reactive[bool] | None = None,
+                 items: Sequence[MenuEntry] | None = None) -> None:
         self.label = label
         self.on_click = on_click
         self.key = key
@@ -17,13 +28,14 @@ class MenuItem:
         self.items = items
 
 
-def menu_item(label, on_click=None, *, key=None, disabled=False, checked=None):
+def menu_item(label: Reactive[str], on_click: Handler | None = None, *, key: str | None = None,
+              disabled: Reactive[bool] = False, checked: Reactive[bool] | None = None) -> MenuItem:
     if key is not None:
         _layrs.check_key(key)
     return MenuItem(label, _handler("on_click", on_click), key, disabled, checked)
 
 
-def menu(label, items, *, disabled=False):
+def menu(label: Reactive[str], items: Sequence[MenuEntry], *, disabled: Reactive[bool] = False) -> MenuItem:
     return MenuItem(label, disabled=disabled, items=_check(items))
 
 
@@ -36,11 +48,11 @@ def _check(items):
 
 
 class _Slot:
-    def __init__(self, live=True):
+    def __init__(self, live: bool = True) -> None:
         self.live = live
-        self.ids = []
-        self.effects = []
-        self.root = None
+        self.ids: list[int] = []
+        self.effects: list[Effect] = []
+        self.root: Effect | None = None
 
     def _drop(self):
         for effect in self.effects:
@@ -91,12 +103,12 @@ class _Slot:
 _bar = _Slot()
 _popup = _Slot(live=False)
 _tray_menu = _Slot()
-_tray = {"id": None, "effects": []}
-_notices = []
+_tray: dict[str, Any] = {"id": None, "effects": []}
+_notices: list[int] = []
 _NOTICES_KEPT = 50
 
 
-def menu_bar(items):
+def menu_bar(items: MenuEntries) -> None:
     if items is None:
         _bar.clear()
         _layrs.menu_bar(None)
@@ -119,7 +131,8 @@ def _icon(value):
     return value
 
 
-def tray(icon, *, tooltip=None, menu=None, on_click=None, color="primary", close_to_tray=False):
+def tray(icon: Reactive[str] | None, *, tooltip: Reactive[str] | None = None, menu: MenuEntries = None,
+         on_click: Handler | None = None, color: Reactive[str] = "primary", close_to_tray: bool = False) -> None:
     on_click = _handler("on_click", on_click) or show_window
     _tray_menu.clear()
     for effect in _tray["effects"]:
@@ -129,8 +142,8 @@ def tray(icon, *, tooltip=None, menu=None, on_click=None, color="primary", close
     if icon is None:
         _layrs.window("remove_tray")
         return
-    effects = []
-    current = {}
+    effects: list[Effect] = []
+    current: dict[str, str] = {}
 
     def repaint(field, value):
         current[field] = value
@@ -147,7 +160,7 @@ def tray(icon, *, tooltip=None, menu=None, on_click=None, color="primary", close
         _tray_menu.show(menu, _layrs.tray_menu)
 
 
-def notify(title, body="", *, on_click=None):
+def notify(title: object, body: object = "", *, on_click: Handler | None = None) -> None:
     on_click = _handler("on_click", on_click) or show_window
     node_id = _layrs.new_id()
     handlers[node_id] = {"click": on_click}
@@ -157,13 +170,13 @@ def notify(title, body="", *, on_click=None):
     _layrs.notify(node_id, _as_text(title), _as_text(body))
 
 
-def show_window():
+def show_window() -> None:
     _layrs.window("show")
 
 
-def hide_window():
+def hide_window() -> None:
     _layrs.window("hide")
 
 
-def quit():
+def quit() -> None:
     _layrs.window("quit")
