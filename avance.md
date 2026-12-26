@@ -377,7 +377,9 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - Corregido: `ly.hide_window()` y `close_to_tray=True` no hacían nada, porque Wayland no permite ocultar una ventana. Ahora se destruye y se crea otra al mostrarla, con el mismo tamaño; la posición la decide el escritorio.
 - Corregido: con escala fraccionaria la ventana salía recortada (`winit` redondea la escala del monitor), y en GNOME la barra de título le quitaba 35 px al contenido (había que dejar que `winit` la dibujara antes del primer pintado).
 - Pruebas: `tests/native/wayland.sh` (Sway) y `tests/native/gnome.sh`, también en `native.yml`. Usan un teclado y un ratón virtuales (`wayland_input.py`, con `pywayland`) y las interfaces D-Bus de GNOME.
-- Pendiente: KDE, una notificación propia de GNOME, un IME real, una GPU real en Wayland y que la barra de título siga el tema de la app (sale clara con `mode="dark"` si el sistema está en claro). Con CPU se repinta la ventana entera en cada cambio, porque Wayland alterna dos buffers: falta medirlo.
+- KDE Plasma (Fedora, KWin sin pantalla) probado al 100 y al 125 % con `tests/native/kde.sh`: todo pasa sin tocar nada. El contenedor necesita `--cap-add SYS_NICE`, y las capturas (`SHOTS=1`) cierran KWin si no hay gráfica.
+- La GPU real en Wayland solo se mirará si alguien avisa de un problema (no hay equipo para probarla).
+- Pendiente: una notificación propia de GNOME, un IME real y que la barra de título siga el tema de la app (sale clara con `mode="dark"` si el sistema está en claro). Con CPU se repinta la ventana entera en cada cambio, porque Wayland alterna dos buffers: falta medirlo.
 
 ## 0.1.2 (publicada en PyPI el 26-12-2026)
 
@@ -394,7 +396,9 @@ Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `
 
 ## Siguiente
 
-**Después:** probar Wayland con KDE y con una GPU real.
+**En marcha: 0.2.0.** Hecho: widgets de uso diario (`controls.py`, `select.py`, `dates.py`, `tables.py`, `popover.py`, `shortcuts.py`; ejemplo `examples/13_widgets.py`). Falta: arrastrar y soltar (también archivos del sistema), lienzo de dibujo con gráficos, texto con formato y seleccionable, varias ventanas y recarga en vivo. No publicar sin que lo pida Ángel.
+
+`_layrs.Headless` mueve la interfaz sin ventana (ratón, teclado y capturas); `tests/python/screen.py` lo envuelve para los tests.
 
 **Más adelante:** probar el IME con un teclado real (añadir coreano o japonés en Windows). Después, seguir el camino «nativa»: GPU compartida entre ventanas, y opcionalmente `ly.alert`/`ly.confirm` nativos. Pendientes pequeños: el hash que se sale en la app git con la ventana estrecha, una prueba de sesión larga para detectar fugas de memoria y el anclaje de la lista al vaciar el filtro. Falta probar el diálogo eligiendo una carpeta de verdad (solo se probó cancelando).
 

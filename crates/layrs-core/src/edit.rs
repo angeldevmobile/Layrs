@@ -27,6 +27,8 @@ pub enum Key {
     Space,
     PageUp,
     PageDown,
+    Insert,
+    F(u8),
     Char(char),
 }
 
@@ -35,6 +37,77 @@ pub struct Mods {
     pub shift: bool,
     pub command: bool,
     pub word: bool,
+    pub control: bool,
+    pub alt: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shortcut {
+    pub name: String,
+    key: Key,
+    control: bool,
+    shift: bool,
+    alt: bool,
+}
+
+impl Shortcut {
+    pub fn parse(name: &str) -> Result<Shortcut, String> {
+        let unknown = || format!("unknown shortcut {name:?}: use something like \"Ctrl+K\", \"Ctrl+Shift+S\" or \"F5\"");
+        let (mods, last) = match name.strip_suffix("++") {
+            Some(mods) => (mods, "+"),
+            None => name.rsplit_once('+').unwrap_or(("", name)),
+        };
+        let mut shortcut = Shortcut { name: name.into(), key: Key::Space, control: false, shift: false, alt: false };
+        for part in mods.split('+').filter(|p| !p.is_empty()) {
+            match part.trim().to_ascii_lowercase().as_str() {
+                "ctrl" | "control" | "cmd" | "cmdorctrl" => shortcut.control = true,
+                "shift" => shortcut.shift = true,
+                "alt" | "option" => shortcut.alt = true,
+                _ => return Err(unknown()),
+            }
+        }
+        let last = if last.trim().is_empty() { last } else { last.trim() };
+        let mut chars = last.chars();
+        shortcut.key = match (last.to_ascii_lowercase().as_str(), chars.next(), chars.next()) {
+            (" ", ..) | ("space", ..) => Key::Space,
+            (_, Some(c), None) => Key::Char(c.to_lowercase().next().unwrap_or(c)),
+            ("left", ..) => Key::Left,
+            ("right", ..) => Key::Right,
+            ("up", ..) => Key::Up,
+            ("down", ..) => Key::Down,
+            ("home", ..) => Key::Home,
+            ("end", ..) => Key::End,
+            ("backspace", ..) => Key::Backspace,
+            ("delete", ..) => Key::Delete,
+            ("insert", ..) => Key::Insert,
+            ("enter", ..) => Key::Enter,
+            ("tab", ..) => Key::Tab,
+            ("escape" | "esc", ..) => Key::Escape,
+            ("pageup", ..) => Key::PageUp,
+            ("pagedown", ..) => Key::PageDown,
+            (f, ..) => match f.strip_prefix('f').and_then(|n| n.parse().ok()) {
+                Some(n @ 1..=24) => Key::F(n),
+                _ => return Err(unknown()),
+            },
+        };
+        Ok(shortcut)
+    }
+
+    pub(crate) fn matches(&self, key: Key, mods: Mods) -> bool {
+        let same = match (key, self.key) {
+            (Key::Char(a), Key::Char(b)) => a.to_lowercase().eq(b.to_lowercase()),
+            (a, b) => a == b,
+        };
+        let symbol = matches!(self.key, Key::Char(c) if !c.is_alphanumeric());
+        same && self.control == (mods.control || mods.command) && self.alt == mods.alt && (symbol || self.shift == mods.shift)
+    }
+
+    fn edits_text(&self) -> bool {
+        if self.alt || matches!(self.key, Key::F(_) | Key::Escape | Key::Insert) {
+            return false;
+        }
+        !self.control || !matches!(self.key, Key::Char(c) if !"acvxyz".contains(c))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +115,7 @@ pub enum CursorShape {
     Default,
     Pointer,
     Text,
+    Columns,
 }
 
 pub trait Clipboard {
@@ -494,7 +568,7 @@ impl Ui {
 
     fn cycle_focus(&mut self, back: bool) {
         let mut order = Vec::new();
-        self.collect_focusable(self.modal().unwrap_or(ROOT), &mut order);
+        self.collect_focusable(self.top().unwrap_or(ROOT), &mut order);
         if order.is_empty() {
             return;
         }
@@ -599,8 +673,33 @@ impl Ui {
         }
     }
 
+    fn shortcut(&self, key: Key, mods: Mods) -> Option<(NodeId, String)> {
+        let found = |id: NodeId, app: bool, typing: bool| {
+            let keys = &self.node(id)?.extra.as_ref()?.keys;
+            let hit = keys.iter().rev().find(|s| s.matches(key, mods) && !(app && typing && s.edits_text()))?;
+            Some((id, hit.name.clone()))
+        };
+        let top = self.top();
+        let mut at = self.focus.node.or(top);
+        while let Some(id) = at.filter(|id| *id != ROOT) {
+            let node = self.node(id)?;
+            if !node.state.disabled && let Some(hit) = found(id, false, false) {
+                return Some(hit);
+            }
+            at = node.parent;
+        }
+        let typing = self.focus.node.and_then(|id| self.node(id)).is_some_and(|n| n.edit.is_some());
+        if top.is_some() { None } else { found(ROOT, true, typing) }
+    }
+
     pub fn key_down(&mut self, key: Key, mods: Mods, clipboard: &mut dyn Clipboard) -> bool {
         if self.composing() {
+            return true;
+        }
+        if let Some((id, name)) = self.shortcut(key, mods) {
+            self.set_keyboard_mode(true);
+            self.settle_history();
+            self.events.push(Event::Key(id, name));
             return true;
         }
         self.set_keyboard_mode(true);
@@ -610,7 +709,7 @@ impl Ui {
             return true;
         }
         if key == Key::Escape
-            && let Some(layer) = self.modal()
+            && let Some(layer) = self.top()
         {
             self.events.push(Event::Dismiss(layer));
             return true;
@@ -697,14 +796,21 @@ impl Ui {
                 'y' => self.undo(id, true),
                 _ => return false,
             },
-            Key::Char(_) | Key::Tab | Key::Space | Key::PageUp | Key::PageDown => return false,
+            Key::Char(_) | Key::Tab | Key::Space | Key::PageUp | Key::PageDown | Key::Insert | Key::F(_) => return false,
         }
         true
     }
 
     pub fn cursor_shape(&self) -> CursorShape {
+        let drag = |id: NodeId| self.node(id).filter(|n| !n.state.disabled)?.extra.as_ref()?.drag;
+        if let Some(cursor) = self.grabbed().and_then(drag) {
+            return cursor;
+        }
         for id in self.hovered.iter().rev() {
             let Some(node) = self.node(*id) else { continue };
+            if let Some(cursor) = drag(*id) {
+                return cursor;
+            }
             if node.kind == Kind::Input && !node.state.disabled {
                 return CursorShape::Text;
             }

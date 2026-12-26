@@ -2,9 +2,10 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
+mod headless;
 mod images;
 
-use layrs_core::{Command, Event, Fit, Kind, Live, next_id};
+use layrs_core::{Command, CursorShape, Event, Fit, Kind, Live, Phase, Place, Range64, Role, Shortcut, next_id};
 use layrs_platform::{FileDialog, FileRequest, Image, Inbox, MenuEntry, MenuUpdate, Outgoing, Render, Shell, WindowConfig};
 use layrs_style::{ColorRef, Decl, Theme, Value};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
@@ -68,6 +69,8 @@ fn kind(name: &str) -> PyResult<Kind> {
         "image" => Ok(Kind::Image),
         "spinner" => Ok(Kind::Spinner),
         "layer" => Ok(Kind::Layer),
+        "float" => Ok(Kind::Float),
+        "sweep" => Ok(Kind::Sweep),
         other => Err(PyValueError::new_err(format!("unknown node kind '{other}'"))),
     }
 }
@@ -226,6 +229,80 @@ fn set_live(id: u64, live: &str) -> PyResult<()> {
     };
     queue(Command::SetLive { id, live });
     Ok(())
+}
+
+#[pyfunction]
+fn set_role(id: u64, role: &str) -> PyResult<()> {
+    let role = Role::parse(role).ok_or_else(|| PyValueError::new_err(format!("unknown role '{role}'")))?;
+    queue(Command::SetRole { id, role });
+    Ok(())
+}
+
+#[pyfunction]
+#[pyo3(signature = (id, value=None, min=0.0, max=1.0, step=0.0))]
+fn set_range(id: u64, value: Option<f64>, min: f64, max: f64, step: f64) {
+    queue(Command::SetRange { id, range: value.map(|value| Range64 { value, min, max, step }) });
+}
+
+#[pyfunction]
+fn set_expanded(id: u64, expanded: bool) {
+    queue(Command::SetExpanded { id, expanded });
+}
+
+#[pyfunction]
+fn set_mixed(id: u64, mixed: bool) {
+    queue(Command::SetMixed { id, mixed });
+}
+
+#[pyfunction]
+#[pyo3(signature = (id, node=None))]
+fn set_current(id: u64, node: Option<u64>) {
+    queue(Command::SetCurrent { id, node });
+}
+
+#[pyfunction]
+fn set_drag(id: u64, cursor: &str) -> PyResult<()> {
+    let cursor = match cursor {
+        "default" => CursorShape::Default,
+        "pointer" => CursorShape::Pointer,
+        "columns" => CursorShape::Columns,
+        other => return Err(PyValueError::new_err(format!("unknown cursor '{other}'"))),
+    };
+    queue(Command::SetDrag { id, cursor });
+    Ok(())
+}
+
+#[pyfunction]
+fn set_keys(id: u64, keys: Vec<String>) -> PyResult<()> {
+    let keys = keys.iter().map(|k| Shortcut::parse(k)).collect::<Result<_, _>>().map_err(PyValueError::new_err)?;
+    queue(Command::SetKeys { id, keys });
+    Ok(())
+}
+
+#[pyfunction]
+#[pyo3(signature = (id, text=None))]
+fn set_tip(id: u64, text: Option<String>) {
+    queue(Command::SetTip { id, text });
+}
+
+#[pyfunction]
+fn set_follow(id: u64, source: u64) {
+    queue(Command::SetFollow { id, source });
+}
+
+#[pyfunction]
+fn set_place(id: u64, above: bool, align: f32, gap: f32, match_width: bool) {
+    queue(Command::SetPlace { id, place: Place { above, align, gap, match_width } });
+}
+
+#[pyfunction]
+fn list_forget_width(id: u64) {
+    queue(Command::ListWidth { id });
+}
+
+#[pyfunction]
+fn spanish() -> bool {
+    layrs_platform::spanish()
 }
 
 #[pyfunction]
@@ -405,7 +482,11 @@ fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<PyEvent> {
             None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
         }
     });
-    match received.ok()? {
+    to_event(py, received.ok()?)
+}
+
+fn to_event(py: Python<'_>, event: Outgoing) -> Option<PyEvent> {
+    match event {
         Outgoing::Event(Event::Click(id)) => Some(("click", Some(id), None)),
         Outgoing::Event(Event::Change(id, text)) => {
             Some(("change", Some(id), Some(PyString::new(py, &text).into_any().unbind())))
@@ -418,6 +499,18 @@ fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<PyEvent> {
             let info = PyTuple::new(py, [x, y, w, h]).ok()?;
             Some(("scroll", Some(id), Some(info.into_any().unbind())))
         }
+        Outgoing::Event(Event::Drag(id, phase, d)) => {
+            let (r, p) = (d.rect, d.parent);
+            let info = [d.at.0, d.at.1, d.start.0, d.start.1, r.x, r.y, r.w, r.h, p.x, p.y, p.w, p.h];
+            let name = match phase {
+                Phase::Start => "drag_start",
+                Phase::Move => "drag",
+                Phase::End => "drag_end",
+            };
+            Some((name, Some(id), Some(PyTuple::new(py, info).ok()?.into_any().unbind())))
+        }
+        Outgoing::Event(Event::Key(id, name)) => Some(("key", Some(id), Some(PyString::new(py, &name).into_any().unbind()))),
+        Outgoing::Event(Event::Adjust(id, value)) => Some(("adjust", Some(id), Some(PyFloat::new(py, value).into_any().unbind()))),
         Outgoing::Event(Event::Submit(id)) => Some(("submit", Some(id), None)),
         Outgoing::Event(Event::Focus(id)) => Some(("focus", Some(id), None)),
         Outgoing::Event(Event::Blur(id)) => Some(("blur", Some(id), None)),
@@ -433,6 +526,7 @@ fn next_event(py: Python<'_>, timeout: Option<f64>) -> Option<PyEvent> {
 
 #[pymodule]
 fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<headless::Headless>()?;
     m.add_function(wrap_pyfunction!(new_id, m)?)?;
     m.add_function(wrap_pyfunction!(create, m)?)?;
     m.add_function(wrap_pyfunction!(set_style, m)?)?;
@@ -457,6 +551,18 @@ fn _layrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_alt, m)?)?;
     m.add_function(wrap_pyfunction!(file_dialog, m)?)?;
     m.add_function(wrap_pyfunction!(set_live, m)?)?;
+    m.add_function(wrap_pyfunction!(set_role, m)?)?;
+    m.add_function(wrap_pyfunction!(set_range, m)?)?;
+    m.add_function(wrap_pyfunction!(set_expanded, m)?)?;
+    m.add_function(wrap_pyfunction!(set_mixed, m)?)?;
+    m.add_function(wrap_pyfunction!(set_current, m)?)?;
+    m.add_function(wrap_pyfunction!(set_drag, m)?)?;
+    m.add_function(wrap_pyfunction!(set_keys, m)?)?;
+    m.add_function(wrap_pyfunction!(set_tip, m)?)?;
+    m.add_function(wrap_pyfunction!(set_follow, m)?)?;
+    m.add_function(wrap_pyfunction!(set_place, m)?)?;
+    m.add_function(wrap_pyfunction!(list_forget_width, m)?)?;
+    m.add_function(wrap_pyfunction!(spanish, m)?)?;
     m.add_function(wrap_pyfunction!(has_pending, m)?)?;
     m.add_function(wrap_pyfunction!(set_context, m)?)?;
     m.add_function(wrap_pyfunction!(check_key, m)?)?;

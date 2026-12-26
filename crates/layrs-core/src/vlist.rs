@@ -157,6 +157,10 @@ impl VList {
         self.rebuild();
     }
 
+    pub fn forget_width(&mut self) {
+        self.content_w = 0.0;
+    }
+
     pub fn slot(&mut self, node: NodeId, index: usize) {
         if index >= self.count {
             return;

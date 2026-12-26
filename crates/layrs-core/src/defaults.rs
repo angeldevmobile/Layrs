@@ -8,7 +8,7 @@ fn map(pairs: &[(&str, Value)]) -> Vec<(String, Value)> {
 
 pub fn for_kind(kind: Kind) -> Decl {
     let entries = match kind {
-        Kind::Box | Kind::Text | Kind::Scroll | Kind::List | Kind::Icon | Kind::Image | Kind::Spinner | Kind::Layer => return Decl::default(),
+        Kind::Box | Kind::Text | Kind::Scroll | Kind::List | Kind::Icon | Kind::Image | Kind::Spinner | Kind::Layer | Kind::Float | Kind::Tip | Kind::Sweep => return Decl::default(),
         Kind::Button => map(&[
             ("bg", "primary".into()),
             ("color", "on-primary".into()),

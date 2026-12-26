@@ -258,7 +258,7 @@ impl Ui {
     }
 
     pub fn spinning(&self) -> bool {
-        self.nodes.iter().flatten().any(|n| n.kind == Kind::Spinner && n.rect.w > 0.0 && self.shown(n))
+        self.nodes.iter().flatten().any(|n| matches!(n.kind, Kind::Spinner | Kind::Sweep) && n.rect.w > 0.0 && self.shown(n))
     }
 
     pub fn next_picture_frame(&self, now: Instant) -> Option<Instant> {

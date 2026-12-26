@@ -132,7 +132,7 @@ fn base_style(kind: Kind, s: &Resolved) -> Style {
         grid_row: Line { start: span(s.row_span), end: auto() },
         overflow: Point { x: overflow, y: overflow },
         scrollbar_width: 0.0,
-        position: if kind == Kind::Layer { Position::Absolute } else { Position::Relative },
+        position: if matches!(kind, Kind::Layer | Kind::Float | Kind::Tip) { Position::Absolute } else { Position::Relative },
         inset: if kind == Kind::Layer { taffy::Rect::zero() } else { taffy::Rect::auto() },
         ..Default::default()
     }

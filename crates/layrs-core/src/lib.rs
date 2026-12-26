@@ -3,6 +3,7 @@ mod anim;
 mod defaults;
 mod edit;
 mod events;
+mod float;
 mod history;
 mod layout;
 mod resize;
@@ -18,10 +19,13 @@ use std::time::Instant;
 
 pub use layrs_style as style;
 pub use layrs_text as text;
-pub use edit::{Clipboard, CursorShape, Key, Mods, layout_text, line_height, text_offset};
+pub use edit::{Clipboard, CursorShape, Key, Mods, Shortcut, layout_text, line_height, text_offset};
 pub use anim::{Leaving, Visual};
 pub use scroll::scrollbar;
-pub use tree::{Access, Command, Edit, Event, Fit, Kind, Live, Node, NodeId, Picture, Preedit, ROOT, Rect, Rows, Scroller, Timeline, next_id};
+pub use tree::{
+    Access, Command, DragInfo, Edit, Event, Extra, Fit, Kind, Live, Node, NodeId, Phase, Picture, Place, Preedit, ROOT, Range64, Rect,
+    Role, Rows, Scroller, Timeline, next_id,
+};
 
 pub struct Ui {
     nodes: Vec<Option<Box<Node>>>,
@@ -45,6 +49,8 @@ pub struct Ui {
     modal_return: Vec<(NodeId, Option<NodeId>)>,
     modal_focus: Option<NodeId>,
     context_origin: (f32, f32),
+    grab: Option<events::Grab>,
+    tip: float::Tip,
 }
 
 impl Default for Ui {
@@ -77,6 +83,8 @@ impl Ui {
             modal_return: Vec::new(),
             modal_focus: None,
             context_origin: (0.0, 0.0),
+            grab: None,
+            tip: Default::default(),
         };
         ui.insert(ROOT, None, None, Kind::Box, defaults::root(), None, false);
         ui
@@ -130,13 +138,13 @@ impl Ui {
             Command::Create { id, parent, index, kind, decl, text, clickable } => {
                 let full = defaults::with_defaults(kind, &decl);
                 let parent = parent.unwrap_or(ROOT);
-                if kind == Kind::Layer {
+                if matches!(kind, Kind::Layer | Kind::Float | Kind::Tip) {
                     self.insert(id, Some(ROOT), None, kind, full, text, false);
                     if let Some(node) = self.node_mut(id) {
                         node.anchor = Some(parent);
                         node.focusable = false;
                     }
-                    if self.node(id).is_some_and(|n| !n.style.hidden) {
+                    if kind != Kind::Tip && self.node(id).is_some_and(|n| !n.style.hidden) {
                         self.layer_toggled(id, true);
                     }
                 } else {
@@ -275,6 +283,28 @@ impl Ui {
             }
             Command::SetAlt { id, text } => self.set_access(id, |a| a.alt = text),
             Command::SetLive { id, live } => self.set_access(id, |a| a.live = live),
+            Command::SetRole { id, role } => self.set_access(id, |a| a.role = Some(role)),
+            Command::SetRange { id, range } => self.set_access(id, |a| a.range = range),
+            Command::SetExpanded { id, expanded } => self.set_access(id, |a| a.expanded = Some(expanded)),
+            Command::SetMixed { id, mixed } => self.set_access(id, |a| a.mixed = mixed),
+            Command::SetCurrent { id, node } => self.set_access(id, |a| a.current = node),
+            Command::SetDrag { id, cursor } => self.set_extra(id, |e| e.drag = Some(cursor)),
+            Command::SetKeys { id, keys } => self.set_extra(id, |e| e.keys = keys),
+            Command::SetTip { id, text } => self.set_tip(id, text),
+            Command::SetFollow { id, source } => {
+                self.set_extra(id, |e| e.follow = Some(source));
+                self.layout_dirty = true;
+            }
+            Command::SetPlace { id, place } => {
+                self.set_extra(id, |e| e.place = place);
+                self.layout_dirty = true;
+            }
+            Command::ListWidth { id } => {
+                if let Some(list) = self.list_mut(id) {
+                    list.forget_width();
+                    self.layout_dirty = true;
+                }
+            }
             Command::SetFocusable { id, focusable } => {
                 if let Some(node) = self.node_mut(id) {
                     node.focusable = focusable;
@@ -348,6 +378,7 @@ impl Ui {
             picture_since: None,
             picture_size: None,
             fit: Fit::default(),
+            extra: None,
         }));
         self.rebuild_text(id);
         if let Some(parent) = parent.and_then(|p| self.node_mut(p)) {
@@ -363,7 +394,7 @@ impl Ui {
     }
 
     fn first_layer(&self) -> Option<usize> {
-        self.node(ROOT)?.children.iter().position(|c| self.node(*c).is_some_and(|n| n.kind == Kind::Layer))
+        self.node(ROOT)?.children.iter().position(|c| self.node(*c).is_some_and(|n| matches!(n.kind, Kind::Layer | Kind::Float | Kind::Tip)))
     }
 
     pub fn modal(&self) -> Option<NodeId> {
@@ -406,7 +437,7 @@ impl Ui {
 
     fn reach_modal_focus(&mut self) {
         let Some(layer) = self.modal_focus.take() else { return };
-        if self.modal() != Some(layer) || self.focused().is_some_and(|f| self.contains(layer, f)) {
+        if self.top() != Some(layer) || self.focused().is_some_and(|f| self.contains(layer, f)) {
             return;
         }
         let mut order = Vec::new();
@@ -426,7 +457,7 @@ impl Ui {
         for layer in anchored {
             self.remove(layer);
         }
-        if self.node(id).is_some_and(|n| n.kind == Kind::Layer && !n.style.hidden) {
+        if self.node(id).is_some_and(|n| matches!(n.kind, Kind::Layer | Kind::Float) && !n.style.hidden) {
             self.layer_toggled(id, false);
         }
         if !self.leave(id, Instant::now()) {
@@ -456,6 +487,9 @@ impl Ui {
         self.hovered.retain(|h| *h != id);
         if self.press_target == Some(id) {
             self.press_target = None;
+        }
+        if self.grab.as_ref().is_some_and(|g| g.id == id) {
+            self.grab = None;
         }
         self.forget_focus(id);
         self.modal_return.retain(|(layer, _)| *layer != id);
@@ -585,7 +619,7 @@ impl Ui {
         if hides && self.focused().is_some_and(|f| self.contains(id, f)) {
             self.focus(None);
         }
-        if kind == Kind::Layer && (hides || shows) {
+        if matches!(kind, Kind::Layer | Kind::Float) && (hides || shows) {
             self.layer_toggled(id, shows);
         }
     }
@@ -642,7 +676,7 @@ impl Ui {
         let now = Instant::now();
         self.step_resizes(now);
         self.compute_layout();
-        if self.measure_resizes(now) {
+        if self.measure_resizes(now) | self.fit_floats() {
             self.compute_layout();
         }
         self.layout_dirty = false;
@@ -682,7 +716,10 @@ impl Ui {
     fn place(&mut self, id: NodeId, origin_x: f32, origin_y: f32) {
         let Some(node) = self.node(id).filter(|n| n.leaving.is_none() || n.kept_in_layout()) else { return };
         let l = *self.taffy.layout(node.layout_node).expect("layout");
-        let rect = Rect { x: origin_x + l.location.x, y: origin_y + l.location.y, w: l.size.width, h: l.size.height };
+        let mut rect = Rect { x: origin_x + l.location.x, y: origin_y + l.location.y, w: l.size.width, h: l.size.height };
+        if matches!(node.kind, Kind::Float | Kind::Tip) {
+            (rect.x, rect.y) = self.float_origin(node, rect.w, rect.h);
+        }
         let content = Rect {
             x: rect.x + l.padding.left + l.border.left,
             y: rect.y + l.padding.top + l.border.top,

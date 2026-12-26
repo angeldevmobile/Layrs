@@ -71,6 +71,7 @@ impl Ui {
             extent[1] = node.content.y - node.rect.y + crate::edit::text_height(node);
         }
         let rect = node.rect;
+        let followed = node.extra.as_ref().and_then(|e| self.node(e.follow?)?.scroller).map(|s| s.offset[0]);
         let viewport = Rect {
             x: rect.x + l.border.left,
             y: rect.y + l.border.top,
@@ -84,6 +85,9 @@ impl Ui {
             (extent[0] - l.border.left + l.padding.right).max(viewport.w),
             (extent[1] - l.border.top + l.padding.bottom).max(viewport.h),
         ];
+        if let Some(x) = followed {
+            sc.offset[0] = x;
+        }
         for axis in 0..2 {
             let max = sc.max(axis);
             sc.offset[axis] = if sc.pinned[axis] { max } else { sc.offset[axis].clamp(0.0, max) };

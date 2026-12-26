@@ -1732,6 +1732,7 @@ dependencies = [
  "layrs-core",
  "layrs-icons",
  "layrs-platform",
+ "layrs-render",
  "layrs-style",
  "pyo3",
 ]

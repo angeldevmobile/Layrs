@@ -1,8 +1,8 @@
 use accesskit::{
     Action, ActionData, ActionRequest, Live as AccessLive, Node as Access, NodeId as Id, Rect as Bounds, Role, TextPosition,
-    TextDirection, TextSelection, TreeId, TreeInfo, TreeUpdate,
+    TextDirection, TextSelection, Toggled, TreeId, TreeInfo, TreeUpdate,
 };
-use layrs_core::{Kind, Live, Node, NodeId, ROOT, Rect, Ui};
+use layrs_core::{Kind, Live, Node, NodeId, ROOT, Rect, Role as Meaning, Ui};
 
 const RUN: NodeId = 1 << 60;
 const LINE: u32 = 32;
@@ -20,6 +20,13 @@ pub(crate) fn tree(ui: &Ui, title: &str, scale: f64) -> TreeUpdate {
     b.visit(ROOT, false, &mut Vec::new());
     if let Some((_, root)) = b.nodes.iter_mut().find(|(id, _)| id.0 == ROOT) {
         root.set_label(title);
+    }
+    let known: std::collections::HashSet<Id> = b.nodes.iter().map(|(id, _)| *id).collect();
+    for (id, a) in &mut b.nodes {
+        let current = ui.node(id.0).and_then(|n| n.access.as_ref()?.current).map(Id);
+        if let Some(current) = current.filter(|c| known.contains(c)) {
+            a.set_active_descendant(current);
+        }
     }
     let focus = ui.focused().filter(|f| b.nodes.iter().any(|(id, _)| id.0 == *f)).unwrap_or(ROOT);
     let mut info = TreeInfo::new(Id(ROOT));
@@ -40,9 +47,18 @@ pub(crate) fn act(ui: &mut Ui, request: ActionRequest) {
         }
         Action::Focus => ui.focus_from_keyboard(id),
         Action::Blur if ui.focused() == Some(id) => ui.focus(None),
-        Action::SetValue => {
-            if let Some(v) = value {
-                ui.set_value(id, &v);
+        Action::SetValue => match request.data {
+            Some(ActionData::NumericValue(v)) => ui.adjust(id, v),
+            _ => {
+                if let Some(v) = value {
+                    ui.set_value(id, &v);
+                }
+            }
+        },
+        Action::Increment | Action::Decrement => {
+            if let Some(r) = ui.node(id).and_then(|n| n.access.as_ref()?.range) {
+                let step = if request.action == Action::Increment { r.step } else { -r.step };
+                ui.adjust(id, (r.value + step).clamp(r.min, r.max));
             }
         }
         Action::ReplaceSelectedText => {
@@ -119,7 +135,9 @@ impl Builder<'_> {
             }
             return;
         };
-        let interactive = node.kind == Kind::Button || node.clickable && node.kind != Kind::Layer;
+        let meaning = node.access.as_ref().and_then(|a| a.role);
+        let holds = matches!(meaning, Some(Meaning::Row | Meaning::Choices | Meaning::RadioGroup | Meaning::Dialog | Meaning::Table));
+        let interactive = node.kind == Kind::Button || node.clickable && node.kind != Kind::Layer && !holds;
         let mut a = Access::new(role);
         let mut children = Vec::new();
         if node.kind == Kind::Input {
@@ -158,7 +176,7 @@ impl Builder<'_> {
             }
             _ => {}
         }
-        if interactive || role == Role::Group {
+        if interactive || role == Role::Group || matches!(meaning, Some(Meaning::Header | Meaning::Cell | Meaning::Slider)) {
             let label = label(ui, id);
             if !label.is_empty() {
                 a.set_label(label);
@@ -166,6 +184,31 @@ impl Builder<'_> {
         }
         if let Some(alt) = alt(node).filter(|_| node.kind != Kind::Text) {
             a.set_label(alt);
+        }
+        if let Some(tip) = node.extra.as_ref().and_then(|e| e.tip.as_deref()) {
+            if a.label().is_none() { a.set_label(tip) } else { a.set_description(tip) }
+        }
+        if let Some(access) = node.access.as_deref() {
+            if matches!(role, Role::CheckBox | Role::Switch | Role::RadioButton) {
+                a.set_toggled(if access.mixed { Toggled::Mixed } else { node.state.active.into() });
+            }
+            if let Some(r) = access.range {
+                a.set_numeric_value(r.value);
+                a.set_min_numeric_value(r.min);
+                a.set_max_numeric_value(r.max);
+                if role == Role::Slider && !node.state.disabled {
+                    a.set_numeric_value_step(r.step);
+                    a.add_action(Action::SetValue);
+                    a.add_action(Action::Increment);
+                    a.add_action(Action::Decrement);
+                }
+            }
+            if let Some(expanded) = access.expanded {
+                a.set_expanded(expanded);
+            }
+            if role == Role::ComboBox {
+                a.set_value(label(ui, id));
+            }
         }
         match node.access.as_ref().map_or(Live::Off, |a| a.live) {
             Live::Off => {}
@@ -185,7 +228,7 @@ impl Builder<'_> {
         if node.state.disabled {
             a.set_disabled();
         }
-        if role == Role::ListItem || node.state.active {
+        if matches!(role, Role::ListItem | Role::ListBoxOption) || node.state.active && a.toggled().is_none() {
             a.set_selected(node.state.active);
         }
         if let Some((index, count)) = row {
@@ -222,6 +265,24 @@ impl Builder<'_> {
     fn role(&self, id: NodeId, node: &Node, row: bool) -> Option<Role> {
         if id == ROOT {
             return Some(Role::Window);
+        }
+        if let Some(role) = node.access.as_ref().and_then(|a| a.role) {
+            return Some(match role {
+                Meaning::Check => Role::CheckBox,
+                Meaning::Switch => Role::Switch,
+                Meaning::Radio => Role::RadioButton,
+                Meaning::RadioGroup => Role::RadioGroup,
+                Meaning::Slider => Role::Slider,
+                Meaning::Progress => Role::ProgressIndicator,
+                Meaning::Combo => Role::ComboBox,
+                Meaning::Choices => Role::ListBox,
+                Meaning::Choice => Role::ListBoxOption,
+                Meaning::Dialog => Role::Dialog,
+                Meaning::Table => Role::Table,
+                Meaning::Row => Role::Row,
+                Meaning::Header => Role::ColumnHeader,
+                Meaning::Cell => Role::Cell,
+            });
         }
         Some(match node.kind {
             Kind::Text if alt(node).is_some() || node.text.as_deref().is_some_and(|t| !t.trim().is_empty()) => Role::Label,
@@ -449,6 +510,34 @@ mod tests {
 
     fn has(update: &TreeUpdate, id: NodeId) -> bool {
         update.nodes.iter().any(|(n, _)| n.0 == id)
+    }
+
+    #[test]
+    fn controls_tell_their_state_and_value() {
+        use layrs_core::Range64;
+        let mut ui = Ui::new();
+        ui.resize(800.0, 600.0);
+        let check = create(&mut ui, ROOT, Kind::Box, None, true);
+        create(&mut ui, check, Kind::Text, Some("Send"), false);
+        ui.apply(Command::SetRole { id: check, role: Meaning::Check });
+        ui.apply(Command::SetActive { id: check, active: true });
+        let slider = create(&mut ui, ROOT, Kind::Box, None, true);
+        ui.apply(Command::SetRole { id: slider, role: Meaning::Slider });
+        ui.apply(Command::SetRange { id: slider, range: Some(Range64 { value: 40.0, min: 0.0, max: 100.0, step: 5.0 }) });
+        ui.apply(Command::SetTip { id: slider, text: Some("Volume".into()) });
+        ui.layout();
+        let update = tree(&ui, "Test", 1.0);
+        let c = get(&update, check);
+        assert_eq!((c.role(), c.label(), c.toggled()), (Role::CheckBox, Some("Send"), Some(Toggled::True)));
+        let s = get(&update, slider);
+        assert_eq!((s.role(), s.label(), s.numeric_value()), (Role::Slider, Some("Volume"), Some(40.0)));
+        let ask = |action, data| ActionRequest { action, target_tree: TreeId::ROOT, target_node: Id(slider), data };
+        ui.take_events();
+        act(&mut ui, ask(Action::Increment, None));
+        act(&mut ui, ask(Action::SetValue, Some(ActionData::NumericValue(70.0))));
+        assert_eq!(ui.take_events(), vec![Event::Adjust(slider, 45.0), Event::Adjust(slider, 70.0)]);
+        ui.apply(Command::SetMixed { id: check, mixed: true });
+        assert_eq!(get(&tree(&ui, "Test", 1.0), check).toggled(), Some(Toggled::Mixed));
     }
 
     #[test]

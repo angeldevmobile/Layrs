@@ -27,6 +27,7 @@ Easing: TypeAlias = Literal["linear", "ease", "ease-in", "ease-out", "ease-in-ou
 FontSize: TypeAlias = float | Literal["xs", "sm", "base", "lg", "xl", "2xl", "3xl", "4xl", "5xl"]
 FontWeight: TypeAlias = float | Literal["thin", "light", "normal", "medium", "semibold", "bold", "black"]
 ScrollbarShow: TypeAlias = Literal["hover", "always", "never"]
+Placement: TypeAlias = Literal["bottom", "bottom-center", "bottom-end", "top", "top-center", "top-end"]
 Render: TypeAlias = Literal["auto", "cpu", "gpu"]
 
 Handler: TypeAlias = Callable[[], object]
@@ -210,6 +211,7 @@ class _Common(TypedDict, total=False):
     alt: Reactive[str | None]
     live: bool | Literal["off", "polite", "assertive"]
     context_menu: Sequence[MenuEntry] | Callable[[], Sequence[MenuEntry] | None]
+    tooltip: Reactive[str | None]
 
 
 class _Style(TypedDict, total=False):
@@ -303,6 +305,22 @@ class ListProps(_Common, _Rows, _Visible, _Events, _Direction, _Cols, _Display, 
 
 
 class NavProps(_Common, _Rows, _Visible, _Events, _Gap, _Cols, _Display, _Size, total=False):
+    pass
+
+
+class ControlProps(_Common, _Visible, _Style, _Focus, _Flow, _Size, _Rows, total=False):
+    pass
+
+
+class RadioProps(_Common, _Visible, _Style, _Gap, _Cols, _Display, _Size, _Rows, total=False):
+    pass
+
+
+class TableProps(_Common, _Visible, _Style, total=False):
+    pass
+
+
+class PopoverProps(_Common, _Rows, _Flow, _Size, _Events, total=False):
     pass
 
 

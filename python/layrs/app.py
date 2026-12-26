@@ -85,8 +85,8 @@ def _detach():
         _ui_thread[0] = None
 
 
-WITH_PAYLOAD = {"change", "scroll", "range", "image_error"}
-LATEST_ONLY = {"scroll", "range"}
+WITH_PAYLOAD = {"change", "scroll", "range", "image_error", "drag_start", "drag", "drag_end", "key", "adjust"}
+LATEST_ONLY = {"scroll", "range", "drag"}
 
 
 def _flush_pending():

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.0 (not released yet)
+
+### New
+
+- **`ly.checkbox`, `ly.toggle` and `ly.radio`**.
+- **`ly.select`**: a dropdown list, with a search field that ignores accents and capitals.
+- **`ly.date_picker`**: a calendar in a popover, with limits and its own keys.
+- **`ly.slider` and `ly.progress`**.
+- **`ly.table`**: sorts by clicking a heading, and its columns change width by dragging. It only builds the visible rows.
+- **`ly.popover`**: a panel next to any widget.
+- **`tooltip=`** on every widget.
+- **`ly.shortcut`**: keyboard shortcuts without a menu.
+
+Screen readers know the kind, state and value of all of them.
+
+### Tested
+
+- Wayland on KDE Plasma, at 100 % and 125 %. It needed no changes.
+
 ## 0.1.2 (26 December 2026)
 
 This release makes Layrs work well on Linux with Wayland. It has been tested on GNOME and Sway, but not yet on KDE.

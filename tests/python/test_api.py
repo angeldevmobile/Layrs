@@ -774,7 +774,7 @@ def test_typed_styles_match_the_engine():
     assert set(_types.Layer.__annotations__) == known
     states = {"hover", "pressed", "focus", "focus_visible", "active", "enter", "exit", "disabled"}
     assert set(_types.StyleProps.__annotations__) == known | states
-    own = {"focusable", "selected", "alt", "live", "context_menu", "style", "on_click", "on_focus", "on_blur"}
+    own = {"focusable", "selected", "alt", "live", "context_menu", "style", "on_click", "on_focus", "on_blur", "tooltip"}
     assert set(_types.BoxProps.__annotations__) == known | states | own
 
 

@@ -1,5 +1,10 @@
-use crate::tree::{Event, Kind, NodeId, ROOT};
+use crate::tree::{DragInfo, Event, Kind, NodeId, Phase, ROOT};
 use crate::Ui;
+
+pub(crate) struct Grab {
+    pub id: NodeId,
+    start: (f32, f32),
+}
 
 impl Ui {
     pub fn hit_path(&self, x: f32, y: f32) -> Vec<NodeId> {
@@ -12,7 +17,7 @@ impl Ui {
             }
             path.push(current);
             let next = node.children.iter().rev().copied().find(|c| {
-                self.node(*c).is_some_and(|n| !n.style.hidden && n.rect.contains(x, y))
+                self.node(*c).is_some_and(|n| !n.style.hidden && n.kind != Kind::Tip && n.rect.contains(x, y))
             });
             match next {
                 Some(child) => current = child,
@@ -42,6 +47,10 @@ impl Ui {
     pub fn pointer_moved(&mut self, x: f32, y: f32) {
         self.pointer = Some((x, y));
         if self.scrollbar_drag(x, y) {
+            return;
+        }
+        if self.grab.is_some() {
+            self.drag_event(Phase::Move);
             return;
         }
         self.input_pointer_moved(x, y);
@@ -94,6 +103,8 @@ impl Ui {
             return;
         }
         self.set_keyboard_mode(false);
+        self.mute_tip();
+        self.dismiss_floats();
         let input = self.hovered.iter().rev().copied().find(|id| self.node(*id).is_some_and(|n| n.kind == Kind::Input));
         let target = self.click_target(&self.hovered);
         match input {
@@ -105,6 +116,26 @@ impl Ui {
         if let Some(id) = target {
             self.set_pressed(id, true);
         }
+        let dragged = self.hovered.iter().rev().copied().find(|id| {
+            self.node(*id).is_some_and(|n| !n.state.disabled && n.extra.as_ref().is_some_and(|e| e.drag.is_some()))
+        });
+        if let (Some(id), Some(start)) = (dragged, self.pointer) {
+            self.grab = Some(Grab { id, start });
+            self.drag_event(Phase::Start);
+        }
+    }
+
+    fn drag_event(&mut self, phase: Phase) {
+        let (Some(grab), Some(at)) = (&self.grab, self.pointer) else { return };
+        let Some(node) = self.node(grab.id) else { return };
+        let parent = node.parent.and_then(|p| self.node(p)).map_or(node.rect, |p| p.rect);
+        let info = DragInfo { at, start: grab.start, rect: node.rect, parent };
+        self.events.push(Event::Drag(grab.id, phase, info));
+        self.awaiting_reply = true;
+    }
+
+    pub fn grabbed(&self) -> Option<NodeId> {
+        self.grab.as_ref().map(|g| g.id)
     }
 
     pub fn pointer_up(&mut self) {
@@ -113,6 +144,13 @@ impl Ui {
                 self.update_hover(x, y);
             }
             return;
+        }
+        if self.grab.is_some() {
+            self.drag_event(Phase::End);
+            self.grab = None;
+            if let Some((x, y)) = self.pointer {
+                self.update_hover(x, y);
+            }
         }
         self.input_pointer_up();
         let Some(pressed) = self.press_target.take() else { return };
@@ -147,6 +185,8 @@ impl Ui {
         let path = self.hit_path(x, y);
         let Some(id) = path.iter().rev().copied().find(|id| self.opens_context(*id)) else { return false };
         self.set_keyboard_mode(false);
+        self.mute_tip();
+        self.dismiss_floats();
         let input = path.iter().rev().copied().find(|id| self.node(*id).is_some_and(|n| n.kind == Kind::Input));
         if let Some(input) = input {
             self.context_caret(input, x, y);

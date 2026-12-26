@@ -262,7 +262,7 @@ impl Walk<'_> {
         if let Some(picture) = &node.picture {
             (picture.id, node.fit, node.picture_frame(self.now)).hash(h);
         }
-        if node.kind == Kind::Spinner {
+        if matches!(node.kind, Kind::Spinner | Kind::Sweep) {
             self.now.hash(h);
         }
     }

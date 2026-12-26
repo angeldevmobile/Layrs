@@ -274,6 +274,7 @@ Every widget accepts [styles](#styles) and these arguments, except where noted:
 | `disabled` | `True` turns off clicks and focus, and applies the `disabled` style |
 | `selected` | `True` applies the `active` style, by default a light `primary` background |
 | `focusable` | `False` keeps the widget clickable, but it never takes the focus |
+| `tooltip` | A short text, shown when the pointer rests on the widget or the keyboard focuses it |
 | `context_menu` | A list of [menu items](#menus), or a function that returns one |
 | `alt`, `live` | See [Accessibility](#accessibility) |
 
@@ -338,6 +339,64 @@ ly.textarea(bind=note, rows=3, max_rows=8, on_submit=send)
 | `rows`, `max_rows` | Only in `ly.textarea`. It starts with `rows` lines (3), grows up to `max_rows` and then scrolls. Without `max_rows` its height does not change |
 
 Undo, redo, cut, copy and paste work with the usual shortcuts and with the right-click menu. Setting the text from your code clears the undo history.
+
+### Checkboxes, switches and options
+
+```python
+send = ly.state(True)
+wifi = ly.state(False)
+size = ly.state("m")
+
+ly.checkbox("Email me", bind=send)
+ly.toggle("Wi-Fi", bind=wifi, on_change=print)
+ly.radio([("s", "Small"), ("m", "Medium"), ("l", "Large")], bind=size, direction="row")
+```
+
+`bind` works both ways, as in text fields. Without it, `value` sets the start and `on_change` receives each choice. If `value` is a signal or a function, the widget follows it and only changes when it does. A `ly.checkbox` whose value is `None` shows a dash, for "some of them".
+
+The options of `ly.radio` are values or `(value, label)` pairs, and can be a signal. The arrows choose, and `Tab` stops once in the group.
+
+### Dropdowns
+
+`ly.select(options)` shows the chosen option and opens the list below, or above if there is no room:
+
+```python
+city = ly.state(None)
+ly.select(["Berlin", "Bogotá", "Lima", "Madrid"], bind=city, placeholder="City", search=True)
+```
+
+| Argument | |
+|---|---|
+| `options` | Values or `(value, label)` pairs, or a signal or function that gives them. Ten thousand are fine |
+| `bind`, `value`, `on_change` | As in `ly.checkbox` |
+| `placeholder` | Shown while nothing is chosen |
+| `search` | `True` or `False` shows or hides the search field. By default it appears with 8 options or more. It ignores accents and capitals |
+| `search_placeholder` | Hint of the search field |
+
+### Dates
+
+`ly.date_picker` works with `datetime.date` values:
+
+```python
+from datetime import date
+
+due = ly.state(None)
+ly.date_picker(bind=due, min=date(2026, 1, 1), format="%d %b %Y")
+```
+
+`min` and `max` limit the choice, `format` is a `strftime` pattern and `week_start` is `"monday"` or `"sunday"`. With the calendar open, the arrows move by days and weeks, `Page Up` and `Page Down` by months, and with `Shift` by years.
+
+### Sliders and progress
+
+```python
+volume = ly.state(40)
+
+ly.slider(bind=volume, min=0, max=100, step=5, on_commit=lambda v: print("saved", v))
+ly.progress(volume, max=100)
+ly.progress()
+```
+
+`on_change` is called while the thumb moves, and `on_commit` once when it is released. `step=None` allows any value. `ly.progress` without a value, or with `None`, moves without end. `color=` changes its colour.
 
 ### Icons
 
@@ -416,6 +475,41 @@ table.scroll_to_index(1)
 
 The list has `scroll_to(y)`, `scroll_to_index(index)` and `visible`, with the indexes of the rows that are built. Reading a signal directly in `row` does not subscribe to it; use a function, as `selected=` does above.
 
+### Tables
+
+`ly.table(rows, columns)` builds only the visible rows, like `ly.list`. A click on a heading sorts, and dragging its edge changes the width:
+
+```python
+files = ly.state([{"name": "notes.txt", "size": 1200}, {"name": "photo.png", "size": 830000}])
+current = ly.state(None)
+
+ly.table(files, [
+    "name",
+    ly.table_column("size", "Size", width=110, align="end", cell=lambda f: ly.text(f"{f['size'] / 1000:.1f} KB")),
+], key=lambda f: f["name"], bind=current, on_click=print, grow=1)
+```
+
+| Argument | |
+|---|---|
+| `rows` | Any iterable of dicts, tuples or objects, or a signal or function that gives one |
+| `columns` | Keys, `(key, title)` pairs or `ly.table_column(...)` |
+| `key` | Something unique for each row, as in `ly.list` |
+| `bind` | Signal with the key of the chosen row |
+| `on_click` | Called with the row |
+| `sort` | `(key, descending)` to start sorted, or a signal with that pair, to read it or change it |
+| `row_height` | Height of every row (36) |
+
+`ly.table_column(key, title=None)` describes one column. `key` is a dict key, an attribute, a position or a function that receives the row.
+
+| Argument | |
+|---|---|
+| `width` | Fixed width in pixels. Without it, the column shares the space that is left |
+| `min_width` | It never gets narrower than this (60) |
+| `align` | `"start"`, `"center"` or `"end"` |
+| `cell` | A function that receives the row and builds the content |
+| `sort` | `False` turns it off; a function receives the row and returns what to sort by |
+| `resizable` | `False` fixes the width |
+
 ### Navigation
 
 `ly.nav(items, bind=...)` is a group of options with one chosen, for sidebars and tabs:
@@ -457,6 +551,21 @@ with ly.dialog(asking, w=360):
 ```
 
 `Escape` or a click outside sets the signal to `False`. If `open` is a function, or you want something else to happen, use `on_close=`. `backdrop="black/55"` is the colour behind the panel. The focus stays inside the dialog, and goes back to where it was when it closes.
+
+### Popovers
+
+`ly.popover(open, anchor=...)` is a small panel next to a widget. It closes with `Escape` or a click outside:
+
+```python
+showing = ly.state(False)
+
+button = ly.button("Filters", on_click=lambda: showing.set(not showing()))
+with ly.popover(showing, anchor=button, w=240, p=12, gap=8):
+    ly.checkbox("Only mine")
+    ly.checkbox("Unread")
+```
+
+`placement` is `"bottom"` or `"top"`, alone or followed by `-center` or `-end`; if there is no room, it opens on the other side. `offset` is the distance to the widget, and `match_width=True` makes it at least as wide.
 
 ## Styles
 
@@ -720,7 +829,7 @@ This works without extra code:
 | `Tab`, `Shift+Tab` | Move through text fields and everything clickable |
 | `Enter`, `Space` | Press the focused widget |
 | `Escape` | Closes a dialog, or removes the focus |
-| Arrows, `Home`, `End` | Move inside `ly.nav` and `ly.list` |
+| Arrows, `Home`, `End` | Move inside `ly.nav`, `ly.list` and `ly.table`, and change `ly.radio` and `ly.slider` |
 | `Page Up`, `Page Down` | Move one page in `ly.list` |
 | `Shift+F10`, menu key | Open the context menu |
 
@@ -734,7 +843,15 @@ def start():
     search.focus()
 ```
 
-For shortcuts of your own, add them to a menu item with `key=`.
+For shortcuts of your own, use `key=` in a [menu item](#menus), or `ly.shortcut` if there is no menu:
+
+```python
+search = ly.input(placeholder="Search")
+ly.shortcut("Ctrl+K", search.focus)
+ly.shortcut("F5", lambda: print("reload"))
+```
+
+A shortcut lasts as long as the view that creates it, and `remove()` takes it away. It does not work under an open dialog, and it leaves the editing keys alone while the user types: `Delete` or `Ctrl+C` only reach your shortcut outside a text field. `Ctrl` means `Cmd` on macOS.
 
 ## Accessibility
 

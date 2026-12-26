@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any
 
 from typing_extensions import assert_type
@@ -71,6 +72,18 @@ def main() -> None:
             ly.case("a", lambda: ly.text("a"))
         assert_type(views.current, Any)
         ly.dynamic(lambda: ly.text(name()), gap=4)
+        ly.checkbox("Send", bind=form.sent, on_change=lambda on: print(on), tooltip="Now")
+        ly.toggle("Dark", value=lambda: count() > 3, disabled=form.sent)
+        ly.radio([("a", "A"), "b"], bind=chosen, direction="row", gap=4)
+        ly.select(["a", "b"], bind=chosen, placeholder="Pick", search=True, w=200)
+        ly.date_picker(bind=chosen, min=date(2026, 1, 1), on_change=lambda day: print(day.year))
+        ly.slider(bind=count, min=0, max=10, step=0.5, on_commit=lambda v: print(v + 1), grow=1)
+        ly.progress(lambda: count(), max=10, color="success")
+        with ly.popover(form.sent, placement="top-end", match_width=True, p=8, align="center"):
+            ly.text("x")
+        rows = ly.table(commits, [(0, "Hash"), ly.table_column(1, "Count", width=80, align="end")], bind=chosen, grow=1)
+        assert_type(rows.widths, list[float | None])
+        assert_type(ly.shortcut("Ctrl+K", save).key, str)
     with ly.dialog(form.sent, w=440):
         ly.text("Hi", context_menu=[ly.menu_item("Copy", save), "-"])
 
@@ -92,4 +105,8 @@ ly.grid(display="flex")  # type: ignore
 ly.dialog(True, visible=True)  # type: ignore
 ly.theme(mode="sepia")  # type: ignore
 ly.call_soon(count.set, "3")  # type: ignore
+ly.checkbox(on_change=lambda: None)  # type: ignore
+ly.popover(True, placement="left")  # type: ignore
+ly.table_column("a", align="middle")  # type: ignore
+ly.shortcut("F5")  # type: ignore
 count.set("3")  # type: ignore

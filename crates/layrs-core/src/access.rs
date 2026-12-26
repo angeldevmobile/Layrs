@@ -13,6 +13,12 @@ impl Ui {
         true
     }
 
+    pub fn adjust(&mut self, id: NodeId, value: f64) {
+        if self.node(id).is_some_and(|n| !n.state.disabled && n.access.as_ref().is_some_and(|a| a.range.is_some())) {
+            self.events.push(Event::Adjust(id, value));
+        }
+    }
+
     pub fn can_focus(&self, id: NodeId) -> bool {
         self.focusable(id)
     }

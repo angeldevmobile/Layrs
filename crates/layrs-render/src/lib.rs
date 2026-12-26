@@ -123,6 +123,8 @@ fn paint_node(ui: &Ui, id: NodeId, scene: &mut impl Canvas, parent: Affine, fram
         paint_picture(node, &v, scene, t, frame.now);
     } else if node.kind == Kind::Spinner {
         paint_spinner(node, &v, scene, t, frame.now);
+    } else if node.kind == Kind::Sweep {
+        paint_sweep(node, &v, scene, t, frame.now);
     } else if node.kind == Kind::Input {
         paint_input(ui, id, node, scene, t, caret, v.color);
     } else if let Some(layout) = &node.text_layout {
@@ -237,9 +239,24 @@ fn paint_icon(node: &Node, v: &Visual, scene: &mut impl Canvas, t: Affine) {
 }
 
 const SPIN_PERIOD: f64 = 0.8;
+const SWEEP_PERIOD: f64 = 1.4;
+
+fn turns(now: Instant, period: f64) -> f64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    now.duration_since(*START.get_or_init(|| now)).as_secs_f64() / period
+}
+
+fn paint_sweep(node: &Node, v: &Visual, scene: &mut impl Canvas, t: Affine, now: Instant) {
+    let c = node.content;
+    let (part, at) = (c.w * 0.35, turns(now, SWEEP_PERIOD).fract() as f32);
+    let x = c.x - part + (c.w + part) * at;
+    let shown = intersect(Rect { x, w: part, ..c }, c);
+    if shown.w > 0.0 && shown.h > 0.0 {
+        scene.fill(t, peniko_color(v.color), &rounded(shown, [c.h / 2.0; 4], 0.0));
+    }
+}
 
 fn paint_spinner(node: &Node, v: &Visual, scene: &mut impl Canvas, t: Affine, now: Instant) {
-    static START: OnceLock<Instant> = OnceLock::new();
     let c = node.content;
     let width = (v.stroke as f64).max(1.0);
     let radius = (c.w.min(c.h) as f64 - width) / 2.0;
@@ -250,8 +267,7 @@ fn paint_spinner(node: &Node, v: &Visual, scene: &mut impl Canvas, t: Affine, no
     let stroke = Stroke::new(width).with_caps(Cap::Round);
     let track = v.color.with_alpha(v.color.a * 0.2);
     scene.stroke(t, &stroke, peniko_color(track), &Circle::new(center, radius));
-    let turns = now.duration_since(*START.get_or_init(|| now)).as_secs_f64() / SPIN_PERIOD;
-    let start = turns.fract() * std::f64::consts::TAU;
+    let start = turns(now, SPIN_PERIOD).fract() * std::f64::consts::TAU;
     let arc = Arc::new(center, (radius, radius), start, std::f64::consts::TAU * 0.28, 0.0);
     scene.stroke(t, &stroke, peniko_color(v.color), &arc);
 }

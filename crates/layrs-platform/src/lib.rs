@@ -56,7 +56,7 @@ pub enum Render {
 
 pub(crate) const QUIT: u64 = u64::MAX;
 
-pub(crate) fn spanish() -> bool {
+pub fn spanish() -> bool {
     sys_locale::get_locale().is_some_and(|l| l.to_lowercase().starts_with("es"))
 }
 
@@ -120,7 +120,7 @@ impl Inbox {
         }
     }
 
-    fn drain(&self) -> Vec<Command> {
+    pub fn drain(&self) -> Vec<Command> {
         std::mem::take(&mut *self.queue.lock().unwrap())
     }
 }
@@ -264,9 +264,21 @@ fn fit_to_screen(wanted: (f64, f64), screen: (f64, f64)) -> (f64, f64) {
 
 fn mods(state: ModifiersState) -> Mods {
     if cfg!(target_os = "macos") {
-        Mods { shift: state.shift_key(), command: state.super_key(), word: state.alt_key() }
+        Mods {
+            shift: state.shift_key(),
+            command: state.super_key(),
+            word: state.alt_key(),
+            control: state.super_key(),
+            alt: state.alt_key(),
+        }
     } else {
-        Mods { shift: state.shift_key(), command: state.control_key() && !state.alt_key(), word: state.control_key() }
+        Mods {
+            shift: state.shift_key(),
+            command: state.control_key() && !state.alt_key(),
+            word: state.control_key(),
+            control: state.control_key(),
+            alt: state.alt_key(),
+        }
     }
 }
 
@@ -287,7 +299,8 @@ fn key(event: &KeyEvent) -> Option<Key> {
             NamedKey::Space => Key::Space,
             NamedKey::PageUp => Key::PageUp,
             NamedKey::PageDown => Key::PageDown,
-            _ => return None,
+            NamedKey::Insert => Key::Insert,
+            other => Key::F(format!("{other:?}").strip_prefix('F')?.parse().ok()?),
         },
         WinitKey::Character(text) => Key::Char(text.chars().next()?),
         _ => return None,
@@ -655,6 +668,7 @@ impl App<'_> {
                 CursorShape::Default => CursorIcon::Default,
                 CursorShape::Pointer => CursorIcon::Pointer,
                 CursorShape::Text => CursorIcon::Text,
+                CursorShape::Columns => CursorIcon::ColResize,
             };
             gfx.window.set_cursor(icon);
             if self.ui.needs_paint() {
@@ -726,6 +740,13 @@ impl ApplicationHandler<Wake> for App<'_> {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let now = Instant::now();
         let mut frame = None;
+        let dirty = self.ui.needs_paint();
+        let tip = self.ui.tick(now);
+        if let Some(gfx) = &self.gfx
+            && self.ui.needs_paint() != dirty
+        {
+            gfx.window.request_redraw();
+        }
         if let Some(gfx) = &self.gfx
             && self.ui.animating(now)
         {
@@ -734,7 +755,7 @@ impl ApplicationHandler<Wake> for App<'_> {
                 _ => gfx.window.request_redraw(),
             }
         }
-        let wake = [self.ui.next_blink(now), self.ui.next_picture_frame(now), self.defer_until, frame].into_iter().flatten().min();
+        let wake = [self.ui.next_blink(now), self.ui.next_picture_frame(now), self.defer_until, frame, tip].into_iter().flatten().min();
         event_loop.set_control_flow(wake.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 

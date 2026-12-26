@@ -112,7 +112,7 @@ SELECTED = {"active": {"bg": "primary/15"}}
 
 def _create(kind: Any, *, node_id=None, text=None, effects=None, events=None, content=None, style=None,
             on_click=None, on_focus=None, on_blur=None, disabled=None, focusable=None, selected=None, alt=None, live=None,
-            context_menu=None, index=None, cls: Any = None, **props: Any) -> Any:
+            context_menu=None, tooltip=None, index=None, cls: Any = None, **props: Any) -> Any:
     node_id = node_id or _layrs.new_id()
     effects = effects if effects is not None else []
     base = as_dicts(style)
@@ -146,6 +146,10 @@ def _create(kind: Any, *, node_id=None, text=None, effects=None, events=None, co
         first = _bind(alt, lambda v: _layrs.set_alt(node_id, _alt(v)), effects)
         if _alt(first) is not None:
             _layrs.set_alt(node_id, _alt(first))
+    if tooltip is not None:
+        first = _bind(tooltip, lambda v: _layrs.set_tip(node_id, _alt(v)), effects)
+        if _alt(first) is not None:
+            _layrs.set_tip(node_id, _alt(first))
     if live is not None:
         _layrs.set_live(node_id, _live(live))
     if context_menu is not None:

@@ -113,8 +113,8 @@ fn last_change(ui: &mut Ui) -> Option<String> {
     })
 }
 
-const NONE: Mods = Mods { shift: false, command: false, word: false };
-const CMD: Mods = Mods { shift: false, command: true, word: false };
+const NONE: Mods = Mods { shift: false, command: false, word: false, control: false, alt: false };
+const CMD: Mods = Mods { shift: false, command: true, word: false, control: false, alt: false };
 
 #[test]
 fn typing_edits_the_focused_input() {
@@ -153,7 +153,7 @@ fn selection_and_clipboard() {
     let mut clip = FakeClipboard::default();
     ui.apply(Command::Focus { id: Some(id) });
     ui.key_down(Key::End, NONE, &mut clip);
-    ui.key_down(Key::Left, Mods { shift: true, word: true, command: false }, &mut clip);
+    ui.key_down(Key::Left, Mods { shift: true, word: true, command: false, control: false, alt: false }, &mut clip);
     ui.key_down(Key::Char('x'), CMD, &mut clip);
     assert_eq!(clip.0.as_deref(), Some("dos"));
     assert_eq!(value(&ui, id), "uno ");
@@ -174,7 +174,7 @@ fn composition_shows_in_place_and_only_changes_the_value_on_commit() {
     let mut clip = FakeClipboard::default();
     ui.apply(Command::Focus { id: Some(id) });
     ui.key_down(Key::End, NONE, &mut clip);
-    ui.key_down(Key::Left, Mods { shift: true, word: true, command: false }, &mut clip);
+    ui.key_down(Key::Left, Mods { shift: true, word: true, command: false, control: false, alt: false }, &mut clip);
     ui.take_events();
     let shown = |ui: &Ui| layrs_core::layout_text(ui.node(id).unwrap());
 
@@ -1505,7 +1505,7 @@ fn undo_and_redo_always_return_to_the_same_texts() {
     for _ in 0..600 {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
         let r = (seed >> 16) as usize;
-        let mods = Mods { shift: r % 5 == 0, word: r % 7 == 0, command: false };
+        let mods = Mods { shift: r % 5 == 0, word: r % 7 == 0, command: false, control: false, alt: false };
         match r % 16 {
             0..6 => ui.insert_text(["a", "ñ", " ", "b", "😀", "x"][r % 16]),
             6..13 => _ = ui.key_down(keys[r % 16 - 6], mods, &mut clip),
@@ -1610,4 +1610,64 @@ fn animated_images_ask_for_frames_only_while_visible() {
     ui.apply(Command::SetImage { id, picture: None });
     ui.layout();
     assert_eq!(ui.node(id).unwrap().rect.h, 0.0);
+}
+
+fn popup(ui: &mut Ui, anchor: u64, style: &[(&str, Value)], place: layrs_core::Place) -> u64 {
+    let id = next_id();
+    ui.apply(Command::Create { id, parent: Some(anchor), index: None, kind: Kind::Float, decl: decl(style), text: None, clickable: false });
+    ui.apply(Command::SetPlace { id, place });
+    id
+}
+
+#[test]
+fn floats_follow_their_anchor_and_flip_when_there_is_no_room() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let gap = create(&mut ui, ROOT, Kind::Box, decl(&[("h", 20.0.into()), ("shrink", 0.0.into())]), None, false);
+    let anchor = create(&mut ui, ROOT, Kind::Box, decl(&[("w", 200.0.into()), ("h", 30.0.into()), ("shrink", 0.0.into())]), None, true);
+    let float = popup(&mut ui, anchor, &[("h", 100.0.into())], layrs_core::Place { match_width: true, ..Default::default() });
+    ui.layout();
+    let r = ui.node(float).unwrap().rect;
+    assert_eq!((r.x, r.y, r.w, r.h), (4.0, 54.0, 200.0, 100.0));
+    ui.apply(Command::SetDecl { id: gap, decl: decl(&[("h", 230.0.into()), ("shrink", 0.0.into())]) });
+    ui.layout();
+    assert_eq!(ui.node(float).unwrap().rect.y, 230.0 - 4.0 - 100.0);
+    ui.apply(Command::SetDecl { id: float, decl: decl(&[("h", 900.0.into())]) });
+    ui.layout();
+    let r = ui.node(float).unwrap().rect;
+    assert!(r.y >= 4.0 && r.y + r.h <= 226.0, "{r:?}");
+    ui.apply(Command::Remove { id: anchor });
+    assert!(ui.node(float).is_none(), "it goes away with its anchor");
+}
+
+#[test]
+fn clicking_outside_a_float_or_escape_dismisses_it() {
+    let mut ui = Ui::new();
+    ui.resize(400.0, 300.0);
+    let anchor = create(&mut ui, ROOT, Kind::Box, decl(&[("w", 100.0.into()), ("h", 30.0.into())]), None, true);
+    let float = popup(&mut ui, anchor, &[("w", 80.0.into()), ("h", 60.0.into())], Default::default());
+    let inside = create(&mut ui, float, Kind::Button, Decl::default(), Some("x"), true);
+    ui.layout();
+    assert_eq!(ui.focused(), Some(inside));
+    let dismissed = |ui: &mut Ui| ui.take_events().contains(&Event::Dismiss(float));
+    dismissed(&mut ui);
+    for (at, closes) in [((10.0, 45.0), false), ((10.0, 10.0), false), ((300.0, 200.0), true)] {
+        ui.pointer_moved(at.0, at.1);
+        ui.pointer_down(false);
+        ui.pointer_up();
+        assert_eq!(dismissed(&mut ui), closes, "{at:?}");
+    }
+    ui.key_down(Key::Escape, NONE, &mut FakeClipboard::default());
+    assert!(dismissed(&mut ui));
+}
+
+#[test]
+fn shortcuts_parse_and_reject_unknown_keys() {
+    use layrs_core::Shortcut;
+    for name in ["Ctrl+K", "ctrl+shift+s", "F5", "Ctrl++", "Alt+Enter", "/", "Ctrl+Alt+Delete"] {
+        assert!(Shortcut::parse(name).is_ok(), "{name}");
+    }
+    for name in ["Ctrl+Nope", "", "Hyper+K", "F25"] {
+        assert!(Shortcut::parse(name).is_err(), "{name}");
+    }
 }

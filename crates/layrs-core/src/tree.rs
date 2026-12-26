@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use layrs_style::{Decl, Interaction, Resolved, TextAlign, Value};
 use layrs_text::{Field, Selection, TextLayout};
 
+use crate::edit::{CursorShape, Shortcut};
 use crate::history::History;
 
 pub type NodeId = u64;
@@ -31,6 +32,9 @@ pub enum Kind {
     Image,
     Spinner,
     Layer,
+    Float,
+    Tip,
+    Sweep,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -87,6 +91,78 @@ pub struct Node {
     pub(crate) picture_since: Option<Instant>,
     pub(crate) picture_size: Option<[f32; 2]>,
     pub fit: Fit,
+    pub extra: Option<Box<Extra>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Extra {
+    pub drag: Option<CursorShape>,
+    pub keys: Vec<Shortcut>,
+    pub tip: Option<String>,
+    pub follow: Option<NodeId>,
+    pub place: Place,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    pub above: bool,
+    pub align: f32,
+    pub gap: f32,
+    pub match_width: bool,
+}
+
+impl Default for Place {
+    fn default() -> Self {
+        Place { above: false, align: 0.0, gap: 4.0, match_width: false }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Check,
+    Switch,
+    Radio,
+    RadioGroup,
+    Slider,
+    Progress,
+    Combo,
+    Choices,
+    Choice,
+    Dialog,
+    Table,
+    Row,
+    Header,
+    Cell,
+}
+
+impl Role {
+    pub fn parse(name: &str) -> Option<Role> {
+        Some(match name {
+            "checkbox" => Role::Check,
+            "switch" => Role::Switch,
+            "radio" => Role::Radio,
+            "radiogroup" => Role::RadioGroup,
+            "slider" => Role::Slider,
+            "progress" => Role::Progress,
+            "combobox" => Role::Combo,
+            "listbox" => Role::Choices,
+            "option" => Role::Choice,
+            "dialog" => Role::Dialog,
+            "table" => Role::Table,
+            "row" => Role::Row,
+            "columnheader" => Role::Header,
+            "cell" => Role::Cell,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Range64 {
+    pub value: f64,
+    pub min: f64,
+    pub max: f64,
+    pub step: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -101,6 +177,11 @@ pub enum Live {
 pub struct Access {
     pub alt: Option<String>,
     pub live: Live,
+    pub role: Option<Role>,
+    pub range: Option<Range64>,
+    pub expanded: Option<bool>,
+    pub mixed: bool,
+    pub current: Option<NodeId>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -307,6 +388,17 @@ pub enum Command {
     SetContext { id: NodeId, on: bool },
     SetAlt { id: NodeId, text: Option<String> },
     SetLive { id: NodeId, live: Live },
+    SetRole { id: NodeId, role: Role },
+    SetRange { id: NodeId, range: Option<Range64> },
+    SetExpanded { id: NodeId, expanded: bool },
+    SetMixed { id: NodeId, mixed: bool },
+    SetCurrent { id: NodeId, node: Option<NodeId> },
+    SetDrag { id: NodeId, cursor: CursorShape },
+    SetKeys { id: NodeId, keys: Vec<Shortcut> },
+    SetTip { id: NodeId, text: Option<String> },
+    SetFollow { id: NodeId, source: NodeId },
+    SetPlace { id: NodeId, place: Place },
+    ListWidth { id: NodeId },
     SetPlaceholder { id: NodeId, text: Option<String> },
     SetMask { id: NodeId, mask: Option<char> },
     SetRows { id: NodeId, min: u16, max: u16 },
@@ -326,6 +418,21 @@ pub enum Command {
     Theme(Value),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Start,
+    Move,
+    End,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DragInfo {
+    pub at: (f32, f32),
+    pub start: (f32, f32),
+    pub rect: Rect,
+    pub parent: Rect,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Click(NodeId),
@@ -337,5 +444,8 @@ pub enum Event {
     Context(NodeId),
     EditMenu(NodeId),
     Scroll(NodeId, [f32; 4]),
+    Drag(NodeId, Phase, DragInfo),
+    Key(NodeId, String),
+    Adjust(NodeId, f64),
     ListRange(NodeId, usize, usize, Option<usize>),
 }
