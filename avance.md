@@ -364,17 +364,23 @@ Orden: dibujo por CPU, AccessKit, diálogos del sistema, IME, menús y bandeja, 
 - `crates/layrs-render/examples/hostile.rs` ataca el cargador con archivos dañados (`cargo run --release -p layrs-render --example hostile -- fuzz 1`): más de 500 000 archivos, ningún cierre.
 - Pendiente: dibujar un SVG hostil puede ocupar varios segundos uno de los hilos de carga (la interfaz no se detiene, pero otras imágenes pueden esperar).
 
+## Guía de la API y notas de versión (26-12-2026)
+
+- `docs/guide.md`: guía en inglés de toda la API pública, enlazada desde `README.md`. `CHANGELOG.md`: notas de cada versión.
+- `tests/python/test_guide.py` ejecuta cada ejemplo de la guía y comprueba que aparezcan todos los nombres públicos, estilos y opciones del tema: al añadir uno hay que documentarlo.
+- Corregido en los README: `disabled={...}` en `ly.button` dejaba el botón desactivado siempre. El aspecto se cambia con `style=ly.style(disabled={...})`. La página de PyPI lo muestra mal hasta la próxima versión.
+
 ## Dónde nos quedamos (26-12-2026)
 
 La 0.1.1 está publicada y `main` está al día con `textarea`. Incluye, sin una 0.2.0 aparte: `ly.textarea` (ejemplo `examples/11_textarea.py`), deshacer/rehacer y `ly.image`. Falta probar `ly.textarea` con un IME y un lector de pantalla reales.
 
 También incluye: `ly.text` parte las palabras de 20 caracteres o más que no caben. Y deshacer/rehacer (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z y clic derecho) en `ly.input` y `ly.textarea`. Y `ly.image` (PNG, JPEG, WebP, GIF y SVG, animaciones, perfiles de color y URLs; ejemplo `examples/12_image.py`).
 
-Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 19 en `layrs-platform` (18 en Linux, 12 en macOS), 5 en `layrs-text`, 9 unitarios y 3 de integración en `layrs-render` y 56 en Python. Todos pasan.
+Estado de los tests: 60 en `layrs-core/tests/ui.rs`, 14 en `layrs-style`, 2 en `layrs-icons`, 2 unitarios en `layrs-core`, 19 en `layrs-platform` (18 en Linux, 12 en macOS), 5 en `layrs-text`, 9 unitarios y 3 de integración en `layrs-render` y 96 en Python. Todos pasan.
 
 ## Siguiente
 
-**Después:** guía de la API en inglés y probar Linux con Wayland.
+**Después:** probar Linux con Wayland.
 
 **Más adelante:** probar el IME con un teclado real (añadir coreano o japonés en Windows). Después, seguir el camino «nativa»: GPU compartida entre ventanas, y opcionalmente `ly.alert`/`ly.confirm` nativos. Pendientes pequeños: el hash que se sale en la app git con la ventana estrecha, una prueba de sesión larga para detectar fugas de memoria y el anclaje de la lista al vaciar el filtro. Falta probar el diálogo eligiendo una carpeta de verdad (solo se probó cancelando).
 

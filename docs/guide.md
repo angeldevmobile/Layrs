@@ -1,0 +1,774 @@
+# Layrs guide
+
+This guide covers the whole public API of Layrs 0.1.1. The first half explains how to build an app; the second half is a reference for [widgets](#widgets), [styles](#styles) and [desktop features](#desktop-integration).
+
+Every example assumes `import layrs as ly`.
+
+- [A first app](#a-first-app)
+- [State](#state)
+- [Layout](#layout)
+- [Interfaces that change shape](#interfaces-that-change-shape)
+- [Async and threads](#async-and-threads)
+- [Widgets](#widgets)
+- [Styles](#styles)
+- [Animation](#animation)
+- [Theme](#theme)
+- [Desktop integration](#desktop-integration)
+- [Keyboard and focus](#keyboard-and-focus)
+- [Accessibility](#accessibility)
+- [Common mistakes](#common-mistakes)
+
+## A first app
+
+```bash
+pip install layrs
+```
+
+```python
+import layrs as ly
+
+name = ly.state("")
+
+@ly.app(title="Greeter", size=(400, 240))
+def main():
+    with ly.column(fill=True, center=True, gap=12):
+        ly.input(bind=name, placeholder="Your name", w=220)
+        ly.text(lambda: f"Hello, {name() or 'stranger'}!", size="xl")
+
+ly.run()
+```
+
+- `@ly.app` registers the function that builds the interface. It runs **once**.
+- A widget goes inside the `with` block where you create it. Widgets outside any block go straight in the window, one below another.
+- `ly.state` holds a value that can change. The text receives a function, so Layrs calls it again whenever `name` changes.
+
+`ly.app` accepts:
+
+| Argument | Default | |
+|---|---|---|
+| `title` | `"Layrs"` | Window title |
+| `size` | `(800, 600)` | Initial width and height |
+| `render` | `"auto"` | `"cpu"`, `"gpu"` or `"auto"`, which uses the CPU on screens up to 2560×1440 and the GPU above that |
+| `reply_wait` | `32` | Longest time, in milliseconds, that the window waits for Python to build new list rows before drawing |
+
+`ly.run()` opens the window and returns when it closes. You can also skip the decorator: `ly.run(main, title="Greeter", size=(400, 240))`.
+
+## State
+
+`ly.state(value)` creates a signal:
+
+```python
+count = ly.state(0)
+
+count()                       # read it
+count.set(5)                  # change it
+count.update(lambda n: n + 1) # change it from its current value
+count.peek()                  # read it without depending on it
+```
+
+With names instead of a value, it creates a group of signals. Read a field by calling it, and change it by assigning to it:
+
+```python
+form = ly.state(email="", sent=False)
+
+form.email()              # read
+form.email = "ada@x.org"  # change; the same as form.email.set("ada@x.org")
+```
+
+### Using state in widgets
+
+Almost every argument accepts a plain value, a signal or a function. With a signal or a function, the widget follows the value:
+
+```python
+count = ly.state(0)
+
+ly.text(count)                                    # a signal
+ly.text(lambda: f"{count()} clicks")              # a function
+ly.text("Too many", visible=lambda: count() > 9)  # any style can change
+ly.button("Reset", on_click=lambda: count.set(0), disabled=lambda: count() == 0)
+```
+
+Only the arguments that read the state are updated. The function that built the interface does not run again.
+
+`count()` on its own is a plain value: `ly.text(count())` shows the number once and never changes.
+
+### Lists and dicts
+
+A signal notifies when it receives a **different** value. Changing a list in place does not count, so give it a new one:
+
+```python
+tasks = ly.state(["Buy bread"])
+
+tasks.set(tasks() + ["Call Ada"])                # works
+tasks.set([t for t in tasks() if t != "Call Ada"])  # works
+# tasks().append("Call Ada") changes the list, but the interface does not notice
+```
+
+### Effects
+
+`ly.effect(fn)` runs `fn` now and again each time a signal it read changes. Use it for things that are not widgets, such as saving settings:
+
+```python
+dark = ly.state(True)
+
+saver = ly.effect(lambda: print("dark mode:", dark()))
+dark.set(False)   # prints again
+saver.dispose()   # stops it
+```
+
+Inside an effect, `ly.untracked(fn, *args)` calls a function without depending on the signals it reads.
+
+## Layout
+
+Boxes place their children with flexbox or grid, as in CSS. Sizes are in logical pixels, so the layout is the same at any screen scale.
+
+```python
+with ly.row(align="center", gap=8, p=16):
+    ly.text("Inbox", size="lg", grow=True)   # takes the free space
+    ly.button("Refresh")
+    ly.button("New")
+```
+
+- `ly.column` and `ly.box` place children one below another, `ly.row` side by side.
+- `justify` places children along the direction of the box, and `align` across it. `center=True` centres both ways.
+- `grow=True` takes the free space, `fill=True` takes all the width and height, and `gap` separates children.
+- `wrap=True` moves children that do not fit to a new line.
+
+`ly.grid` places children in columns:
+
+```python
+with ly.grid(cols=3, gap=12):             # three equal columns
+    ly.box(bg="blue-500", h=60)
+    ly.box(bg="blue-500", h=60, col_span=2)
+
+with ly.grid(cols="200 1fr auto", gap=12):  # fixed, flexible and as wide as its content
+    ly.text("Name")
+    ly.text("Description")
+    ly.text("Price")
+```
+
+### Responsive values
+
+Any style accepts a dict with a value for each window width. `base` applies from 0 and each of the others from its breakpoint up:
+
+```python
+ly.grid(cols={"base": 1, "md": 2, "lg": 4}, gap=12)
+ly.text("Details", hide_below="lg")   # hidden when the window is narrower than lg
+```
+
+The breakpoints are `sm` 640, `md` 768, `lg` 1024 and `xl` 1280. They follow the width of the window, not of the parent box, and you can change them in the [theme](#theme).
+
+## Interfaces that change shape
+
+There are four ways to show different widgets as the state changes.
+
+**Show and hide.** `visible=` keeps the widget and its contents. It is the simplest choice for something small.
+
+```python
+loading = ly.state(True)
+ly.spinner(visible=loading)
+```
+
+**Views.** `ly.switch` shows one `ly.case` at a time, and builds each one the first time it is needed:
+
+```python
+view = ly.state("home")
+
+def home():
+    ly.text("Home", size="2xl")
+
+def settings():
+    ly.text("Settings", size="2xl")
+
+with ly.switch(view, keep_alive=True, grow=True):
+    ly.case("home", home)
+    ly.case("settings", settings)
+```
+
+With `keep_alive=True` a hidden view keeps its text and scroll position. Without it, the view is removed when you leave and built again when you come back. `ly.case(..., keep_alive=...)` decides for one view. If no case matches, nothing is shown.
+
+**Rebuilt areas.** `ly.dynamic(fn)` runs `fn` to build its contents, and builds them again when a signal that `fn` read changes. It suits details whose shape depends on the data:
+
+```python
+user = ly.state({"name": "Ada", "tags": ["admin", "staff"]})
+
+def details():
+    ly.text(user()["name"], weight="bold")
+    for tag in user()["tags"]:
+        ly.text(tag, color="muted")
+
+ly.dynamic(details, gap=4)
+```
+
+**Lists.** For repeated rows use [`ly.list`](#lists), which only builds what can be seen.
+
+You can also add and remove widgets by hand. Every widget is a `ly.Node`: open it again with `with` to add children, and call `remove()` to delete it:
+
+```python
+with ly.column() as messages:
+    ly.text("Welcome")
+
+def add(text):
+    with messages:
+        return ly.text(text)
+
+line = add("One more")
+line.remove()
+```
+
+## Async and threads
+
+Callbacks can be normal functions or `async` ones. Changes appear on screen at each `await`:
+
+```python
+import asyncio
+import layrs as ly
+
+result = ly.state("")
+working = ly.state(False)
+
+def slow():
+    return sum(range(10_000_000))
+
+async def compute():
+    working.set(True)
+    result.set(f"{await asyncio.to_thread(slow):,}")
+    working.set(False)
+
+@ly.app(title="Async")
+def main():
+    with ly.column(p=20, gap=12):
+        ly.button("Compute", on_click=compute, disabled=working)
+        ly.text(result)
+
+ly.run()
+```
+
+- A callback that takes long stops the others. Send blocking work to a thread with `asyncio.to_thread`, as above, and assign the result afterwards.
+- `@ly.on_start` registers a function, normal or `async`, that runs when the app starts. You can register several.
+- State can only change in the interface thread. From a thread of your own, use `ly.call_soon(fn, *args)`:
+
+```python
+import threading
+
+progress = ly.state(0)
+
+def worker():
+    for i in range(101):
+        ly.call_soon(progress.set, i)
+
+threading.Thread(target=worker, daemon=True).start()
+```
+
+When the window closes, the tasks still running are cancelled.
+
+## Widgets
+
+Every widget accepts [styles](#styles) and these arguments, except where noted:
+
+| Argument | |
+|---|---|
+| `style` | A `ly.style(...)`, a dict or a list of them, applied before the other arguments |
+| `on_click` | Called without arguments. It makes any widget clickable, also with the keyboard |
+| `on_focus`, `on_blur` | Called when the widget gets or loses the focus |
+| `disabled` | `True` turns off clicks and focus, and applies the `disabled` style |
+| `selected` | `True` applies the `active` style, by default a light `primary` background |
+| `focusable` | `False` keeps the widget clickable, but it never takes the focus |
+| `context_menu` | A list of [menu items](#menus), or a function that returns one |
+| `alt`, `live` | See [Accessibility](#accessibility) |
+
+All of them return a node with `focus()`, `blur()` and `remove()`.
+
+### Boxes
+
+`ly.box`, `ly.row`, `ly.column` and `ly.grid(cols=1)` hold other widgets. A row with `on_click` works as a button with any content:
+
+```python
+with ly.row(on_click=lambda: print("opened"), gap=8, p=8, align="center", radius=8, hover={"bg": "subtle"}):
+    ly.icon("folder")
+    ly.text("Open project")
+```
+
+### Text
+
+`ly.text(content)` shows any value as text. It wraps to the width it has; `truncate=True` keeps one line and ends it with "…".
+
+```python
+ly.text("A title", size="2xl", weight="bold")
+ly.text("A path that may be long", truncate=True, mono=True, color="muted")
+```
+
+Text styles are not inherited: `color=` on a box does not change the text inside it. Set them on each `ly.text`, or share a [reusable style](#reusable-styles).
+
+### Buttons
+
+`ly.button(label, on_click)` comes with a colour, a size and styles for hover and press. If you change `bg`, its hover and pressed colours follow.
+
+```python
+ly.button("Save", on_click=lambda: print("saved"))
+ly.button("Delete", bg="danger", color="on-danger")
+ly.button("Cancel", bg="subtle", color="text")
+```
+
+### Text fields
+
+`ly.input` has one line, and `ly.textarea` several:
+
+```python
+email = ly.state("")
+secret = ly.state("")
+note = ly.state("")
+
+def send():
+    print(email(), note())
+
+ly.input(bind=email, placeholder="Email", on_submit=send)
+ly.input(bind=secret, password=True)
+ly.textarea(bind=note, rows=3, max_rows=8, on_submit=send)
+```
+
+| Argument | |
+|---|---|
+| `bind` | A signal that always has the text of the field. It works both ways |
+| `value` | The text, if you do not use `bind` |
+| `placeholder` | Hint shown while the field is empty |
+| `on_change` | Called with the text after each change |
+| `on_submit` | Called on `Enter` in `ly.input` and on `Ctrl+Enter` in `ly.textarea` |
+| `password` | Only in `ly.input`. `True` hides the text; a character such as `"*"` hides it with that one |
+| `rows`, `max_rows` | Only in `ly.textarea`. It starts with `rows` lines (3), grows up to `max_rows` and then scrolls. Without `max_rows` its height does not change |
+
+Undo, redo, cut, copy and paste work with the usual shortcuts and with the right-click menu. Setting the text from your code clears the undo history.
+
+### Icons
+
+`ly.icon(name, size=None, stroke=None)` draws one of the [Lucide](https://lucide.dev/icons) icons included in Layrs. `ly.icon.names()` lists them, and `ly.icon.license()` returns their licence.
+
+```python
+ly.icon("bell", size=20, color="primary", stroke=1.5)
+```
+
+### Images
+
+`ly.image(src)` shows PNG, JPEG, WebP, GIF and SVG, including animations. `src` is a path, an `http(s)` URL, `bytes` or `None`.
+
+```python
+problem = ly.state("")
+ly.image("photo.jpg", w=48, h=48, fit="cover", radius="full", alt="Ada", on_error=problem.set)
+```
+
+| `fit` | |
+|---|---|
+| `"contain"` | The whole image, without distortion. The default |
+| `"cover"` | Fills the box and crops the rest |
+| `"fill"` | Stretches to the box |
+
+- Without `w` or `h`, the image uses its own size and shrinks if there is no room. With one of them, the other keeps the proportion.
+- Give `w` and `h` to images from a URL. Their size is not known until they arrive, so the layout would move.
+- `on_error` receives a message. Without it, the error is printed to the console.
+- Downloads are limited to 64 MB, and are kept in memory only while the app is open.
+- SVG files cannot load other images.
+
+### Spinner
+
+`ly.spinner(size=20, stroke=2)` shows that something is in progress. While hidden it costs nothing.
+
+### Scroll
+
+`ly.scroll(axis="y")` scrolls its contents. `axis` can be `"y"`, `"x"` or `"both"`. It needs a limited size, for example with `h=` or `grow=True`:
+
+```python
+with ly.scroll(grow=True, p=16, gap=8, on_scroll=lambda info: print(info.y)) as area:
+    for i in range(50):
+        ly.text(f"Line {i}")
+
+area.scroll_to(y="end")   # a number, "start" or "end"
+```
+
+`on_scroll` receives a `ly.ScrollInfo` with `x`, `y`, `width` and `height`. After `scroll_to(y="end")` the area stays at the end as contents grow, until the user scrolls.
+
+### Lists
+
+`ly.list(items, row)` calls `row` with each item, but only builds the rows near the visible part, so a million items are fine. Like `ly.scroll`, it needs a limited size.
+
+```python
+people = ly.state([{"id": 1, "name": "Ada"}, {"id": 2, "name": "Alan"}])
+chosen = ly.state(None)
+
+def person(item):
+    with ly.row(px=12, py=8, on_click=lambda: chosen.set(item["id"]),
+                selected=lambda: chosen() == item["id"]):
+        ly.text(item["name"])
+
+table = ly.list(people, row=person, key=lambda item: item["id"], grow=True)
+table.scroll_to_index(1)
+```
+
+| Argument | |
+|---|---|
+| `items` | Any iterable, or a signal or function that gives one |
+| `row` | Builds a row. With two parameters it also receives the index: `row(item, index)` |
+| `key` | Returns something unique for each item, so rows survive when the list changes. By default, the item itself if it is hashable |
+| `gap` | Space between rows |
+| `estimate` | Expected row height. It improves the scrollbar before rows are measured |
+| `overscan` | Pixels built above and below the visible part (200) |
+| `axis` | `"both"` also scrolls sideways, up to the widest row |
+| `on_scroll` | As in `ly.scroll` |
+
+The list has `scroll_to(y)`, `scroll_to_index(index)` and `visible`, with the indexes of the rows that are built. Reading a signal directly in `row` does not subscribe to it; use a function, as `selected=` does above.
+
+### Navigation
+
+`ly.nav(items, bind=...)` is a group of options with one chosen, for sidebars and tabs:
+
+```python
+view = ly.state("files")
+
+ly.nav([("files", "folder", "Files"), ("about", "info", "About")], bind=view, w=180, labels_from="md")
+ly.nav([("day", "Day"), ("week", "Week")], direction="row", on_change=print)
+```
+
+Each item is `(value, label)`, `(value, icon, label)`, a dict with `value`, `label` and `icon`, or a single value.
+
+| Argument | |
+|---|---|
+| `bind` | Signal with the chosen value. If it is `None`, it takes the first one |
+| `on_change` | Called with the value that the user chooses |
+| `direction` | `"column"` or `"row"` |
+| `labels_from` | Hides the labels below that breakpoint and leaves the icons |
+| `item_style`, `label_style`, `icon_style` | Styles for each part. Their `active` state is the chosen item |
+| `arrows` | `False` makes each option a stop for `Tab` instead of moving with the arrows |
+
+### Dialogs
+
+`ly.dialog(open)` shows a panel over the window while `open` is true:
+
+```python
+asking = ly.state(False)
+
+def delete():
+    print("deleted")
+    asking.set(False)
+
+with ly.dialog(asking, w=360):
+    ly.text("Delete this file?", size="lg", weight="bold")
+    with ly.row(gap=8, justify="end"):
+        ly.button("Cancel", on_click=lambda: asking.set(False), bg="subtle", color="text")
+        ly.button("Delete", on_click=delete, bg="danger", color="on-danger")
+```
+
+`Escape` or a click outside sets the signal to `False`. If `open` is a function, or you want something else to happen, use `on_close=`. `backdrop="black/55"` is the colour behind the panel. The focus stays inside the dialog, and goes back to where it was when it closes.
+
+## Styles
+
+Every style is an argument. A misspelled name or an impossible value raises an error that says what is accepted.
+
+### Sizes and spacing
+
+Lengths are numbers in pixels, or `"50%"`, `"2rem"`, `"fill"` (100 %) and `"auto"`.
+
+| Style | |
+|---|---|
+| `w`, `h` | Width and height |
+| `min_w`, `min_h`, `max_w`, `max_h` | Limits |
+| `fill` | `True` for all the width and height |
+| `p`, `px`, `py`, `pt`, `pr`, `pb`, `pl` | Padding: all sides, horizontal, vertical, or one side |
+| `m`, `mx`, `my`, `mt`, `mr`, `mb`, `ml` | Margin, in the same way |
+| `gap`, `gap_x`, `gap_y` | Space between children |
+
+When several apply, the most specific wins: `p=16, pt=0` leaves the top without padding.
+
+### Placement
+
+| Style | Values |
+|---|---|
+| `direction` | `"row"`, `"column"` |
+| `align`, `align_self` | `"start"`, `"center"`, `"end"`, `"stretch"`, `"baseline"` |
+| `justify` | `"start"`, `"center"`, `"end"`, `"between"`, `"around"`, `"evenly"` |
+| `center` | `True` centres the children both ways |
+| `grow`, `shrink` | A number or a bool: share of the free space, or of the missing space |
+| `basis` | Size before growing or shrinking |
+| `wrap` | `True` to continue on another line |
+| `display` | `"flex"`, `"grid"` |
+| `cols`, `rows` | Grid tracks: `3`, `"200 1fr auto"` or `[200, "1fr", "auto"]` |
+| `col_span`, `row_span` | Tracks that a child occupies |
+| `visible`, `hidden` | Show or hide. A hidden widget takes no space |
+| `hide_below`, `hide_above` | Hide below a breakpoint, or from it up |
+
+### Appearance
+
+| Style | Values |
+|---|---|
+| `bg`, `color` | A [colour](#colours) |
+| `border`, `border_t`, `border_r`, `border_b`, `border_l` | `1`, `"1 subtle"`, `"2 dashed danger"` |
+| `radius` | A number, `"full"`, `"theme"` or four numbers from the top left, clockwise |
+| `shadow` | `"none"`, `"sm"`, `"md"`, `"lg"`, `"xl"` |
+| `opacity` | From 0 to 1 |
+| `scale`, `translate_x`, `translate_y` | Change the drawing without moving the rest |
+| `clip` | `True` cuts what goes outside the box |
+| `ring`, `ring_offset` | An outline outside the box, written like a border, that takes no space |
+| `stroke` | Line width of icons and spinners |
+
+### Text styles
+
+| Style | Values |
+|---|---|
+| `size` | A number, or `"xs"` 12, `"sm"` 14, `"base"` 16, `"lg"` 18, `"xl"` 20, `"2xl"` 24, `"3xl"` 30, `"4xl"` 36, `"5xl"` 48 |
+| `weight` | A number, or `"thin"`, `"light"`, `"normal"`, `"medium"`, `"semibold"`, `"bold"`, `"black"` |
+| `mono`, `italic` | `True` or `False` |
+| `font` | The name of an installed font |
+| `text_align` | `"start"`, `"left"`, `"center"`, `"end"`, `"right"` |
+| `truncate` | `True` for one line that ends with "…" |
+| `line_height` | Multiple of the size (1.3) |
+
+Some widgets have their own: `placeholder_color`, `selection_color` and `caret_color` in text fields; `scrollbar` (`"hover"`, `"always"`, `"never"`), `scrollbar_color` and `scrollbar_size` where there is scroll.
+
+### Colours
+
+- **Theme tokens:** `background`, `surface`, `text`, `muted`, `subtle`, `primary`, `on-primary`, `danger`, `on-danger`, `success` and `warning`. They change between light and dark mode, so prefer them.
+- **Palette:** a name and a step, such as `blue-500`. The names are `slate`, `gray`, `zinc`, `neutral`, `stone`, `red`, `orange`, `amber`, `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `violet`, `purple`, `fuchsia`, `pink` and `rose`. The steps are 50, 100 to 900 in hundreds, and 950.
+- **Hex:** `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`.
+- `white`, `black` and `transparent`.
+
+All accept an opacity in percent: `primary/40`.
+
+### States
+
+A state is a dict of styles that applies on top of the others while it lasts:
+
+```python
+ly.box(h=40, bg="surface", border="1 subtle", transition=120, on_click=lambda: None,
+       hover={"border": "1 muted"},
+       pressed={"scale": 0.98},
+       focus_visible={"ring": "2 primary"})
+```
+
+| State | Applies |
+|---|---|
+| `hover` | With the pointer over it |
+| `active` | While `selected=` is true |
+| `focus` | With the focus |
+| `focus_visible` | With the focus, if it came from the keyboard. Always in text fields |
+| `pressed` | While it is pressed |
+| `disabled` | While `disabled=` is true |
+| `enter`, `exit` | See [Animation](#animation) |
+
+If several apply at once, the lower in the table wins.
+
+In a widget, `disabled=` says whether it is disabled. To change how that looks, use `style=`:
+
+```python
+ly.button("Save", disabled=True, style=ly.style(disabled={"opacity": 0.3}))
+```
+
+### Reusable styles
+
+`ly.style(...)` saves a group of styles, and `|` combines them. The one on the right wins:
+
+```python
+card = ly.style(bg="surface", border="1 subtle", radius=12, p=16)
+alert = card | ly.style(border="1 danger", bg="danger/10")
+
+with ly.column(style=alert, gap=8):
+    ly.text("Something went wrong")
+ly.box(style=[card, {"p": 8}], w=200)   # a list also works, and arguments win over style
+```
+
+## Animation
+
+`transition=` animates any change of style: a state, a reactive value, the theme or the size.
+
+```python
+wide = ly.state(False)
+
+ly.box(h=36, bg="primary/20", on_click=lambda: wide.set(not wide()),
+       w=lambda: 300 if wide() else 120,
+       transition=300, easing="ease-in-out")
+```
+
+- `transition` accepts milliseconds (`120`), `"120ms"`, `"0.2s"` or `"theme"`.
+- `easing` accepts `"linear"`, `"ease"`, `"ease-in"`, `"ease-out"` and `"ease-in-out"`.
+
+`enter` and `exit` say how a widget looks just before it appears and just after it leaves, when you create it, show it, hide it or remove it. These styles cover the usual cases, and combine with `|`:
+
+| Style | |
+|---|---|
+| `ly.fade` | Changes the opacity |
+| `ly.pop` | Changes the opacity and grows a little |
+| `ly.slide("up", distance=16)` | Moves in that direction as it appears: `"up"`, `"down"`, `"left"` or `"right"`. It leaves the way it came |
+| `ly.collapse`, `ly.collapse_x` | Open and close the space it takes, in height or in width |
+
+```python
+open_panel = ly.state(True)
+
+with ly.column(style=ly.fade | ly.collapse, visible=open_panel, transition=200):
+    ly.text("This panel opens and closes")
+
+ly.box(enter={"opacity": 0, "translate_y": -16}, exit={"opacity": 0})
+```
+
+Without `transition=`, they last what the theme says. Rows of `ly.list` do not animate when they are removed.
+
+## Theme
+
+Call `ly.theme` before `ly.run`, or at any moment to change the app while it is open. Only what you pass changes.
+
+```python
+ly.theme(
+    colors={"primary": "#7c3aed", "brand": "orange-500"},
+    dark={"primary": "#a78bfa"},
+    mode="system",
+    radius=8,
+)
+ly.text("Our own colour", color="brand")
+```
+
+| Option | Default | |
+|---|---|---|
+| `colors` | | Colours, in hex or from the palette. You can add new names |
+| `dark` | | Different values for dark mode |
+| `mode` | `"system"` | `"light"`, `"dark"` or `"system"` |
+| `radius` | `6` | The value of `radius="theme"` |
+| `font`, `mono_font` | The system's | Fonts for normal text and for `mono=True` |
+| `rem` | `16` | Pixels in `"1rem"` |
+| `breakpoints` | See [above](#responsive-values) | Replaces all of them: `{"narrow": 500, "wide": 1100}` |
+| `transition`, `easing` | `120`, `"ease"` | The values of `transition="theme"` and of animations without one |
+| `focus_ring`, `focus_ring_offset` | `"2 primary/60"`, `2` | Outline of the focused widget. `focus_ring=0` removes it |
+| `scrollbar` | | A dict with `show` (`"hover"`), `color` (`"muted"`), `size` (6) and `min_thumb` (24) |
+| `scroll_step` | `48` | Pixels for each step of the wheel |
+| `input_width` | `200` | Width of a text field without `w` or `grow` |
+| `placeholder_color`, `selection_color` | `"muted"`, `"primary/30"` | Colours in text fields |
+| `caret_blink`, `double_click` | The system's on Windows, `530` and `500` elsewhere | In milliseconds. `caret_blink=0` stops the blinking |
+
+`colors` also sets the colour in dark mode, unless `dark` gives another one in the same call or later.
+
+## Desktop integration
+
+### File dialogs
+
+These open the system's dialogs. They are `async`, so use `await` inside an `async` function:
+
+```python
+async def choose():
+    path = await ly.open_file(title="Open image", filters={"Images": ["png", "jpg"], "All files": "*"})
+    if path:
+        print(path)
+
+async def export():
+    path = await ly.save_file(name="report.pdf", folder=".")
+    print(path)
+```
+
+| Function | Returns |
+|---|---|
+| `ly.open_file(title, filters, folder)` | A path, or `None` if the user cancels |
+| `ly.open_files(title, filters, folder)` | A list of paths, empty if the user cancels |
+| `ly.open_folder(title, folder)` | A path or `None` |
+| `ly.save_file(title, filters, folder, name)` | A path or `None`. It does not write the file |
+
+Every argument is optional and goes by name.
+
+### Menus
+
+A menu is a list of `ly.menu_item`, `ly.menu` for submenus and `"-"` for separators. `None` is skipped, which helps with optional items.
+
+```python
+details = ly.state(True)
+
+def new_file():
+    print("new")
+
+ly.menu_bar([
+    ly.menu("&File", [
+        ly.menu_item("&New", new_file, key="Ctrl+N"),
+        "-",
+        ly.menu_item("&Quit", ly.quit, key="Ctrl+Q"),
+    ]),
+    ly.menu("&View", [
+        ly.menu_item("&Details", lambda: details.set(not details()), checked=details),
+    ]),
+])
+
+ly.text("Right-click me", context_menu=[ly.menu_item("Copy", lambda: print("copied"))])
+```
+
+- `&` marks the access key, used with `Alt`. Write `&&` for a real `&`.
+- `key` is a shortcut such as `"Ctrl+Shift+S"` or `"F5"`. `Ctrl` means `Cmd` on macOS. Shortcuts do not act while a `ly.dialog` is open.
+- The label, `disabled=` and `checked=` accept signals and functions. So does the whole list, in which case the menu is rebuilt.
+- `ly.menu_bar(None)` removes the bar.
+
+### Tray, notifications and window
+
+```python
+ly.tray("bell", tooltip="My app", close_to_tray=True,
+        menu=[ly.menu_item("Show", ly.show_window), ly.menu_item("Quit", ly.quit)])
+
+def finished():
+    ly.notify("Export finished", "report.pdf is ready", on_click=ly.show_window)
+```
+
+- `ly.tray(icon)` takes the name of an icon or the path of a `.png`. `color` tints the icon, and `on_click`, by default, shows the window. With `close_to_tray=True`, closing the window only hides it. `ly.tray(None)` removes the icon.
+- `ly.notify(title, body)` shows a system notification. A click on it shows the window, unless you give `on_click`.
+- `ly.show_window()`, `ly.hide_window()` and `ly.quit()` act on the window and the app.
+- On Linux the tray depends on the desktop. GNOME needs the AppIndicator extension.
+
+## Keyboard and focus
+
+This works without extra code:
+
+| Keys | |
+|---|---|
+| `Tab`, `Shift+Tab` | Move through text fields and everything clickable |
+| `Enter`, `Space` | Press the focused widget |
+| `Escape` | Closes a dialog, or removes the focus |
+| Arrows, `Home`, `End` | Move inside `ly.nav` and `ly.list` |
+| `Page Up`, `Page Down` | Move one page in `ly.list` |
+| `Shift+F10`, menu key | Open the context menu |
+
+To put the focus somewhere, for example in the first field when the app starts, keep the widget and call `focus()`:
+
+```python
+search = ly.input(placeholder="Search")
+
+@ly.on_start
+def start():
+    search.focus()
+```
+
+For shortcuts of your own, add them to a menu item with `key=`.
+
+## Accessibility
+
+Screen readers see text, buttons, fields, lists and dialogs without extra code. Two arguments complete what they cannot guess:
+
+```python
+results = ly.state(3)
+
+with ly.box(on_click=ly.quit, alt="Close", p=8):   # a name for something without text
+    ly.icon("x")
+ly.text(lambda: f"{results()} results", live=True)  # read aloud when it changes
+```
+
+`live` accepts `True` or `"polite"`, which waits for a pause, and `"assertive"`, which interrupts. Use `alt` in images that carry information; without it they are treated as decoration.
+
+## Common mistakes
+
+**The text never changes.** `ly.text(count())` reads the value once. Pass the signal, `ly.text(count)`, or a function, `ly.text(lambda: count())`.
+
+**The list changes, but the screen does not.** You changed it in place. Set a new list: `items.set(items() + [new])`.
+
+**Every button in a loop does the same.** This is how Python closures work: they all see the last value. Fix the value with a default argument:
+
+```python
+for name in ("Ada", "Alan"):
+    ly.button(name, on_click=lambda name=name: print(name))
+```
+
+**`row` receives an index you did not expect.** `ly.list` passes the index to any `row` with two positional parameters, even if the second one has a default value. Make it keyword-only: `def row(item, *, compact=True)`.
+
+**The list or the scroll area is empty or too tall.** It needs a limited height: `h=`, or `grow=True` inside a parent with a height, such as a column with `fill=True`.
+
+**"the state was changed from another thread".** Use `ly.call_soon(state.set, value)`. See [Async and threads](#async-and-threads).
+
+**The window stops responding to clicks.** A callback is blocking. Move the slow part to `asyncio.to_thread`.
+
+There are complete programs in [`examples/`](../examples).

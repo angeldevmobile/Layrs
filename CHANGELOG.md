@@ -1,0 +1,36 @@
+# Changelog
+
+## 0.1.1 (26 December 2026)
+
+This release adds multi-line text fields, images, undo and redo, and types for the whole API.
+
+### New
+
+- **`ly.textarea`**: a text field with several lines. It grows from `rows` to `max_rows` and then scrolls. `Ctrl+Enter` calls `on_submit`. Typing stays fast in long texts: about 3 ms per key with 100 KB of varied text in a real window.
+- **`ly.image`**: PNG, JPEG, WebP, GIF and SVG, including animations, from a path, a URL or `bytes`. Images load in the background, and RGB colour profiles are respected. Use `fit=` to choose how they fill their box, `alt=` to describe them and `on_error=` to know when one cannot be shown.
+- **Undo and redo** in `ly.input` and `ly.textarea`: `Ctrl+Z`, `Ctrl+Y`, `Ctrl+Shift+Z` and the right-click menu. Password fields keep no history.
+- **Types for the whole public API.** Editors complete style arguments such as `bg=` or `hover={...}`, and mypy and pyright report misspelled ones.
+
+### Changed
+
+- Error messages are now in English. They were in Spanish in 0.1.0.
+- `ly.text` breaks words of 20 characters or more, such as URLs and paths, when they do not fit. They used to overflow.
+- The numbered examples are in English, and there are new ones for text areas and images.
+
+### Fixed
+
+- `Ctrl+Backspace` at the end of a text, after a one-letter word, also erased the word before it.
+- Text drawn on the CPU could move by one pixel when it was repainted after a scroll.
+
+### Known limits
+
+- Layrs is in alpha, and the API may still change.
+- On Linux it has been tested on X11, not yet on Wayland.
+- `ly.textarea` has not been tried yet with a real input method (Chinese, Japanese, Korean) or a screen reader.
+- Opening a text of 1 MB in `ly.textarea` takes about 0.6 s.
+
+To upgrade: `pip install --upgrade layrs`
+
+## 0.1.0 (25 December 2026)
+
+First public release.

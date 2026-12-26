@@ -5,7 +5,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths-ignore: ["avance.md", "docs/**"]
+    paths-ignore: ["avance.md", "docs/arquitectura.md", "docs/metricas.md", "docs/images/**"]
 
 permissions:
   contents: read

@@ -83,7 +83,7 @@ There is more in [`examples/`](https://github.com/angeldevmobile/Layrs/tree/main
 
 ## Styles
 
-Every style is an argument. There are no separate style sheets.
+Every style is an argument. There are no separate style sheets. The [guide](https://github.com/angeldevmobile/Layrs/blob/main/docs/guide.md) covers all of them, and the rest of the API.
 
 ```python
 with ly.column(bg="surface", border="1 subtle", radius=12, p=16, gap=8, shadow="md"):
@@ -101,7 +101,7 @@ ly.button("Save",
     bg="primary", color="on-primary", radius=8, px=16, h=36,
     hover={"bg": "primary/85"},
     pressed={"bg": "primary/70", "scale": 0.98},
-    disabled={"opacity": 0.4},
+    style=ly.style(disabled={"opacity": 0.4}),   # its look while disabled=True
     transition=120)
 ```
 

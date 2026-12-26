@@ -102,7 +102,7 @@ ly.button("Guardar",
     hover={"bg": "primary/85"},
     pressed={"bg": "primary/70", "scale": 0.98},
     focus={"border": "2 primary/50"},
-    disabled={"opacity": 0.4},
+    style=ly.style(disabled={"opacity": 0.4}),   # su aspecto con disabled=True
     transition=120)                  # ms, anima el cambio entre estados
 ```
 
