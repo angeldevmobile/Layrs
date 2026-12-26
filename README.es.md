@@ -216,7 +216,7 @@ python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install maturin pytest
 maturin develop --release
-python examples/01_hola_mundo.py
+python examples/01_hello_world.py
 ```
 
 Tests:

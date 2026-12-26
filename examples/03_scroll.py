@@ -1,7 +1,7 @@
 import layrs as ly
 
 draft = ly.state("")
-tags = ["Todos", "Diseño", "Rust", "Python", "Render", "Layout", "Texto", "Eventos", "Tema", "Docs"]
+tags = ["All", "Design", "Rust", "Python", "Render", "Layout", "Text", "Events", "Theme", "Docs"]
 bubble = ly.style(bg="subtle", radius=10, px=12, py=8, align_self="start", max_w="80%")
 
 
@@ -30,10 +30,10 @@ def main():
                           hover={"bg": "muted/30"})
         with ly.scroll(grow=True, gap=8, p=12, bg="surface", radius=12, border="1 subtle") as chat:
             for i in range(1, 31):
-                message(f"Mensaje número {i}. " + "Texto de relleno. " * (i % 4), mine=i % 5 == 0)
+                message(f"Message number {i}. " + "Some filler text. " * (i % 4), mine=i % 5 == 0)
         with ly.row(gap=8, shrink=0):
-            ly.input(bind=draft, placeholder="Escribe un mensaje…", grow=True, on_submit=send)
-            ly.button("Enviar", on_click=send)
+            ly.input(bind=draft, placeholder="Write a message…", grow=True, on_submit=send)
+            ly.button("Send", on_click=send)
     chat.scroll_to(y="end")
 
 

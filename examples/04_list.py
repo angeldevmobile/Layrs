@@ -1,12 +1,12 @@
 import layrs as ly
 
-authors = ["ana", "luis", "eva", "marta", "jon", "sofía"]
+authors = ["ada", "alan", "grace", "linus", "margaret", "dennis"]
 
 
 def make_commit(i):
     sha = f"{(i * 2654435761) % 16**7:07x}"
-    title = f"Cambio número {i:,}".replace(",", ".")
-    body = "Descripción larga: este commit toca varios módulos y explica el porqué del cambio. " * (i % 3) if i % 5 == 0 else ""
+    title = f"Change number {i:,}"
+    body = "Long description: this commit touches several modules and explains the reason for the change. " * (i % 3) if i % 5 == 0 else ""
     return sha, title, authors[i % 6], body
 
 
@@ -41,15 +41,15 @@ def add_on_top():
     next_number[0] += 1
 
 
-@ly.app(title="Lista", size=(560, 640))
+@ly.app(title="List", size=(560, 640))
 def main():
     global history
     with ly.column(fill=True):
         with ly.row(gap=8, p=12, align="center", border_b="1 subtle", shrink=0):
-            ly.text(lambda: f"{len(commits()):,} commits".replace(",", "."), grow=True)
-            ly.input(bind=jump, placeholder="Ir a la fila…", w=130, on_submit=go)
-            ly.button("Ir", on_click=go)
-            ly.button("Nuevo arriba", on_click=add_on_top, bg="subtle", color="text")
+            ly.text(lambda: f"{len(commits()):,} commits", grow=True)
+            ly.input(bind=jump, placeholder="Go to row…", w=130, on_submit=go)
+            ly.button("Go", on_click=go)
+            ly.button("Add on top", on_click=add_on_top, bg="subtle", color="text")
         history = ly.list(commits, row=commit_row, key=lambda c: c[0], grow=True)
 
 

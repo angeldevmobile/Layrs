@@ -1,0 +1,74 @@
+name: tests
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore: ["avance.md", "docs/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: System packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends libfontconfig-dev fonts-dejavu-core
+      - run: cargo test --locked --workspace --exclude layrs-py
+
+  python:
+    name: Python, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15, ubuntu-24.04]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: System packages
+        if: runner.os == 'Linux'
+        run: >
+          sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends
+          xvfb xdotool dbus-x11 libxkbcommon-x11-0 libfontconfig-dev fonts-dejavu-core
+      - name: Build
+        run: |
+          python -m pip install -q maturin pillow pytest
+          maturin build --locked --out wheels
+          python -m pip install --no-index --find-links wheels layrs
+      - run: python -m pytest -q tests/python
+      - name: Open a window
+        if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -s "-screen 0 1000x720x24" python -u tests/native/smoke.py
+          else
+            python -u tests/native/smoke.py
+          fi
+        timeout-minutes: 3

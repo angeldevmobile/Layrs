@@ -11,10 +11,10 @@ START = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.getcwd())
 st = ly.state(open=False, folder=START, selected=None, query="", chosen=None)
 
 PLACES = [
-    ("Inicio", "house", HOME),
-    ("Escritorio", "monitor", os.path.join(HOME, "Desktop")),
-    ("Documentos", "file-text", os.path.join(HOME, "Documents")),
-    ("Descargas", "download", os.path.join(HOME, "Downloads")),
+    ("Home", "house", HOME),
+    ("Desktop", "monitor", os.path.join(HOME, "Desktop")),
+    ("Documents", "file-text", os.path.join(HOME, "Documents")),
+    ("Downloads", "download", os.path.join(HOME, "Downloads")),
 ]
 RECENT = [(os.path.basename(START) or START, "folder", START),
           (os.path.basename(os.path.dirname(START)) or os.path.dirname(START), "folder", os.path.dirname(START))]
@@ -96,7 +96,7 @@ def file_row(item):
                 color="primary" if is_dir else "muted")
         ly.text(name, grow=True, truncate=True, min_w=0)
         ly.text(when(mtime), size="sm", color="muted", w=150, shrink=0)
-        ly.text("Carpeta" if is_dir else size(nbytes), size="sm", color="muted", w=80, shrink=0, text_align="right")
+        ly.text("Folder" if is_dir else size(nbytes), size="sm", color="muted", w=80, shrink=0, text_align="right")
 
 
 def footer_info():
@@ -104,10 +104,10 @@ def footer_info():
     with ly.row(gap=8, align="center", grow=True, min_w=0):
         if b:
             ly.icon("circle-check", size=16, color="success")
-            ly.text(f"Repositorio git · rama {b}", size="sm", color="success", truncate=True)
+            ly.text(f"Git repository · branch {b}", size="sm", color="success", truncate=True)
         else:
             ly.icon("circle-alert", size=16, color="warning")
-            ly.text("Esta carpeta no es un repositorio git", size="sm", color="warning", truncate=True)
+            ly.text("This folder is not a git repository", size="sm", color="warning", truncate=True)
 
 
 def choose(path):
@@ -116,7 +116,7 @@ def choose(path):
 
 
 async def system_dialog():
-    path = await ly.open_folder(title="Abrir repositorio", folder=st.folder())
+    path = await ly.open_folder(title="Open repository", folder=st.folder())
     if path:
         st.folder.set(path)
         st.chosen.set(path)
@@ -125,51 +125,51 @@ async def system_dialog():
 def chosen_text():
     path = st.chosen()
     if path is None:
-        return "Ningún repositorio abierto"
+        return "No repository open"
     b = branch(path)
-    return f"{path} · rama {b}" if b else f"{path} · no es un repositorio git"
+    return f"{path} · branch {b}" if b else f"{path} · not a git repository"
 
 
-@ly.app(title="Selector de carpetas", size=(1180, 720))
+@ly.app(title="Folder picker", size=(1180, 720))
 def main():
     with ly.column(grow=True, align="center", justify="center", gap=12, p=24):
         ly.icon("git-branch", size=40, color="muted")
         ly.text(chosen_text, size="lg", weight="bold", text_align="center")
         with ly.row(gap=8):
-            ly.button("Diálogo del sistema", on_click=system_dialog, bg="subtle", color="text")
-            ly.button("Selector de Layrs", on_click=lambda: st.open.set(True))
+            ly.button("System dialog", on_click=system_dialog, bg="subtle", color="text")
+            ly.button("Layrs picker", on_click=lambda: st.open.set(True))
 
     with ly.dialog(st.open, w=820, h=540, p=0, gap=0):
         with ly.row(px=20, h=56, align="center", border_b="1 subtle", shrink=0):
-            ly.text("Abrir repositorio", size="lg", weight="bold", grow=True)
+            ly.text("Open repository", size="lg", weight="bold", grow=True)
             with ly.row(w=32, h=32, radius=8, align="center", justify="center", hover={"bg": "subtle"},
-                        on_click=lambda: st.open.set(False), alt="Cerrar"):
+                        on_click=lambda: st.open.set(False), alt="Close"):
                 ly.icon("x", size=18, color="muted")
         with ly.row(grow=True, min_h=0):
             with ly.column(w=200, p=10, gap=2, border_r="1 subtle", shrink=0):
-                ly.text("LUGARES", size="xs", color="muted", px=10, pt=4, pb=4)
+                ly.text("PLACES", size="xs", color="muted", px=10, pt=4, pb=4)
                 for p in PLACES:
                     place(*p)
-                ly.text("RECIENTES", size="xs", color="muted", px=10, pt=14, pb=4)
+                ly.text("RECENT", size="xs", color="muted", px=10, pt=14, pb=4)
                 for p in RECENT:
                     place(*p)
             with ly.column(grow=True, min_w=0, p=12, gap=8):
                 with ly.row(gap=8, align="center", shrink=0):
                     with ly.row(w=32, h=32, radius=8, bg="subtle", align="center", justify="center", hover={"bg": "subtle/70"},
                                 on_click=lambda: (st.folder.set(os.path.dirname(st.folder())), st.selected.set(None)),
-                                alt="Subir una carpeta"):
+                                alt="Up one folder"):
                         ly.icon("arrow-up", size=16)
                     ly.dynamic(crumbs, grow=True, min_w=0)
-                    ly.input(bind=st.query, placeholder="Buscar", w=200)
+                    ly.input(bind=st.query, placeholder="Search", w=200)
                 with ly.row(px=12, gap=12, shrink=0):
-                    ly.text("Nombre", size="xs", color="muted", grow=True, pl=30)
-                    ly.text("Modificado", size="xs", color="muted", w=150)
-                    ly.text("Tamaño", size="xs", color="muted", w=80, text_align="right")
+                    ly.text("Name", size="xs", color="muted", grow=True, pl=30)
+                    ly.text("Modified", size="xs", color="muted", w=150)
+                    ly.text("Size", size="xs", color="muted", w=80, text_align="right")
                 ly.list(entries, row=file_row, key=lambda item: item[1], grow=True)
         with ly.row(px=20, h=64, gap=10, align="center", border_t="1 subtle", shrink=0):
             ly.dynamic(footer_info, grow=True, min_w=0)
-            ly.button("Cancelar", on_click=lambda: st.open.set(False), bg="subtle", color="text")
-            ly.button("Abrir", on_click=lambda: choose(target()))
+            ly.button("Cancel", on_click=lambda: st.open.set(False), bg="subtle", color="text")
+            ly.button("Open", on_click=lambda: choose(target()))
 
 
 ly.run()
