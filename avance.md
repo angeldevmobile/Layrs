@@ -431,6 +431,24 @@ Nota para probar en ventana real: la pantalla está al 125 %; el script de captu
 
 **Para la 0.2.1 (en `main`, sin publicar):** `icon=` en `ly.app` y, en Windows, la ventana usa el icono del `.exe`; la guía explica cómo empaquetar con PyInstaller. Probado en Windows, también a mano con el panel de ejemplo. Falta ver el icono en Linux con X11, empaquetar en macOS y abrir el `.exe` en un Windows sin Python.
 
+## Hoja de ruta (acordada el 26-12-2026)
+
+No añadir más widgets por ahora: lo que falta es uso real.
+
+1. Publicar en Hacker News y dev.to, y corregir lo que reporten.
+2. Hacer una app propia con Layrs y usarla a diario unas semanas.
+3. Sacar la 0.2.1 con el icono de la ventana y esos arreglos.
+
+**Mejoras pendientes:**
+- Probar los campos de texto con un IME real (chino, japonés, coreano) y `ly.textarea` con un lector de pantalla.
+- `ly.scroll`: desplazamiento suave y con el teclado.
+- Enlaces de `ly.rich_text` con el teclado.
+- Soltar archivos en Wayland: winit 0.30 no lo permite.
+
+**Solo si la gente lo pide:** vídeo y audio, páginas web dentro de una app, editor de código con colores, actualización automática de las apps y una web de documentación con capturas. De estas, la primera sería la web de documentación.
+
+**Antes de la 1.0:** dejar fija la API, después de escuchar a los primeros usuarios.
+
 ## Cómo retomar
 
 ```
