@@ -1,10 +1,39 @@
-# Layrs
+<h1 align="center">Layrs</h1>
 
-**Interfaces de escritorio nativas para Python, con motor en Rust.** Responsive, animadas y rápidas, sin navegador por debajo.
+<p align="center"><b>Interfaces de escritorio nativas para Python, con motor en Rust</b></p>
 
-[Read in English](https://github.com/angeldevmobile/Layrs/blob/main/README.md)
+<p align="center">
+<a href="https://pypi.org/project/layrs/"><img alt="PyPI version" src="https://flat.badgen.net/pypi/v/layrs?scale=1.4&amp;icon=pypi&amp;label=version&amp;color=blue"></a>
+<a href="https://pypi.org/project/layrs/"><img alt="Python versions" src="https://flat.badgen.net/badge/python/3.10%2B/3776ab?scale=1.4"></a>
+<a href="https://github.com/angeldevmobile/Layrs#license"><img alt="License: MIT or Apache 2.0" src="https://flat.badgen.net/badge/license/MIT%20%7C%20Apache%202.0/green?scale=1.4"></a>
+<a href="https://github.com/angeldevmobile/Layrs/commits/main"><img alt="Last commit" src="https://flat.badgen.net/github/last-commit/angeldevmobile/Layrs/main?scale=1.4&amp;icon=github"></a>
+<a href="https://github.com/angeldevmobile/Layrs/pulls"><img alt="PRs welcome" src="https://flat.badgen.net/badge/PRs/welcome/green?scale=1.4&amp;icon=github"></a>
+</p>
 
-![Un dashboard hecho con Layrs: los gráficos se animan y el tema cambia entre claro y oscuro](https://raw.githubusercontent.com/angeldevmobile/Layrs/main/docs/images/demo.gif)
+<p align="center">
+<img alt="Rust" src="https://flat.badgen.net/badge/engine/Rust/b7410e?scale=1.1">
+<img alt="Windows" src="https://flat.badgen.net/badge/icon/Windows/0078d4?scale=1.1&amp;icon=windows&amp;label">
+<img alt="macOS" src="https://flat.badgen.net/badge/icon/macOS/333333?scale=1.1&amp;icon=apple&amp;label">
+<img alt="Linux" src="https://flat.badgen.net/badge/icon/Linux/e07b00?scale=1.1&amp;icon=terminal&amp;label">
+<a href="https://github.com/angeldevmobile/Layrs/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/angeldevmobile/Layrs/actions/workflows/tests.yml/badge.svg?branch=main"></a>
+</p>
+
+<p align="center">
+Responsive, animadas y rápidas, sin navegador por debajo.
+</p>
+
+<p align="center">
+<a href="https://github.com/angeldevmobile/Layrs/blob/main/docs/guide.md">📖 Guía</a> ·
+<a href="https://github.com/angeldevmobile/Layrs/blob/main/CHANGELOG.md">✨ Novedades</a> ·
+<a href="https://github.com/angeldevmobile/Layrs/tree/main/examples">🧩 Ejemplos</a> ·
+<a href="https://github.com/angeldevmobile/Layrs/issues">💬 Issues</a>
+</p>
+
+<p align="center">
+<a href="https://github.com/angeldevmobile/Layrs/blob/main/README.md">English</a> · <b>Español</b>
+</p>
+
+<p align="center"><img src="https://raw.githubusercontent.com/angeldevmobile/Layrs/main/docs/images/demo.gif" alt="Un dashboard hecho con Layrs: los gráficos se animan y el tema cambia entre claro y oscuro"></p>
 
 Escribes la interfaz en Python, con pocas líneas y estilos declarados como argumentos. El layout, el dibujo y las animaciones corren en Rust y nunca esperan a Python, así que la ventana se mantiene fluida aunque tu código esté ocupado.
 
